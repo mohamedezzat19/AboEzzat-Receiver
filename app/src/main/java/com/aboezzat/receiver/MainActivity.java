@@ -1510,6 +1510,108 @@ public class MainActivity extends Activity {
         playManagedQueueItem();
     }
 
+    // CinemaHQ's external-player contract uses ACTION_VIEW + a media MIME type,
+    // the "title" extra, and (when needed) android.media.intent.extra.HTTP_HEADERS.
+    // This route is deliberately separate from ordinary browser VIEW navigation.
+    private boolean isCinemaHqExternalPlayerIntent(android.content.Intent intent, Uri data) {
+        if (intent == null || data == null
+                || !android.content.Intent.ACTION_VIEW.equals(intent.getAction())) return false;
+        String scheme = data.getScheme();
+        if (!("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) return false;
+        String mime = intent.getType();
+        if (mime == null) return false;
+        String normalizedMime = mime.trim().toLowerCase(Locale.ROOT);
+        boolean mediaMime = normalizedMime.startsWith("video/")
+                || normalizedMime.startsWith("audio/")
+                || "application/vnd.apple.mpegurl".equals(normalizedMime)
+                || "application/x-mpegurl".equals(normalizedMime)
+                || "application/dash+xml".equals(normalizedMime);
+        if (!mediaMime) return false;
+        return intent.hasExtra("title")
+                || intent.hasExtra("android.media.intent.extra.HTTP_HEADERS")
+                || intent.hasExtra("extra_headers")
+                || intent.hasExtra("headers")
+                || intent.hasExtra("subs");
+    }
+
+    private java.util.Map<String, String> extractCinemaHqExternalHeaders(android.content.Intent intent) {
+        java.util.Map<String, String> result = new java.util.LinkedHashMap<>();
+        if (intent == null) return result;
+        String[] allowed = {"user-agent", "referer", "origin", "accept", "accept-language",
+                "sec-fetch-site", "sec-fetch-mode", "sec-fetch-dest", "sec-ch-ua",
+                "sec-ch-ua-mobile", "sec-ch-ua-platform", "priority", "cookie"};
+        java.util.Set<String> allowedSet = new java.util.HashSet<>(java.util.Arrays.asList(allowed));
+
+        // Android's standard media-player header bundle used by CinemaHQ.
+        String[] bundleExtras = {"android.media.intent.extra.HTTP_HEADERS", "headers"};
+        for (String extraName : bundleExtras) {
+            try {
+                android.os.Bundle bundle = intent.getBundleExtra(extraName);
+                if (bundle == null) continue;
+                for (String key : bundle.keySet()) {
+                    Object raw = bundle.get(key);
+                    if (!(raw instanceof String)) continue;
+                    String normalized = key == null ? "" : key.toLowerCase(Locale.ROOT);
+                    String value = ((String) raw).trim();
+                    int max = "cookie".equals(normalized) ? 8192 : 2048;
+                    if (allowedSet.contains(normalized) && !value.isEmpty()
+                            && value.length() <= max && !value.contains("\\r") && !value.contains("\\n")) {
+                        result.put(normalized, value);
+                    }
+                }
+            } catch (Exception ignored) { }
+        }
+
+        // Some external players receive the same headers as "Name: value" strings.
+        try {
+            String[] lines = intent.getStringArrayExtra("extra_headers");
+            if (lines != null) {
+                for (String line : lines) {
+                    if (line == null) continue;
+                    int colon = line.indexOf(':');
+                    if (colon <= 0) continue;
+                    String normalized = line.substring(0, colon).trim().toLowerCase(Locale.ROOT);
+                    String value = line.substring(colon + 1).trim();
+                    int max = "cookie".equals(normalized) ? 8192 : 2048;
+                    if (allowedSet.contains(normalized) && !value.isEmpty()
+                            && value.length() <= max && !value.contains("\\r") && !value.contains("\\n")) {
+                        result.put(normalized, value);
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+
+        String userAgent = intent.getStringExtra("android.intent.extra.user_agent");
+        if (userAgent != null && !userAgent.trim().isEmpty()
+                && userAgent.length() <= 2048 && !userAgent.contains("\\r") && !userAgent.contains("\\n")) {
+            result.put("user-agent", userAgent.trim());
+        }
+        return result;
+    }
+
+    private void playCinemaHqExternalMedia(android.content.Intent intent, String mediaUrl) {
+        java.util.Map<String, String> headers = extractCinemaHqExternalHeaders(intent);
+        String cookie = headers.remove("cookie");
+        if (cookie == null || cookie.isEmpty()) {
+            queueIncomingMedia(mediaUrl, null, headers, null);
+            return;
+        }
+
+        // Session cookies are credentials. Ask before forwarding them to the media
+        // origin, and keep them only in the in-memory playback request.
+        new AlertDialog.Builder(this)
+                .setTitle("المصدر يحتاج بيانات جلسة")
+                .setMessage("CinemaHQ أرسل Cookie لتشغيل هذا المصدر. هل تسمح باستخدامه لهذا التشغيل فقط؟ لن نحفظه في سجل الروابط.")
+                .setPositiveButton("السماح لهذا التشغيل", (dialog, which) -> {
+                    headers.put("cookie", cookie);
+                    queueIncomingMedia(mediaUrl, null, headers, null);
+                })
+                .setNeutralButton("تشغيل بدون Cookie", (dialog, which) ->
+                        queueIncomingMedia(mediaUrl, null, headers, null))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
     private void handleExternalIntent(android.content.Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
@@ -1592,6 +1694,13 @@ public class MainActivity extends Activity {
         String url = null;
         if (android.content.Intent.ACTION_VIEW.equals(action)) {
             Uri data = intent.getData();
+            if (data != null && isCinemaHqExternalPlayerIntent(intent, data)) {
+                String mediaUrl = data.toString();
+                clearPendingServerMedia();
+                cancelManagedPlaybackQueue();
+                playCinemaHqExternalMedia(intent, mediaUrl);
+                return;
+            }
             if (data != null) {
                 String scheme = data.getScheme();
                 if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
