@@ -166,6 +166,11 @@ public class MainActivity extends Activity {
     private WebView fallbackWebView;
     // Full TV browser chrome, separate from media-fallback playback.
     private FrameLayout browserOverlay;
+    private FrameLayout browserBody;
+    private TextView tvVirtualCursor;
+    private float tvCursorX = 0f;
+    private float tvCursorY = 0f;
+    private boolean tvCursorInitialized = false;
     private EditText browserAddress;
     private ProgressBar browserProgress;
     private FrameLayout browserHomePanel;
@@ -3902,6 +3907,89 @@ public class MainActivity extends Activity {
                 + "}catch(e){}})();";
     }
 
+    // Native virtual pointer for TV remotes. D-pad moves the pointer and OK
+    // dispatches a real Android touch sequence into the WebView at that position.
+    // The pointer is a non-clickable overlay, so it never steals page touch events.
+    private void ensureTvVirtualCursor() {
+        if (browserBody == null || tvVirtualCursor != null) return;
+        TextView cursor = new TextView(this);
+        cursor.setText("⊙");
+        cursor.setTextColor(Color.rgb(255, 212, 0));
+        cursor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
+        cursor.setGravity(Gravity.CENTER);
+        cursor.setShadowLayer(dp(5), 0f, 0f, Color.BLACK);
+        cursor.setIncludeFontPadding(false);
+        cursor.setClickable(false);
+        cursor.setFocusable(false);
+        cursor.setElevation(dp(24));
+        tvVirtualCursor = cursor;
+        int size = dp(48);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(size, size,
+                Gravity.TOP | Gravity.LEFT);
+        browserBody.addView(cursor, params);
+        cursor.setVisibility(View.VISIBLE);
+        cursor.post(() -> {
+            if (browserBody == null || tvVirtualCursor == null) return;
+            if (!tvCursorInitialized) {
+                tvCursorX = Math.max(0, (browserBody.getWidth() - size) / 2f);
+                tvCursorY = Math.max(0, (browserBody.getHeight() - size) / 2f);
+                tvCursorInitialized = true;
+            }
+            updateTvVirtualCursor();
+        });
+    }
+
+    private void updateTvVirtualCursor() {
+        if (tvVirtualCursor == null || browserBody == null) return;
+        float maxX = Math.max(0, browserBody.getWidth() - tvVirtualCursor.getWidth());
+        float maxY = Math.max(0, browserBody.getHeight() - tvVirtualCursor.getHeight());
+        tvCursorX = Math.max(0, Math.min(maxX, tvCursorX));
+        tvCursorY = Math.max(0, Math.min(maxY, tvCursorY));
+        tvVirtualCursor.setX(tvCursorX);
+        tvVirtualCursor.setY(tvCursorY);
+        tvVirtualCursor.bringToFront();
+    }
+
+    private void moveTvVirtualCursor(int keyCode) {
+        if (browserBody == null || tvVirtualCursor == null) return;
+        if (!tvCursorInitialized) {
+            tvCursorX = Math.max(0, (browserBody.getWidth() - tvVirtualCursor.getWidth()) / 2f);
+            tvCursorY = Math.max(0, (browserBody.getHeight() - tvVirtualCursor.getHeight()) / 2f);
+            tvCursorInitialized = true;
+        }
+        float step = dp(34);
+        if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) tvCursorX -= step;
+        else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) tvCursorX += step;
+        else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) tvCursorY -= step;
+        else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN) tvCursorY += step;
+        updateTvVirtualCursor();
+    }
+
+    private void clickTvVirtualCursor() {
+        if (fallbackWebView == null || browserBody == null || tvVirtualCursor == null) return;
+        int[] webLocation = new int[2];
+        int[] bodyLocation = new int[2];
+        fallbackWebView.getLocationOnScreen(webLocation);
+        browserBody.getLocationOnScreen(bodyLocation);
+        float x = bodyLocation[0] + tvCursorX + tvVirtualCursor.getWidth() / 2f - webLocation[0];
+        float y = bodyLocation[1] + tvCursorY + tvVirtualCursor.getHeight() / 2f - webLocation[1];
+        x = Math.max(1f, Math.min(fallbackWebView.getWidth() - 1f, x));
+        y = Math.max(1f, Math.min(fallbackWebView.getHeight() - 1f, y));
+        long downTime = android.os.SystemClock.uptimeMillis();
+        android.view.MotionEvent down = android.view.MotionEvent.obtain(
+                downTime, downTime, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
+        android.view.MotionEvent up = android.view.MotionEvent.obtain(
+                downTime, android.os.SystemClock.uptimeMillis(),
+                android.view.MotionEvent.ACTION_UP, x, y, 0);
+        try {
+            fallbackWebView.dispatchTouchEvent(down);
+            fallbackWebView.dispatchTouchEvent(up);
+        } finally {
+            down.recycle();
+            up.recycle();
+        }
+    }
+
     private boolean isTvBrowserPageVisible() {
         return tvBrowserMode && browserOverlay != null
                 && browserOverlay.getVisibility() == View.VISIBLE
@@ -3939,8 +4027,12 @@ public class MainActivity extends Activity {
             ViewGroup parent = (ViewGroup) fallbackWebView.getParent();
             if (parent != null) parent.removeView(fallbackWebView);
             FrameLayout body = browserOverlay.findViewWithTag("tv_browser_body");
-            if (body != null) body.addView(fallbackWebView, new FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+            if (body != null) {
+                browserBody = body;
+                body.addView(fallbackWebView, new FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+                ensureTvVirtualCursor();
+            }
             browserOverlay.setVisibility(View.VISIBLE);
             browserOverlay.bringToFront();
             keepPersistentBrandBadgeOnTop();
@@ -4041,6 +4133,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
 
         FrameLayout body = new FrameLayout(this);
+        browserBody = body;
         body.setTag("tv_browser_body");
         body.setBackgroundColor(Color.BLACK);
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
@@ -5660,8 +5753,28 @@ public class MainActivity extends Activity {
             }
         }
 
-        // Route TV remote navigation into the website instead of requiring a mouse.
-        // Keep Android's native focus handling for the address bar and browser toolbar.
+        // Keep native focus for browser chrome/address input. On the page, the TV
+        // remote controls a visible virtual pointer; OK sends a touch to the WebView.
+        if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && isTvBrowserPageVisible()
+                && (browserAddress == null || !browserAddress.hasFocus())
+                && activePopupWebView == null && tvVirtualCursor != null) {
+            int key = event.getKeyCode();
+            if (key == android.view.KeyEvent.KEYCODE_DPAD_UP
+                    || key == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                    || key == android.view.KeyEvent.KEYCODE_DPAD_LEFT
+                    || key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
+                moveTvVirtualCursor(key);
+                return true;
+            }
+            if (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                    || key == android.view.KeyEvent.KEYCODE_ENTER
+                    || key == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                clickTvVirtualCursor();
+                return true;
+            }
+        }
+
+        // Fallback spatial focus navigation remains available for popup windows.
         if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && isTvBrowserPageVisible()
                 && (browserAddress == null || !browserAddress.hasFocus())) {
             WebView target = activePopupWebView != null ? activePopupWebView : fallbackWebView;
