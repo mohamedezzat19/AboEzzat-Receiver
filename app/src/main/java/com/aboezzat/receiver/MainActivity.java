@@ -39,6 +39,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ProgressBar;
 import android.widget.EditText;
+import android.widget.Button;
 import org.json.JSONObject;
 import okhttp3.OkHttpClient;
 
@@ -3825,12 +3826,30 @@ public class MainActivity extends Activity {
                 + "if(isYouTube&&!isWatchPage){for(var i=0;i<list.length;i++)if(isVideoLink(list[i]))return list[i];}"
                 + "return list.length?list[0]:null;}"
                 + "var active=null;"
+                + "var focusRing=document.getElementById('abo-ezzat-tv-focus-ring');"
+                + "if(!focusRing){focusRing=document.createElement('div');focusRing.id='abo-ezzat-tv-focus-ring';"
+                + "focusRing.setAttribute('aria-hidden','true');"
+                + "focusRing.style.cssText='position:fixed;display:none;pointer-events:none;z-index:2147483647;"
+                + "box-sizing:border-box;border:5px solid #FFD400;border-radius:8px;"
+                + "box-shadow:0 0 0 3px rgba(0,0,0,.95),0 0 18px rgba(255,212,0,.85);"
+                + "background:transparent;transition:top .06s linear,left .06s linear,width .06s linear,height .06s linear';"
+                + "document.documentElement.appendChild(focusRing);}"
+                + "function drawFocus(el){if(!focusRing)return;if(!el||!document.contains(el)){focusRing.style.display='none';return;}"
+                + "var r;try{r=el.getBoundingClientRect();}catch(e){focusRing.style.display='none';return;}"
+                + "if(!r||r.width<2||r.height<2){focusRing.style.display='none';return;}"
+                + "focusRing.style.display='block';focusRing.style.left=Math.max(0,r.left-4)+'px';"
+                + "focusRing.style.top=Math.max(0,r.top-4)+'px';"
+                + "focusRing.style.width=Math.max(8,r.width+8)+'px';"
+                + "focusRing.style.height=Math.max(8,r.height+8)+'px';}"
+                + "window.addEventListener('scroll',function(){drawFocus(active);},true);"
+                + "window.addEventListener('resize',function(){drawFocus(active);},true);"
                 + "function focus(el){if(!el)return false;el=normalizeTarget(el);"
                 + "if(isYouTube&&!isWatchPage&&isChannelLink(el)){var preferred=firstTarget();if(preferred&&preferred!==el)el=preferred;}"
                 + "if(active&&active!==el)active.classList.remove('abo-ezzat-remote-focus');"
                 + "active=el;active.classList.add('abo-ezzat-remote-focus');"
                 + "try{active.focus({preventScroll:true});}catch(e){try{active.focus();}catch(x){}}"
                 + "try{active.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});}catch(e){}"
+                + "drawFocus(active);setTimeout(function(){drawFocus(active);},100);"
                 + "return true;}"
                 + "function move(dir){"
                 + "if(isYouTube&&isWatchPage&&active&&playerSurface(active)){"
@@ -3871,7 +3890,7 @@ public class MainActivity extends Activity {
                 + "document.addEventListener('focusin',function(e){if(e.target&&e.target.matches&&e.target.matches(selector)){"
                 + "if(isYouTube&&!isWatchPage&&isChannelLink(e.target)){var v=firstTarget();if(v){e.stopPropagation();focus(v);return;}}"
                 + "focus(e.target);}},true);"
-                + "var observer=new MutationObserver(function(){if(!active||!document.contains(active)){focus(firstTarget());}});"
+                + "var observer=new MutationObserver(function(){if(!active||!document.contains(active)){focus(firstTarget());}else drawFocus(active);});"
                 + "observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});"
                 + "if(!window.__aboRemoteInstalled){window.__aboRemoteInstalled=true;"
                 + "document.addEventListener('keydown',function(e){var k=e.key;"
@@ -4660,17 +4679,86 @@ public class MainActivity extends Activity {
                 .setNegativeButton("إغلاق", null).show();
     }
 
+    private void showBrowserFindInPage() {
+        if (!tvBrowserMode || fallbackWebView == null || fallbackWebView.getVisibility() != View.VISIBLE) {
+            Toast.makeText(this, "افتح صفحة ويب أولاً للبحث داخلها", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(8), dp(16), dp(4));
+        EditText query = new EditText(this);
+        query.setSingleLine(true);
+        query.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        query.setTextColor(Color.WHITE);
+        query.setHintTextColor(Color.LTGRAY);
+        query.setHint("اكتب كلمة للبحث عنها في الصفحة");
+        query.setSelectAllOnFocus(true);
+        TextView status = makeText("اكتب كلمة ثم اضغط بحث", 13, Color.LTGRAY, false);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button previous = new Button(this);
+        previous.setText("السابق");
+        Button next = new Button(this);
+        next.setText("التالي");
+        Button search = new Button(this);
+        search.setText("بحث");
+        actions.addView(previous, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        actions.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        actions.addView(next, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        panel.addView(query, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
+        panel.addView(status, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+        panel.addView(actions, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("بحث داخل الصفحة").setView(panel)
+                .setNegativeButton("إغلاق", null).create();
+        Runnable runSearch = () -> {
+            String value = query.getText().toString().trim();
+            if (value.isEmpty()) {
+                fallbackWebView.clearMatches();
+                status.setText("اكتب كلمة للبحث عنها في الصفحة");
+                return;
+            }
+            fallbackWebView.findAllAsync(value);
+        };
+        fallbackWebView.setFindListener((active, total, done) -> {
+            if (done) status.setText(total == 0 ? "لم يتم العثور على نتائج"
+                    : "النتيجة " + (active + 1) + " من " + total);
+        });
+        search.setOnClickListener(v -> runSearch.run());
+        next.setOnClickListener(v -> {
+            if (query.getText().toString().trim().isEmpty()) runSearch.run();
+            else fallbackWebView.findNext(true);
+        });
+        previous.setOnClickListener(v -> {
+            if (query.getText().toString().trim().isEmpty()) runSearch.run();
+            else fallbackWebView.findNext(false);
+        });
+        dialog.setOnDismissListener(d -> {
+            if (fallbackWebView != null) {
+                fallbackWebView.clearMatches();
+                fallbackWebView.setFindListener(null);
+            }
+        });
+        dialog.setOnShowListener(d -> query.requestFocus());
+        dialog.show();
+    }
+
     private void showBrowserMenu() {
         // Tab management has one entry point in the toolbar; keep it out of this menu.
-        String[] options = {"⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
+        String[] options = {"🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
                 "🕘 سجل التصفح", "⬇ تنزيلات أندرويد", "🧹 مسح بيانات التصفح"};
         new AlertDialog.Builder(this).setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
-                case 0: showBrowserSettings(); break;
-                case 1: saveCurrentBrowserPage(); break;
-                case 2: showBrowserHistory(); break;
-                case 3: showBrowserDownloads(); break;
-                case 4:
+                case 0: showBrowserFindInPage(); break;
+                case 1: showBrowserSettings(); break;
+                case 2: saveCurrentBrowserPage(); break;
+                case 3: showBrowserHistory(); break;
+                case 4: showBrowserDownloads(); break;
+                case 5:
                     new AlertDialog.Builder(this).setTitle("مسح بيانات التصفح")
                             .setMessage("سيتم مسح السجل وذاكرة التخزين المؤقت وملفات تعريف الارتباط. قد تحتاج إلى تسجيل الدخول مرة أخرى.")
                             .setPositiveButton("مسح", (dialog, w) -> {
@@ -4901,6 +4989,9 @@ public class MainActivity extends Activity {
                     }
                     if (tvBrowserMode && view == fallbackWebView) {
                         view.evaluateJavascript(getTvRemoteNavigationScript(), null);
+                        // Once a page is loaded, hand the D-pad from the address field
+                        // to the web content so spatial remote navigation can receive it.
+                        if (browserAddress != null) browserAddress.clearFocus();
                         view.setFocusable(true);
                         view.setFocusableInTouchMode(true);
                         view.requestFocus();
