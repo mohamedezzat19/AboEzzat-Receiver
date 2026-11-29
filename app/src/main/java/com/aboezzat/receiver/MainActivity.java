@@ -1555,7 +1555,7 @@ public class MainActivity extends Activity {
                     String value = ((String) raw).trim();
                     int max = "cookie".equals(normalized) ? 8192 : 2048;
                     if (allowedSet.contains(normalized) && !value.isEmpty()
-                            && value.length() <= max && !value.contains("\\r") && !value.contains("\\n")) {
+                            && value.length() <= max && !value.contains("\r") && !value.contains("\n")) {
                         result.put(normalized, value);
                     }
                 }
@@ -1574,7 +1574,7 @@ public class MainActivity extends Activity {
                     String value = line.substring(colon + 1).trim();
                     int max = "cookie".equals(normalized) ? 8192 : 2048;
                     if (allowedSet.contains(normalized) && !value.isEmpty()
-                            && value.length() <= max && !value.contains("\\r") && !value.contains("\\n")) {
+                            && value.length() <= max && !value.contains("\r") && !value.contains("\n")) {
                         result.put(normalized, value);
                     }
                 }
@@ -1583,7 +1583,7 @@ public class MainActivity extends Activity {
 
         String userAgent = intent.getStringExtra("android.intent.extra.user_agent");
         if (userAgent != null && !userAgent.trim().isEmpty()
-                && userAgent.length() <= 2048 && !userAgent.contains("\\r") && !userAgent.contains("\\n")) {
+                && userAgent.length() <= 2048 && !userAgent.contains("\r") && !userAgent.contains("\n")) {
             result.put("user-agent", userAgent.trim());
         }
         return result;
