@@ -3928,15 +3928,24 @@ public class MainActivity extends Activity {
                 Gravity.TOP | Gravity.LEFT);
         browserBody.addView(cursor, params);
         cursor.setVisibility(View.VISIBLE);
-        cursor.post(() -> {
-            if (browserBody == null || tvVirtualCursor == null) return;
-            if (!tvCursorInitialized) {
-                tvCursorX = Math.max(0, (browserBody.getWidth() - size) / 2f);
-                tvCursorY = Math.max(0, (browserBody.getHeight() - size) / 2f);
-                tvCursorInitialized = true;
-            }
+        if (browserBody.getWidth() > 0 && browserBody.getHeight() > 0) {
+            tvCursorX = Math.max(0, (browserBody.getWidth() - size) / 2f);
+            tvCursorY = Math.max(0, (browserBody.getHeight() - size) / 2f);
+            tvCursorInitialized = true;
             updateTvVirtualCursor();
-        });
+        } else {
+            browserBody.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View view, int left, int top, int right,
+                        int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
+                    if (right <= left || bottom <= top || tvVirtualCursor == null) return;
+                    tvCursorX = Math.max(0, (right - left - size) / 2f);
+                    tvCursorY = Math.max(0, (bottom - top - size) / 2f);
+                    tvCursorInitialized = true;
+                    updateTvVirtualCursor();
+                    browserBody.removeOnLayoutChangeListener(this);
+                }
+            });
+        }
     }
 
     private void updateTvVirtualCursor() {
