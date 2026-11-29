@@ -4660,17 +4660,86 @@ public class MainActivity extends Activity {
                 .setNegativeButton("إغلاق", null).show();
     }
 
+    private void showBrowserFindInPage() {
+        if (!tvBrowserMode || fallbackWebView == null || fallbackWebView.getVisibility() != View.VISIBLE) {
+            Toast.makeText(this, "افتح صفحة ويب أولاً للبحث داخلها", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(8), dp(16), dp(4));
+        EditText query = new EditText(this);
+        query.setSingleLine(true);
+        query.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        query.setTextColor(Color.WHITE);
+        query.setHintTextColor(Color.LTGRAY);
+        query.setHint("اكتب كلمة للبحث عنها في الصفحة");
+        query.setSelectAllOnFocus(true);
+        TextView status = makeText("اكتب كلمة ثم اضغط بحث", 13, Color.LTGRAY, false);
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        Button previous = new Button(this);
+        previous.setText("السابق");
+        Button next = new Button(this);
+        next.setText("التالي");
+        Button search = new Button(this);
+        search.setText("بحث");
+        actions.addView(previous, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        actions.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        actions.addView(next, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        panel.addView(query, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
+        panel.addView(status, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
+        panel.addView(actions, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("بحث داخل الصفحة").setView(panel)
+                .setNegativeButton("إغلاق", null).create();
+        Runnable runSearch = () -> {
+            String value = query.getText().toString().trim();
+            if (value.isEmpty()) {
+                fallbackWebView.clearMatches();
+                status.setText("اكتب كلمة للبحث عنها في الصفحة");
+                return;
+            }
+            fallbackWebView.findAllAsync(value);
+        };
+        fallbackWebView.setFindListener((active, total, done) -> {
+            if (done) status.setText(total == 0 ? "لم يتم العثور على نتائج"
+                    : "النتيجة " + (active + 1) + " من " + total);
+        });
+        search.setOnClickListener(v -> runSearch.run());
+        next.setOnClickListener(v -> {
+            if (query.getText().toString().trim().isEmpty()) runSearch.run();
+            else fallbackWebView.findNext(true);
+        });
+        previous.setOnClickListener(v -> {
+            if (query.getText().toString().trim().isEmpty()) runSearch.run();
+            else fallbackWebView.findNext(false);
+        });
+        dialog.setOnDismissListener(d -> {
+            if (fallbackWebView != null) {
+                fallbackWebView.clearMatches();
+                fallbackWebView.setFindListener(null);
+            }
+        });
+        dialog.setOnShowListener(d -> query.requestFocus());
+        dialog.show();
+    }
+
     private void showBrowserMenu() {
         // Tab management has one entry point in the toolbar; keep it out of this menu.
-        String[] options = {"⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
+        String[] options = {"🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
                 "🕘 سجل التصفح", "⬇ تنزيلات أندرويد", "🧹 مسح بيانات التصفح"};
         new AlertDialog.Builder(this).setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
-                case 0: showBrowserSettings(); break;
-                case 1: saveCurrentBrowserPage(); break;
-                case 2: showBrowserHistory(); break;
-                case 3: showBrowserDownloads(); break;
-                case 4:
+                case 0: showBrowserFindInPage(); break;
+                case 1: showBrowserSettings(); break;
+                case 2: saveCurrentBrowserPage(); break;
+                case 3: showBrowserHistory(); break;
+                case 4: showBrowserDownloads(); break;
+                case 5:
                     new AlertDialog.Builder(this).setTitle("مسح بيانات التصفح")
                             .setMessage("سيتم مسح السجل وذاكرة التخزين المؤقت وملفات تعريف الارتباط. قد تحتاج إلى تسجيل الدخول مرة أخرى.")
                             .setPositiveButton("مسح", (dialog, w) -> {
