@@ -116,8 +116,8 @@
                 <data android:scheme="https" android:mimeType="audio/*" />
                 <data android:scheme="http" android:mimeType="application/vnd.apple.mpegurl" />
                 <data android:scheme="https" android:mimeType="application/vnd.apple.mpegurl" />
-                <data android:scheme="http" android:mimeType="application/x-mpegURL" />
-                <data android:scheme="https" android:mimeType="application/x-mpegURL" />
+                <data android:scheme="http" android:mimeType="application/x-mpegurl" />
+                <data android:scheme="https" android:mimeType="application/x-mpegurl" />
                 <data android:scheme="http" android:mimeType="application/dash+xml" />
                 <data android:scheme="https" android:mimeType="application/dash+xml" />
             </intent-filter>
