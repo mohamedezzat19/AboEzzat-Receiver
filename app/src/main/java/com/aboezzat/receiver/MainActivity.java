@@ -4989,6 +4989,9 @@ public class MainActivity extends Activity {
                     }
                     if (tvBrowserMode && view == fallbackWebView) {
                         view.evaluateJavascript(getTvRemoteNavigationScript(), null);
+                        // Once a page is loaded, hand the D-pad from the address field
+                        // to the web content so spatial remote navigation can receive it.
+                        if (browserAddress != null) browserAddress.clearFocus();
                         view.setFocusable(true);
                         view.setFocusableInTouchMode(true);
                         view.requestFocus();
