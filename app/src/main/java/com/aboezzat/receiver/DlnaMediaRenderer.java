@@ -615,7 +615,7 @@ public final class DlnaMediaRenderer {
                 + stateVariable("A_ARG_TYPE_InstanceID", "ui4", null)
                 + stateVariable("AVTransportURI", "string", null)
                 + stateVariable("AVTransportURIMetaData", "string", null)
-                + stateVariable("TransportState", "string", "<allowedValueList><allowedValue>STOPPED</allowedValue><allowedValue>PLAYING</allowedValue><allowedValue>TRANSITIONING</allowedValue><allowedValue>PAUSED_PLAYBACK</allowedValue><allowedValue>NO_MEDIA_PRESENT</allowedValue></allowedValueList>")
+                + stateVariable("TransportState", "string", "<allowedValueList><allowedValue>STOPPED</allowedValue><allowedValue>PLAYING</allowedValue><allowedValue>TRANSITIONING</allowedValue><allowedValue>PAUSED_PLAYBACK</allowedValue><allowedValue>NO_MEDIA_PRESENT</allowedValue></allowedValueList>", true)
                 + stateVariable("TransportStatus", "string", "<allowedValueList><allowedValue>OK</allowedValue><allowedValue>ERROR_OCCURRED</allowedValue></allowedValueList>")
                 + stateVariable("TransportPlaySpeed", "string", "<allowedValueList><allowedValue>1</allowedValue></allowedValueList>")
                 + stateVariable("A_ARG_TYPE_SeekMode", "string", "<allowedValueList><allowedValue>ABS_TIME</allowedValue><allowedValue>REL_TIME</allowedValue><allowedValue>TRACK_NR</allowedValue></allowedValueList>")
@@ -636,9 +636,13 @@ public final class DlnaMediaRenderer {
     }
 
     private String stateVariable(String name, String dataType, String constraints) {
-        return "<stateVariable sendEvents=\\"no\\"><name>" + name + "</name><dataType>"
-                + dataType + "</dataType>" + (constraints == null ? "" : constraints)
-                + "</stateVariable>";
+        return stateVariable(name, dataType, constraints, false);
+    }
+
+    private String stateVariable(String name, String dataType, String constraints, boolean sendEvents) {
+        return "<stateVariable sendEvents=\\"" + (sendEvents ? "yes" : "no") + "\\"><name>"
+                + name + "</name><dataType>" + dataType + "</dataType>"
+                + (constraints == null ? "" : constraints) + "</stateVariable>";
     }
     private String action(String name, String args) {
         StringBuilder b = new StringBuilder("<action><name>").append(name).append("</name>");
