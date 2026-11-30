@@ -2740,10 +2740,10 @@ public class MainActivity extends Activity {
                 filename = URLDecoder.decode(encoded.group(1).replace("\\+", "%20"), "UTF-8");
             } else {
                 java.util.regex.Matcher ordinary = java.util.regex.Pattern
-                        .compile("(?i)filename\\s*=\\s*\\"?([^;\\"]+)")
+                        .compile("(?i)filename\\\\s*=\\\\s*([^;]+)")
                         .matcher(disposition);
                 if (!ordinary.find()) return "";
-                filename = ordinary.group(1).trim();
+                filename = ordinary.group(1).trim().replaceAll("^\\\"|\\\"$", "");
                 try { filename = URLDecoder.decode(filename, "UTF-8"); } catch (Exception ignored) { }
             }
             return filename.replace("\\", "/").substring(filename.replace("\\", "/").lastIndexOf('/') + 1).trim();
