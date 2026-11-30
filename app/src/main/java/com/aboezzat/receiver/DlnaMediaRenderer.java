@@ -610,8 +610,8 @@ public final class DlnaMediaRenderer {
         // Publish a complete AVTransport:1 service description. UPnP control points
         // validate every action argument's relatedStateVariable against this table;
         // omitting it makes otherwise implemented actions appear unsupported.
-        return "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>"
-                + "<scpd xmlns=\\"urn:schemas-upnp-org:service-1-0\\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
                 + action("SetAVTransportURI", "InstanceID:in:A_ARG_TYPE_InstanceID CurrentURI:in:AVTransportURI CurrentURIMetaData:in:AVTransportURIMetaData")
                 + action("Play", "InstanceID:in:A_ARG_TYPE_InstanceID Speed:in:TransportPlaySpeed")
                 + action("Pause", "InstanceID:in:A_ARG_TYPE_InstanceID")
@@ -649,7 +649,7 @@ public final class DlnaMediaRenderer {
     }
 
     private String stateVariable(String name, String dataType, String constraints, boolean sendEvents) {
-        return "<stateVariable sendEvents=\\"" + (sendEvents ? "yes" : "no") + "\\"><name>"
+        return "<stateVariable sendEvents=\"" + (sendEvents ? "yes" : "no") + "\"><name>"
                 + name + "</name><dataType>" + dataType + "</dataType>"
                 + (constraints == null ? "" : constraints) + "</stateVariable>";
     }
@@ -683,7 +683,7 @@ public final class DlnaMediaRenderer {
                 + "</serviceStateTable></scpd>";
     }
     private String cmScpd() {
-        return "<?xml version=\\"1.0\\"?><scpd xmlns=\\"urn:schemas-upnp-org:service-1-0\\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
+        return "<?xml version=\"1.0\"?><scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
                 + action("GetProtocolInfo", "Source:out:SourceProtocolInfo Sink:out:SinkProtocolInfo")
                 + action("GetCurrentConnectionIDs", "ConnectionIDs:out:CurrentConnectionIDs")
                 + action("GetCurrentConnectionInfo", "ConnectionID:in:A_ARG_TYPE_ConnectionID RcsID:out:A_ARG_TYPE_RcsID AVTransportID:out:A_ARG_TYPE_AVTransportID ProtocolInfo:out:A_ARG_TYPE_ProtocolInfo PeerConnectionManager:out:A_ARG_TYPE_ConnectionManager PeerConnectionID:out:A_ARG_TYPE_ConnectionID Direction:out:A_ARG_TYPE_Direction Status:out:A_ARG_TYPE_ConnectionStatus")
