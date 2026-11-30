@@ -5495,6 +5495,11 @@ public class MainActivity extends Activity {
         audioUrl = normalizeIncomingHttpUrl(audioUrl);
         sourceUrl = normalizeIncomingHttpUrl(sourceUrl);
         String originalMediaCandidate = mediaUrl;
+        // A queued transport command belongs to the previous SetAVTransportURI
+        // request unless a new Play/Pause/Stop arrives after this request begins.
+        synchronized (playerLock) {
+            pendingDlnaTransportCommand = "";
+        }
         externalVlcFallbackLaunched = false;
         extractionStatus = "preparing";
         playbackStatusMessage = "استلم أبو عزت ريسيفر الرابط؛ جاري تجهيز الفيديو. لم يبدأ التشغيل بعد.";
