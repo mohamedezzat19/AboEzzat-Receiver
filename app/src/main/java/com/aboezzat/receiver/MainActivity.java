@@ -6585,6 +6585,37 @@ public class MainActivity extends Activity {
         return detail.toString();
     }
 
+    private boolean isHlsMediaUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        try {
+            String path = Uri.parse(value).getPath();
+            String mime = currentDlnaMimeType == null ? "" : currentDlnaMimeType.toLowerCase(Locale.ROOT);
+            return (path != null && path.toLowerCase(Locale.ROOT).endsWith(".m3u8"))
+                    || mime.contains("mpegurl") || mime.contains("m3u");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String getHlsRequestHeaderDiagnostic() {
+        java.util.Map<String, String> headers = currentPlaybackHeaders;
+        if (headers == null) headers = java.util.Collections.emptyMap();
+        boolean ua = false, referer = false, origin = false, cookie = false, accept = false;
+        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+            String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase(Locale.ROOT);
+            String value = entry.getValue() == null ? "" : entry.getValue();
+            if (value.isEmpty()) continue;
+            ua |= "user-agent".equals(key);
+            referer |= "referer".equals(key);
+            origin |= "origin".equals(key);
+            cookie |= "cookie".equals(key);
+            accept |= "accept".equals(key);
+        }
+        return "HLS request context: User-Agent=" + ua + ", Referer=" + referer
+                + ", Origin=" + origin + ", Cookie=" + cookie + ", Accept=" + accept
+                + ", headerCount=" + headers.size();
+    }
+
     private void playContent(String mediaUrl, String audioUrl) {
         playContent(mediaUrl, audioUrl, java.util.Collections.emptyMap());
     }
@@ -6636,6 +6667,21 @@ public class MainActivity extends Activity {
         if (!currentPlaybackHasVideo && currentPlaybackAudioUrl.isEmpty()) currentPlaybackAudioUrl = playbackUrl;
         java.util.Map<String, String> effectiveHeaders = requestHeaders == null
                 ? new java.util.LinkedHashMap<>() : new java.util.LinkedHashMap<>(requestHeaders);
+        // HLS providers behind Cloudflare may reject ExoPlayer's default user-agent.
+        // Add a neutral Android browser identity only when the sender supplied none.
+        // Never fabricate Referer, Origin, or Cookie: those must come from the source app.
+        if (isHlsMediaUrl(playbackUrl)) {
+            boolean hasUserAgent = false;
+            boolean hasAccept = false;
+            for (String key : effectiveHeaders.keySet()) {
+                if (key == null) continue;
+                hasUserAgent |= "user-agent".equalsIgnoreCase(key);
+                hasAccept |= "accept".equalsIgnoreCase(key);
+            }
+            if (!hasUserAgent) effectiveHeaders.put("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            if (!hasAccept) effectiveHeaders.put("Accept", "*/*");
+        }
         // TikTok webapp-prime links are signed MP4 CDN URLs. Request them as a browser
         // media fetch when the sender did not supply the original browser headers.
         if (isTikTokCdnVideoUrl(playbackUrl)) {
@@ -6749,6 +6795,9 @@ public class MainActivity extends Activity {
                             } else if (isTikTokCdnVideoUrl(currentPlaybackUrl)) {
                                 detail += "\n" + getTikTokRequestHeaderDiagnostic();
                                 detail += "\n" + getTikTokCdnResponseDiagnostic();
+                            }
+                            if (isHlsMediaUrl(currentPlaybackUrl)) {
+                                detail += "\n" + getHlsRequestHeaderDiagnostic();
                             }
                             detail += "\nNetwork response: " + lastMediaHttpResponseDiagnostic
                                     + ", bytes transferred=" + lastMediaHttpBytesReceived;
