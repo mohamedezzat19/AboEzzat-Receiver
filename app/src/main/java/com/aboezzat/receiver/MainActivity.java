@@ -349,6 +349,9 @@ public class MainActivity extends Activity {
     private final Handler playbackProgressHandler = new Handler(Looper.getMainLooper());
     private final Handler startupBufferHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingStartupPlayback;
+    // DLNA controllers may send Play/Pause/Stop before Media3 has finished
+    // creating the player for the URI just received through SetAVTransportURI.
+    private String pendingDlnaTransportCommand = "";
     // Persist the position against the URI actually loaded in ExoPlayer. The
     // mutable currentPlaybackUrl can already point at the next request.
     private void savePlaybackPositionLocked() {
@@ -5863,8 +5866,45 @@ public class MainActivity extends Activity {
         return super.dispatchKeyEvent(event);
     }
 
+    private void applyPendingDlnaTransportCommand() {
+        synchronized (playerLock) {
+            if (player == null || pendingDlnaTransportCommand.isEmpty()) return;
+            String command = pendingDlnaTransportCommand;
+            pendingDlnaTransportCommand = "";
+            switch (command) {
+                case "dlna_play":
+                    if (player.getPlaybackState() == Player.STATE_ENDED) player.seekToDefaultPosition();
+                    player.play();
+                    break;
+                case "dlna_pause":
+                    player.pause();
+                    break;
+                case "dlna_stop":
+                    savePlaybackPositionLocked();
+                    player.stop();
+                    player.clearMediaItems();
+                    currentPlaybackUrl = "";
+                    hideImage();
+                    showWelcome();
+                    break;
+                default:
+                    Log.w(TAG, "Discarding unsupported queued DLNA command");
+                    break;
+            }
+            Log.i(TAG, "Applied queued DLNA transport command: " + command);
+        }
+    }
+
     private void handleRemoteCommand(String command) {
         synchronized (playerLock) {
+            if (player == null && ("dlna_play".equals(command)
+                    || "dlna_pause".equals(command) || "dlna_stop".equals(command))) {
+                // Do not dispatch a DLNA transport command to an unrelated Android
+                // media session. Keep it for the Receiver player that is being prepared.
+                pendingDlnaTransportCommand = command;
+                Log.i(TAG, "Queued DLNA transport command until Receiver player is ready: " + command);
+                return;
+            }
             // Volume buttons control Fire TV's system/media volume, not ExoPlayer's
             // per-player gain. FLAG_SHOW_UI asks Fire OS to display its volume panel.
             if ("volume_up".equals(command) || "volume_down".equals(command) || "mute".equals(command)) {
@@ -6815,7 +6855,10 @@ public class MainActivity extends Activity {
 
                         @Override
                         public void onPlaybackStateChanged(int playbackState) {
-                            if (playbackState == Player.STATE_READY) maybeAutoSearchArabicSubtitle();
+                            if (playbackState == Player.STATE_READY) {
+                                applyPendingDlnaTransportCommand();
+                                maybeAutoSearchArabicSubtitle();
+                            }
                             setPlayerBufferingVisible(playbackState == Player.STATE_BUFFERING
                                     || pendingStartupPlayback != null
                                     || (tikTokFfmpegHlsPipeline != null
