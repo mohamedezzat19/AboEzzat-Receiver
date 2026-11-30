@@ -5897,10 +5897,12 @@ public class MainActivity extends Activity {
 
     private void handleRemoteCommand(String command) {
         synchronized (playerLock) {
-            if (player == null && ("dlna_play".equals(command)
-                    || "dlna_pause".equals(command) || "dlna_stop".equals(command))) {
+            if (("dlna_play".equals(command) || "dlna_pause".equals(command)
+                    || "dlna_stop".equals(command))
+                    && (player == null || pendingPlayback != null
+                    || "preparing".equals(extractionStatus) || extractionInProgress)) {
                 // Do not dispatch a DLNA transport command to an unrelated Android
-                // media session. Keep it for the Receiver player that is being prepared.
+                // media session or the previous item. Keep it for the incoming Receiver media.
                 pendingDlnaTransportCommand = command;
                 Log.i(TAG, "Queued DLNA transport command until Receiver player is ready: " + command);
                 return;
