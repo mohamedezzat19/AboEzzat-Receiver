@@ -426,6 +426,15 @@ public final class DlnaMediaRenderer {
             case "GetCurrentConnectionIDs":
                 response = soapResponse(action, CM, "<ConnectionIDs>0</ConnectionIDs>");
                 break;
+            case "GetCurrentConnectionInfo":
+                int connectionId;
+                try { connectionId = Integer.parseInt(args.getOrDefault("ConnectionID", "-1")); }
+                catch (Exception invalid) { soapFault(client, 402, "Invalid ConnectionID"); return; }
+                if (connectionId != 0) { soapFault(client, 706, "Invalid connection reference"); return; }
+                response = soapResponse(action, CM, "<RcsID>0</RcsID><AVTransportID>0</AVTransportID>"
+                        + "<ProtocolInfo>http-get:*:*:*</ProtocolInfo><PeerConnectionManager></PeerConnectionManager>"
+                        + "<PeerConnectionID>-1</PeerConnectionID><Direction>Input</Direction><Status>OK</Status>");
+                break;
             case "GetProtocolInfo":
                 response = soapResponse(action, CM, "<Source></Source><Sink>http-get:*:*:*</Sink>");
                 break;
@@ -674,9 +683,22 @@ public final class DlnaMediaRenderer {
                 + "</serviceStateTable></scpd>";
     }
     private String cmScpd() {
-        return "<?xml version=\"1.0\"?><scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
-                + action("GetProtocolInfo","Source:out:SourceProtocolInfo Sink:out:SinkProtocolInfo") + action("GetCurrentConnectionIDs","ConnectionIDs:out:ConnectionIDs")
-                + "</actionList><serviceStateTable></serviceStateTable></scpd>";
+        return "<?xml version=\\"1.0\\"?><scpd xmlns=\\"urn:schemas-upnp-org:service-1-0\\"><specVersion><major>1</major><minor>0</minor></specVersion><actionList>"
+                + action("GetProtocolInfo", "Source:out:SourceProtocolInfo Sink:out:SinkProtocolInfo")
+                + action("GetCurrentConnectionIDs", "ConnectionIDs:out:CurrentConnectionIDs")
+                + action("GetCurrentConnectionInfo", "ConnectionID:in:A_ARG_TYPE_ConnectionID RcsID:out:A_ARG_TYPE_RcsID AVTransportID:out:A_ARG_TYPE_AVTransportID ProtocolInfo:out:A_ARG_TYPE_ProtocolInfo PeerConnectionManager:out:A_ARG_TYPE_ConnectionManager PeerConnectionID:out:A_ARG_TYPE_ConnectionID Direction:out:A_ARG_TYPE_Direction Status:out:A_ARG_TYPE_ConnectionStatus")
+                + "</actionList><serviceStateTable>"
+                + stateVariable("SourceProtocolInfo", "string", null)
+                + stateVariable("SinkProtocolInfo", "string", null)
+                + stateVariable("CurrentConnectionIDs", "string", null)
+                + stateVariable("A_ARG_TYPE_ConnectionID", "i4", null)
+                + stateVariable("A_ARG_TYPE_RcsID", "i4", null)
+                + stateVariable("A_ARG_TYPE_AVTransportID", "i4", null)
+                + stateVariable("A_ARG_TYPE_ProtocolInfo", "string", null)
+                + stateVariable("A_ARG_TYPE_ConnectionManager", "string", null)
+                + stateVariable("A_ARG_TYPE_Direction", "string", "<allowedValueList><allowedValue>Input</allowedValue><allowedValue>Output</allowedValue></allowedValueList>")
+                + stateVariable("A_ARG_TYPE_ConnectionStatus", "string", "<allowedValueList><allowedValue>OK</allowedValue><allowedValue>ContentFormatMismatch</allowedValue><allowedValue>InsufficientBandwidth</allowedValue><allowedValue>UnreliableChannel</allowedValue><allowedValue>Unknown</allowedValue></allowedValueList>")
+                + "</serviceStateTable></scpd>";
     }
     private String soapResponse(String action, String service, String inner) {
         return "<?xml version=\"1.0\" encoding=\"utf-8\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\"><s:Body><u:"
