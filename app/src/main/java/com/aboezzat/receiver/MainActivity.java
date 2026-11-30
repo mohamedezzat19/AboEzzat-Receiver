@@ -352,6 +352,8 @@ public class MainActivity extends Activity {
     // DLNA controllers may send Play/Pause/Stop before Media3 has finished
     // creating the player for the URI just received through SetAVTransportURI.
     private String pendingDlnaTransportCommand = "";
+    // Keep the latest DLNA seek request until the newly requested item is ready.
+    private long pendingDlnaSeekPositionMs = -1L;
     // Persist the position against the URI actually loaded in ExoPlayer. The
     // mutable currentPlaybackUrl can already point at the next request.
     private void savePlaybackPositionLocked() {
@@ -5499,6 +5501,7 @@ public class MainActivity extends Activity {
         // request unless a new Play/Pause/Stop arrives after this request begins.
         synchronized (playerLock) {
             pendingDlnaTransportCommand = "";
+            pendingDlnaSeekPositionMs = -1L;
         }
         externalVlcFallbackLaunched = false;
         extractionStatus = "preparing";
@@ -5873,7 +5876,8 @@ public class MainActivity extends Activity {
 
     private void applyPendingDlnaTransportCommand() {
         synchronized (playerLock) {
-            if (player == null || pendingDlnaTransportCommand.isEmpty()
+            if (player == null || (pendingDlnaTransportCommand.isEmpty()
+                    && pendingDlnaSeekPositionMs < 0L)
                     || pendingPlayback != null
                     || player.getCurrentMediaItem() == null
                     || player.getCurrentMediaItem().localConfiguration == null) return;
@@ -5886,8 +5890,15 @@ public class MainActivity extends Activity {
                 Log.d(TAG, "Keeping queued DLNA command until the requested media item is loaded");
                 return;
             }
+            long seekPositionMs = pendingDlnaSeekPositionMs;
+            pendingDlnaSeekPositionMs = -1L;
+            if (seekPositionMs >= 0L) {
+                player.seekTo(seekPositionMs);
+                Log.i(TAG, "Applied queued DLNA seek: positionMs=" + seekPositionMs);
+            }
             String command = pendingDlnaTransportCommand;
             pendingDlnaTransportCommand = "";
+            if (command.isEmpty()) return;
             switch (command) {
                 case "dlna_play":
                     if (player.getPlaybackState() == Player.STATE_ENDED) player.seekToDefaultPosition();
@@ -5914,14 +5925,26 @@ public class MainActivity extends Activity {
 
     private void handleRemoteCommand(String command) {
         synchronized (playerLock) {
-            if (("dlna_play".equals(command) || "dlna_pause".equals(command)
-                    || "dlna_stop".equals(command))
+            boolean isDlnaSeek = command != null && command.startsWith("dlna_seek:");
+            boolean isDlnaTransport = "dlna_play".equals(command)
+                    || "dlna_pause".equals(command) || "dlna_stop".equals(command);
+            if ((isDlnaTransport || isDlnaSeek)
                     && (player == null || pendingPlayback != null
                     || "preparing".equals(extractionStatus) || extractionInProgress)) {
-                // Do not dispatch a DLNA transport command to an unrelated Android
-                // media session or the previous item. Keep it for the incoming Receiver media.
-                pendingDlnaTransportCommand = command;
-                Log.i(TAG, "Queued DLNA transport command until Receiver player is ready: " + command);
+                // DLNA controls belong to this Receiver session only. Never forward
+                // them to Android's global media session while the requested item loads.
+                if (isDlnaSeek) {
+                    try {
+                        pendingDlnaSeekPositionMs = Math.max(0L,
+                                Long.parseLong(command.substring("dlna_seek:".length())));
+                        Log.i(TAG, "Queued DLNA seek until Receiver media is ready");
+                    } catch (NumberFormatException invalidSeek) {
+                        Log.w(TAG, "Ignoring invalid queued DLNA seek command");
+                    }
+                } else {
+                    pendingDlnaTransportCommand = command;
+                    Log.i(TAG, "Queued DLNA transport command until Receiver player is ready: " + command);
+                }
                 return;
             }
             // Volume buttons control Fire TV's system/media volume, not ExoPlayer's
@@ -5973,11 +5996,20 @@ public class MainActivity extends Activity {
                 return;
             }
 
-            if ("dlna_seek".equals(command.substring(0, Math.min(command.length(), 9)))) {
+            if (isDlnaSeek) {
                 try {
-                    long seekMs = Long.parseLong(command.substring("dlna_seek:".length()));
-                    if (player != null) player.seekTo(Math.max(0L, seekMs));
-                } catch (Exception ignored) { }
+                    long seekMs = Math.max(0L,
+                            Long.parseLong(command.substring("dlna_seek:".length())));
+                    if (player != null && player.getCurrentMediaItem() != null
+                            && player.getCurrentMediaItem().localConfiguration != null) {
+                        player.seekTo(seekMs);
+                        Log.i(TAG, "Applied DLNA seek to Receiver player: positionMs=" + seekMs);
+                    } else {
+                        Log.w(TAG, "Ignoring DLNA seek because Receiver has no loaded media item");
+                    }
+                } catch (NumberFormatException invalidSeek) {
+                    Log.w(TAG, "Ignoring invalid DLNA seek command");
+                }
                 return;
             }
 
@@ -6007,15 +6039,8 @@ public class MainActivity extends Activity {
                 }
                 int keyCode;
                 switch (command) {
-                    case "dlna_play":
-                        keyCode = android.view.KeyEvent.KEYCODE_MEDIA_PLAY;
-                        break;
-                    case "dlna_pause":
-                        keyCode = android.view.KeyEvent.KEYCODE_MEDIA_PAUSE;
-                        break;
-                    case "dlna_stop":
-                        keyCode = android.view.KeyEvent.KEYCODE_MEDIA_STOP;
-                        break;
+                    // DLNA transport commands must never control another app's
+                    // active Android media session.
                     case "play_pause":
                         keyCode = android.view.KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE;
                         break;
