@@ -104,6 +104,7 @@ public class MainActivity extends Activity {
             java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
     // MIME type advertised by a DLNA controller's DIDL-Lite <res protocolInfo="...">.
     private volatile String currentDlnaMimeType = "";
+    private volatile String arabicSubtitleAutoAttemptedUrl = "";
     private volatile String lastIncomingIntentDiagnostic = "";
     private volatile String playbackStatusMessage = "";
     private volatile String originalIncomingMediaUrl = "";
@@ -2722,6 +2723,35 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String getUrlDeclaredFilename(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String disposition = uri.getQueryParameter("response-content-disposition");
+            if (disposition == null || disposition.isEmpty()) {
+                disposition = uri.getQueryParameter("content-disposition");
+            }
+            if (disposition == null) return "";
+            java.util.regex.Matcher encoded = java.util.regex.Pattern
+                    .compile("(?i)filename\\*\\s*=\\s*UTF-8''([^;]+)")
+                    .matcher(disposition);
+            String filename;
+            if (encoded.find()) {
+                filename = URLDecoder.decode(encoded.group(1).replace("\\+", "%20"), "UTF-8");
+            } else {
+                java.util.regex.Matcher ordinary = java.util.regex.Pattern
+                        .compile("(?i)filename\\s*=\\s*\\"?([^;\\"]+)")
+                        .matcher(disposition);
+                if (!ordinary.find()) return "";
+                filename = ordinary.group(1).trim();
+                try { filename = URLDecoder.decode(filename, "UTF-8"); } catch (Exception ignored) { }
+            }
+            return filename.replace("\\", "/").substring(filename.replace("\\", "/").lastIndexOf('/') + 1).trim();
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private boolean isDirectStreamUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         if (isPhoneLocalMediaUrl(value)) return true;
@@ -2734,6 +2764,13 @@ public class MainActivity extends Activity {
             String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
             if ("rtsp".equals(scheme) && uri.getHost() != null) return true;
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            // Object stores (for example Cloudflare R2/S3) often expose signed media
+            // URLs without a file extension in the path. Their signed
+            // response-content-disposition query parameter carries the real filename.
+            String declaredFilename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
+            boolean declaredVideoFile = declaredFilename.matches(
+                    ".*\\\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|ts|m2ts|m3u8|mpd|mp3|m4a|aac|ogg|oga|opus|wav|flac)$");
+            if (declaredVideoFile) return true;
             // Social CDNs frequently return signed, extensionless video URLs. Treat
             // only recognizable video endpoints as direct streams; do not re-run
             // page extraction for a valid Facebook/Instagram/Threads/TikTok/X stream.
@@ -6729,6 +6766,7 @@ public class MainActivity extends Activity {
 
                         @Override
                         public void onPlaybackStateChanged(int playbackState) {
+                            if (playbackState == Player.STATE_READY) maybeAutoSearchArabicSubtitle();
                             setPlayerBufferingVisible(playbackState == Player.STATE_BUFFERING
                                     || pendingStartupPlayback != null
                                     || (tikTokFfmpegHlsPipeline != null
@@ -7092,6 +7130,10 @@ public class MainActivity extends Activity {
         TrackSelectionParameters.Builder trackBuilder = player.getTrackSelectionParameters().buildUpon();
         trackBuilder.setMaxVideoSize(Integer.MAX_VALUE,
                 maxVideoHeight <= 0 ? Integer.MAX_VALUE : maxVideoHeight);
+        // Prefer Arabic subtitles on every stream and automatically enable an available text track.
+        trackBuilder.setPreferredTextLanguages(new String[] {"ar", "ara", "ar-SA", "ar-EG"});
+        trackBuilder.setSelectTextByDefault(true);
+        trackBuilder.setSelectUndeterminedTextLanguage(false);
         player.setTrackSelectionParameters(trackBuilder.build());
         long seekMs = prefs.getLong("seek_increment_ms", 10000L);
         player.setSeekBackIncrementMs(seekMs);
@@ -7619,6 +7661,30 @@ public class MainActivity extends Activity {
 
 // Arabic subtitles are searched only after the user presses the on-screen button.
     // Guest API access is provided by subtitles.website; availability/rate limits depend on that service.
+    private boolean hasSupportedArabicSubtitleTrack() {
+        if (player == null) return false;
+        for (Tracks.Group group : player.getCurrentTracks().getGroups()) {
+            if (group.getType() != C.TRACK_TYPE_TEXT) continue;
+            for (int i = 0; i < group.length; i++) {
+                if (!group.isTrackSupported(i)) continue;
+                androidx.media3.common.Format format = group.getTrackFormat(i);
+                String language = format.language == null ? "" : format.language.toLowerCase(Locale.ROOT);
+                if (language.equals("ar") || language.startsWith("ar-") || language.equals("ara")) return true;
+            }
+        }
+        return false;
+    }
+
+    private void maybeAutoSearchArabicSubtitle() {
+        if (player == null || currentPlaybackUrl == null || currentPlaybackUrl.trim().isEmpty()
+                || !currentPlaybackHasVideo || hasSupportedArabicSubtitleTrack()
+                || currentPlaybackUrl.equals(arabicSubtitleAutoAttemptedUrl)) return;
+        String title = guessSubtitleTitle(currentPlaybackUrl);
+        if (title.isEmpty()) return;
+        arabicSubtitleAutoAttemptedUrl = currentPlaybackUrl;
+        searchArabicSubtitle(title, currentPlaybackUrl, true);
+    }
+
     private void searchAndApplyArabicSubtitle() {
         final String videoUrl = currentPlaybackUrl;
         if (videoUrl == null || videoUrl.trim().isEmpty() || player == null) {
@@ -7652,15 +7718,18 @@ public class MainActivity extends Activity {
 
     private String guessSubtitleTitle(String mediaUrl) {
         try {
-            android.net.Uri uri = android.net.Uri.parse(mediaUrl);
-            String name = uri.getLastPathSegment();
+            String name = getUrlDeclaredFilename(mediaUrl);
+            if (name.isEmpty()) {
+                android.net.Uri uri = android.net.Uri.parse(mediaUrl);
+                name = uri.getLastPathSegment();
+            }
             if (name == null || name.trim().isEmpty()) return "";
             try { name = URLDecoder.decode(name, "UTF-8"); } catch (Exception ignored) { }
             int dot = name.lastIndexOf('.');
             if (dot > 0) name = name.substring(0, dot);
             name = name.replace('_', ' ').replace('.', ' ').replace('-', ' ');
-            name = name.replaceAll("(?i)\\b(480p|720p|1080p|2160p|4k|8k|web[- ]?dl|webrip|bluray|blu[- ]?ray|hdrip|x264|x265|h264|h265|hevc|aac|dts)\\b", " ");
-            name = name.replaceAll("\\s+", " ").trim();
+            name = name.replaceAll("(?i)\\\\b(480p|720p|1080p|2160p|4k|8k|web[- ]?dl|webrip|bluray|blu[- ]?ray|hdrip|x264|x265|h264|h265|hevc|aac|dts)\\\\b", " ");
+            name = name.replaceAll("\\\\s+", " ").trim();
             if (name.matches("(?i)^(index|master|playlist|video|stream|manifest|segment|file|media)$")) return "";
             return name;
         } catch (Exception e) {
@@ -7669,7 +7738,11 @@ public class MainActivity extends Activity {
     }
 
     private void searchArabicSubtitle(String title, String videoUrl) {
-        Toast.makeText(this, "جارٍ البحث عن ترجمة عربية…", Toast.LENGTH_SHORT).show();
+        searchArabicSubtitle(title, videoUrl, false);
+    }
+
+    private void searchArabicSubtitle(String title, String videoUrl, boolean automatic) {
+        if (!automatic) Toast.makeText(this, "جارٍ البحث عن ترجمة عربية…", Toast.LENGTH_SHORT).show();
         Thread thread = new Thread(() -> {
             String downloadUrl = null;
             String subtitleName = "";
@@ -7730,7 +7803,7 @@ public class MainActivity extends Activity {
                 } else {
                     if (!downloadUrl.startsWith("http://") && !downloadUrl.startsWith("https://")) {
                         if (!downloadUrl.startsWith("/")) downloadUrl = "/" + downloadUrl;
-                        downloadUrl = "https://subtitles.website" + downloadUrl;
+                        downloadUrl = "https://subtitles.website/strapi" + downloadUrl;
                     }
                     File cacheDir = new File(getCacheDir(), "arabic_subtitles");
                     if (!cacheDir.exists() && !cacheDir.mkdirs()) {
@@ -7804,7 +7877,7 @@ public class MainActivity extends Activity {
             } finally {
                 if (connection != null) connection.disconnect();
             }
-            if (errorMessage != null) {
+            if (errorMessage != null && !automatic) {
                 final String message = errorMessage;
                 runOnUiThread(() -> {
                     if (!isFinishing()) new AlertDialog.Builder(MainActivity.this)
