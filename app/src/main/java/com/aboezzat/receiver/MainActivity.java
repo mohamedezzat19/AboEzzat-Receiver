@@ -5868,7 +5868,19 @@ public class MainActivity extends Activity {
 
     private void applyPendingDlnaTransportCommand() {
         synchronized (playerLock) {
-            if (player == null || pendingDlnaTransportCommand.isEmpty()) return;
+            if (player == null || pendingDlnaTransportCommand.isEmpty()
+                    || pendingPlayback != null
+                    || player.getCurrentMediaItem() == null
+                    || player.getCurrentMediaItem().localConfiguration == null) return;
+            // STATE_READY can still arrive from the previous item after a new
+            // SetAVTransportURI has updated currentPlaybackUrl. Apply the queued
+            // command only when ExoPlayer confirms it has loaded that exact item.
+            String loadedUrl = player.getCurrentMediaItem().localConfiguration.uri.toString();
+            if (currentPlaybackUrl == null || currentPlaybackUrl.isEmpty()
+                    || !currentPlaybackUrl.equals(loadedUrl)) {
+                Log.d(TAG, "Keeping queued DLNA command until the requested media item is loaded");
+                return;
+            }
             String command = pendingDlnaTransportCommand;
             pendingDlnaTransportCommand = "";
             switch (command) {
