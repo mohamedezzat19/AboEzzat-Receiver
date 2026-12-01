@@ -10,6 +10,7 @@ on:
     paths:
       - "webos/**"
       - "webos-service/**"
+      - "webos-tests/**"
       - "docs/webos-js-service-feasibility.md"
       - ".github/workflows/webos.yml"
   pull_request:
