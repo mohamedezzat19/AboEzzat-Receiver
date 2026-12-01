@@ -9,7 +9,7 @@
         {
           "name": "runProbe",
           "description": "Run a time-bounded TCP and UDP multicast capability probe",
-          "public": true
+          "public": false
         }
       ]
     }
