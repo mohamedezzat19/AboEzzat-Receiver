@@ -6,7 +6,7 @@ var auth = require("./auth_protocol");
 var secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 var method = "POST";
 var target = "/play?x=1";
-var body = Buffer.from("{\\"url\\":\\"https://example.com/video.m3u8\\"}", "utf8");
+var body = Buffer.from("{\"url\":\"https://example.com/video.m3u8\"}", "utf8");
 var timestamp = "1764600000000";
 var nonce = "0123456789abcdef0123456789abcdef";
 var clientId = "123e4567-e89b-12d3-a456-426614174000";
@@ -15,9 +15,9 @@ var knownSignature = "8FNkx8emJHatyIkEZQ1-Qf7KPnsrWqhDr5n2v83ikx0";
 function testAndroidCompatibleKnownVector() {
   var canonical = auth.buildCanonicalMessage(method, target, body, timestamp, nonce, clientId);
   assert.strictEqual(canonical,
-    "POST\\n/play?x=1\\nwfwI05rvxuqnod9shbOVy4DEVbe_3yTfM7ehR9IkU28" +
-    "\\n1764600000000\\n0123456789abcdef0123456789abcdef" +
-    "\\n123e4567-e89b-12d3-a456-426614174000");
+    "POST\n/play?x=1\nwfwI05rvxuqnod9shbOVy4DEVbe_3yTfM7ehR9IkU28" +
+    "\n1764600000000\n0123456789abcdef0123456789abcdef" +
+    "\n123e4567-e89b-12d3-a456-426614174000");
   assert.strictEqual(auth.signRequest(secret, method, target, body, timestamp, nonce, clientId),
     knownSignature);
   assert.strictEqual(auth.verifyRequest({
@@ -31,8 +31,8 @@ function testAndroidCompatibleKnownVector() {
 function testLegacyWithoutClientId() {
   var canonical = auth.buildCanonicalMessage("get", "/?command=status", Buffer.alloc(0),
     timestamp, nonce, "");
-  assert.strictEqual(canonical.split("\\n").length, 5);
-  assert.strictEqual(canonical.split("\\n")[0], "GET");
+  assert.strictEqual(canonical.split("\n").length, 5);
+  assert.strictEqual(canonical.split("\n")[0], "GET");
   var signature = auth.signRequest(secret, "get", "/?command=status", Buffer.alloc(0),
     timestamp, nonce, null);
   assert.strictEqual(auth.verifyRequest({
