@@ -9,6 +9,8 @@ on:
       - feature/webos-lg-target
     paths:
       - "webos/**"
+      - "webos-service/**"
+      - "docs/webos-js-service-feasibility.md"
       - ".github/workflows/webos.yml"
   pull_request:
     branches:
@@ -16,6 +18,8 @@ on:
       - master
     paths:
       - "webos/**"
+      - "webos-service/**"
+      - "docs/webos-js-service-feasibility.md"
       - ".github/workflows/webos.yml"
 
 permissions:
@@ -33,20 +37,28 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install official webOS CLI
-        run: npm install --global @webos-tools/cli
-
-      - name: Check app metadata
+      - name: Validate LG app and service metadata
         run: |
           test -s webos/appinfo.json
           test -s webos/index.html
+          test -s webos/app.js
           test -s webos/icon.png
-          node -e "const a=require('./webos/appinfo.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1)"
+          test -s webos/webOSTVjs-1.2.13/webOSTV.js
+          test -s webos/webOSTVjs-1.2.13/LICENSE-2.0.txt
+          test -s webos-service/com.aboezzat.receiver.webos.service/package.json
+          test -s webos-service/com.aboezzat.receiver.webos.service/services.json
+          test -s webos-service/com.aboezzat.receiver.webos.service/network_probe.js
+          node -e "const a=require('./webos/appinfo.json'); const p=require('./webos-service/com.aboezzat.receiver.webos.service/package.json'); const s=require('./webos-service/com.aboezzat.receiver.webos.service/services.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1); if(!p.name.startsWith(a.id) || s.services[0].name !== p.name || !s.services[0].commands.some(c => c.name === 'runProbe' && c.public === true)) process.exit(1)"
+          node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
+          node --check webos/app.js
 
-      - name: Package LG webOS app
+      - name: Install official webOS CLI
+        run: npm install --global @webos-tools/cli
+
+      - name: Package LG webOS app and temporary network probe service
         run: |
           mkdir -p dist
-          ares-package ./webos -o ./dist
+          ares-package ./webos ./webos-service -o ./dist
           test -n "$(find dist -maxdepth 1 -type f -name '*.ipk' -print -quit)"
 
       - name: Upload webOS IPK
