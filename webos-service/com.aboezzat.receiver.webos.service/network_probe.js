@@ -1,0 +1,168 @@
+"use strict";
+
+var Service = require("webos-service");
+var net = require("net");
+var dgram = require("dgram");
+var os = require("os");
+
+var SERVICE_ID = "com.aboezzat.receiver.webos.service";
+var MULTICAST_GROUP = "239.255.42.99";
+var PROBE_UDP_PORT = 37021;
+var PROBE_WINDOW_MS = 12000;
+var service = new Service(SERVICE_ID);
+var active = null;
+
+function getIPv4Addresses() {
+  var result = [];
+  var interfaces = os.networkInterfaces();
+  Object.keys(interfaces).forEach(function (name) {
+    interfaces[name].forEach(function (item) {
+      if (item && item.family === "IPv4" && !item.internal) {
+        result.push({ interface: name, address: item.address });
+      }
+    });
+  });
+  return result;
+}
+
+function safeRespond(message, payload) {
+  try {
+    message.respond(payload);
+  } catch (error) {
+    // The requester may have cancelled while sockets were closing.
+  }
+}
+
+function closeProbe(probe) {
+  if (!probe || probe.closed) return;
+  probe.closed = true;
+  if (probe.timer) clearTimeout(probe.timer);
+  if (probe.tcpServer) {
+    try { probe.tcpServer.close(); } catch (error) {}
+  }
+  if (probe.udpSocket) {
+    try { probe.udpSocket.close(); } catch (error) {}
+  }
+  if (active === probe) active = null;
+}
+
+function finishProbe(probe, reason) {
+  if (!probe || probe.closed) return;
+  safeRespond(probe.message, {
+    returnValue: true,
+    phase: "complete",
+    reason: reason,
+    tcpBound: probe.tcpBound,
+    tcpPort: probe.tcpPort,
+    tcpAccepted: probe.tcpAccepted,
+    udpBound: probe.udpBound,
+    udpMulticastJoined: probe.udpMulticastJoined,
+    udpMulticastSent: probe.udpMulticastSent,
+    udpMulticastReceived: probe.udpMulticastReceived,
+    addresses: probe.addresses
+  });
+  closeProbe(probe);
+}
+
+service.register("runProbe", function (message) {
+  if (active) {
+    safeRespond(message, { returnValue: false, errorText: "A network probe is already running." });
+    return;
+  }
+
+  var probe = {
+    message: message,
+    tcpServer: null,
+    udpSocket: null,
+    timer: null,
+    closed: false,
+    tcpBound: false,
+    tcpPort: null,
+    tcpAccepted: false,
+    udpBound: false,
+    udpMulticastJoined: false,
+    udpMulticastSent: false,
+    udpMulticastReceived: false,
+    addresses: getIPv4Addresses()
+  };
+  active = probe;
+
+  probe.tcpServer = net.createServer(function (connection) {
+    probe.tcpAccepted = true;
+    connection.destroy();
+    safeRespond(message, {
+      returnValue: true,
+      phase: "progress",
+      tcpBound: probe.tcpBound,
+      tcpPort: probe.tcpPort,
+      tcpAccepted: true,
+      udpBound: probe.udpBound,
+      udpMulticastJoined: probe.udpMulticastJoined,
+      udpMulticastSent: probe.udpMulticastSent,
+      udpMulticastReceived: probe.udpMulticastReceived,
+      addresses: probe.addresses
+    });
+  });
+
+  probe.tcpServer.on("error", function () {
+    probe.tcpBound = false;
+  });
+
+  probe.tcpServer.listen(0, "0.0.0.0", function () {
+    if (probe.closed) return;
+    probe.tcpBound = true;
+    probe.tcpPort = probe.tcpServer.address().port;
+
+    try {
+      probe.udpSocket = dgram.createSocket({ type: "udp4", reuseAddr: true });
+      probe.udpSocket.on("error", function () {});
+      probe.udpSocket.on("message", function (buffer) {
+        if (buffer.toString("utf8") === "ABOEZZAT_WEBOS_NETWORK_PROBE") {
+          probe.udpMulticastReceived = true;
+        }
+      });
+      probe.udpSocket.bind(PROBE_UDP_PORT, "0.0.0.0", function () {
+        if (probe.closed) return;
+        probe.udpBound = true;
+        try {
+          probe.udpSocket.addMembership(MULTICAST_GROUP);
+          probe.udpMulticastJoined = true;
+          probe.udpSocket.setMulticastTTL(1);
+          probe.udpSocket.setMulticastLoopback(true);
+          probe.udpSocket.send(
+            Buffer.from("ABOEZZAT_WEBOS_NETWORK_PROBE", "utf8"),
+            0,
+            Buffer.byteLength("ABOEZZAT_WEBOS_NETWORK_PROBE", "utf8"),
+            PROBE_UDP_PORT,
+            MULTICAST_GROUP,
+            function (error) {
+              if (!error) probe.udpMulticastSent = true;
+            }
+          );
+        } catch (error) {}
+      });
+    } catch (error) {}
+
+    safeRespond(message, {
+      returnValue: true,
+      phase: "listening",
+      durationMs: PROBE_WINDOW_MS,
+      tcpBound: probe.tcpBound,
+      tcpPort: probe.tcpPort,
+      tcpAccepted: probe.tcpAccepted,
+      udpBound: probe.udpBound,
+      udpMulticastJoined: probe.udpMulticastJoined,
+      udpMulticastSent: probe.udpMulticastSent,
+      udpMulticastReceived: probe.udpMulticastReceived,
+      addresses: probe.addresses
+    });
+
+    probe.timer = setTimeout(function () {
+      finishProbe(probe, "timeout");
+    }, PROBE_WINDOW_MS);
+  });
+}, function (message) {
+  if (active && active.message.uniqueToken === message.uniqueToken) {
+    closeProbe(active);
+  }
+});
