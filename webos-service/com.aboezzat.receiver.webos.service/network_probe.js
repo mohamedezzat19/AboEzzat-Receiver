@@ -12,12 +12,35 @@ var PROBE_WINDOW_MS = 12000;
 var service = new Service(SERVICE_ID);
 var active = null;
 
+function isSiteLocalIPv4(address) {
+  var parts = address.split(".");
+  if (parts.length !== 4) return false;
+  var octets = parts.map(function (part) {
+    if (!/^[0-9]{1,3}$/.test(part)) return -1;
+    var value = Number(part);
+    return value <= 255 ? value : -1;
+  });
+  if (octets.some(function (value) { return value < 0; })) return false;
+  if (octets[0] === 10) return true;
+  if (octets[0] === 172 && octets[1] >= 16 && octets[1] <= 31) return true;
+  return octets[0] === 192 && octets[1] === 168;
+}
+
+function isTunnelInterface(name) {
+  var normalized = String(name || "").toLowerCase();
+  return normalized.indexOf("tun") !== -1 || normalized.indexOf("tap") !== -1 ||
+    normalized.indexOf("vpn") !== -1 || normalized.indexOf("ppp") !== -1 ||
+    normalized.indexOf("wg") !== -1;
+}
+
 function getIPv4Addresses() {
   var result = [];
   var interfaces = os.networkInterfaces();
   Object.keys(interfaces).forEach(function (name) {
-    interfaces[name].forEach(function (item) {
-      if (item && item.family === "IPv4" && !item.internal) {
+    if (isTunnelInterface(name)) return;
+    (interfaces[name] || []).forEach(function (item) {
+      if (item && item.family === "IPv4" && !item.internal &&
+          isSiteLocalIPv4(item.address)) {
         result.push({ interface: name, address: item.address });
       }
     });
