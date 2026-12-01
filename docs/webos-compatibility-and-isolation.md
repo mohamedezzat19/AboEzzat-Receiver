@@ -56,6 +56,10 @@ The signature is unpadded Base64URL of HMAC-SHA256 over the UTF-8 canonical mess
 
 Android currently accepts timestamps within ±90 seconds, validates the signature with a constant-time comparison, and persists a nonce replay window. A webOS implementation must preserve the exact canonicalization, body bytes, Base64URL rules, timestamp window, client-ID behavior and replay protection. Do not silently change the request target, JSON serialization, newline placement, or encoding.
 
+A separate, dependency-free Node module now exists at `webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js`. It reproduces the Android canonical message, raw-body SHA-256, UTF-8 HMAC-SHA256 key/message handling, unpadded Base64URL, optional legacy client-ID line, ±90-second timestamp check, and constant-time signature comparison. Its fixed test vector is checked by the LG workflow, including tampering with body bytes, target, method, and client ID.
+
+This is a cryptographic conformance primitive only. It is deliberately not wired into `network_probe.js` or exposed as an endpoint. It does not implement persistent nonce replay storage, protected secret storage, pairing-code lifecycle, TLS certificate identity/pinning, or an HTTP parser. Those remain mandatory before a production receiver can be enabled.
+
 ### Request surface
 
 - `POST /pair`: one-time pairing as described above; pairing code is never accepted in a URL.
