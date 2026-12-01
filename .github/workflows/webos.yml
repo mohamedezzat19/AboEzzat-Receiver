@@ -1,0 +1,58 @@
+name: Build AboEzzat Receiver for LG webOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+      - feature/webos-lg-target
+    paths:
+      - "webos/**"
+      - ".github/workflows/webos.yml"
+  pull_request:
+    branches:
+      - main
+      - master
+    paths:
+      - "webos/**"
+      - ".github/workflows/webos.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  package-webos:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install official webOS CLI
+        run: npm install --global @webos-tools/cli
+
+      - name: Check app metadata
+        run: |
+          test -s webos/appinfo.json
+          test -s webos/index.html
+          test -s webos/icon.png
+          node -e "const a=require('./webos/appinfo.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1)"
+
+      - name: Package LG webOS app
+        run: |
+          mkdir -p dist
+          ares-package ./webos -o ./dist
+          test -n "$(find dist -maxdepth 1 -type f -name '*.ipk' -print -quit)"
+
+      - name: Upload webOS IPK
+        uses: actions/upload-artifact@v4
+        with:
+          name: AboEzzat-Receiver-webOS-${{ github.run_number }}
+          path: dist/*.ipk
+          if-no-files-found: error
+          retention-days: 30
