@@ -1,0 +1,17 @@
+{
+  "id": "com.aboezzat.receiver.webos.service",
+  "description": "Temporary LAN network capability probe; no media or pairing endpoints",
+  "services": [
+    {
+      "name": "com.aboezzat.receiver.webos.service",
+      "description": "AboEzzat Receiver temporary network probe",
+      "commands": [
+        {
+          "name": "runProbe",
+          "description": "Run a time-bounded TCP and UDP multicast capability probe",
+          "public": true
+        }
+      ]
+    }
+  ]
+}
