@@ -7,8 +7,8 @@ var crypto = require("crypto");
 function base64UrlNoPadding(bytes) {
   return Buffer.from(bytes).toString("base64")
     .replace(/=/g, "")
-    .replace(/\\+/g, "-")
-    .replace(/\\//g, "_");
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_");
 }
 
 function toBodyBuffer(body) {
@@ -25,10 +25,10 @@ function buildCanonicalMessage(method, exactRequestTarget, rawBody, timestamp, n
     throw new TypeError("Timestamp and nonce are required");
   }
   var bodyHash = base64UrlNoPadding(crypto.createHash("sha256").update(toBodyBuffer(rawBody)).digest());
-  var canonical = method.toUpperCase() + "\\n" + exactRequestTarget + "\\n" +
-    bodyHash + "\\n" + String(timestamp) + "\\n" + String(nonce);
+  var canonical = method.toUpperCase() + "\n" + exactRequestTarget + "\n" +
+    bodyHash + "\n" + String(timestamp) + "\n" + String(nonce);
   if (clientId !== null && clientId !== undefined && String(clientId).length) {
-    canonical += "\\n" + String(clientId);
+    canonical += "\n" + String(clientId);
   }
   return canonical;
 }
