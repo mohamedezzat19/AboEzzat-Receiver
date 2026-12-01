@@ -356,9 +356,18 @@ public final class DlnaMediaRenderer {
                 response = soapResponse(action, AVT, "");
                 break;
             case "Seek":
+                String unit = args.get("Unit");
+                if (!"REL_TIME".equalsIgnoreCase(unit) && !"ABS_TIME".equalsIgnoreCase(unit)) {
+                    soapFault(client, 710, "Seek mode not supported");
+                    return;
+                }
                 String target = args.get("Target");
                 long ms = parseTime(target);
-                if (ms >= 0) listener.onCommand("seek:" + ms);
+                if (ms < 0L) {
+                    soapFault(client, 402, "Invalid Seek Target");
+                    return;
+                }
+                listener.onCommand("seek:" + ms);
                 response = soapResponse(action, AVT, "");
                 break;
             case "GetTransportInfo":
@@ -784,12 +793,25 @@ public final class DlnaMediaRenderer {
         return String.format(Locale.US, "%02d:%02d:%02d", seconds / 3600L, (seconds / 60L) % 60L, seconds % 60L);
     }
     private long parseTime(String value) {
-        if (value == null) return -1;
+        if (value == null) return -1L;
         try {
-            String[] p = value.split(":");
-            if (p.length != 3) return -1;
-            return (Long.parseLong(p[0]) * 3600 + Long.parseLong(p[1]) * 60 + Long.parseLong(p[2])) * 1000L;
-        } catch (Exception e) { return -1; }
+            // UPnP time is HH:MM:SS[.fraction]. Accept fractional seconds
+            // because common controllers send millisecond seek positions.
+            String[] parts = value.trim().split(":", -1);
+            if (parts.length != 3 || !parts[0].matches("[0-9]{1,6}")
+                    || !parts[1].matches("[0-9]{1,2}")
+                    || !parts[2].matches("[0-9]{1,2}(\\\\.[0-9]{1,9})?")) return -1L;
+            long hours = Long.parseLong(parts[0]);
+            long minutes = Long.parseLong(parts[1]);
+            java.math.BigDecimal seconds = new java.math.BigDecimal(parts[2]);
+            if (minutes > 59 || seconds.compareTo(java.math.BigDecimal.ZERO) < 0
+                    || seconds.compareTo(java.math.BigDecimal.valueOf(60L)) >= 0) return -1L;
+            java.math.BigDecimal total = java.math.BigDecimal.valueOf(hours)
+                    .multiply(java.math.BigDecimal.valueOf(3600000L))
+                    .add(java.math.BigDecimal.valueOf(minutes * 60000L))
+                    .add(seconds.multiply(java.math.BigDecimal.valueOf(1000L)));
+            return total.setScale(0, java.math.RoundingMode.DOWN).longValueExact();
+        } catch (Exception e) { return -1L; }
     }
     private String xml(String value) {
         return value == null ? "" : value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace("\"","&quot;").replace("'","&apos;");
