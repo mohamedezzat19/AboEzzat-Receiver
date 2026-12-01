@@ -36,3 +36,9 @@ gradle assembleDebug
 
 ## التطبيق المرسل
 [AboEzzat Cast](https://github.com/mohamedezzat19/AboEzzat-Cast)
+
+## بناء نسخة LG webOS
+
+أُضيف مسار تجريبي مستقل داخل `webos/` وسير عمل **Build AboEzzat Receiver for LG webOS** لإنتاج حزمة IPK كـ GitHub Actions artifact. هذا المسار لا يغيّر بناء Android أو اعتمادياته.
+
+**تنبيه:** واجهة LG الحالية وتجهيز الحزمة لا يمثلان مستقبل وسائط مكتملًا ولا يثبتان توافق AboEzzat Cast. يلزم نقل الاقتران الآمن وبروتوكول الطلبات واكتشاف الأجهزة والتشغيل إلى واجهات webOS واختبارها على تلفزيون حقيقي. راجع [خطة نقل LG webOS](docs/lg-webos-port.md).
