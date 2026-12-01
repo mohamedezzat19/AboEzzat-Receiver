@@ -49,14 +49,14 @@ jobs:
           test -s webos-service/com.aboezzat.receiver.webos.service/services.json
           test -s webos-service/com.aboezzat.receiver.webos.service/network_probe.js
           test -s webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
-          test -s webos-service/com.aboezzat.receiver.webos.service/auth_protocol.test.js
+          test -s webos-tests/auth_protocol.test.js
           node -e "const a=require('./webos/appinfo.json'); const p=require('./webos-service/com.aboezzat.receiver.webos.service/package.json'); const s=require('./webos-service/com.aboezzat.receiver.webos.service/services.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1); if(!p.name.startsWith(a.id) || s.services[0].name !== p.name || !s.services[0].commands.some(c => c.name === 'runProbe' && c.public === false)) process.exit(1)"
           node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
-          node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.test.js
-          node webos-service/com.aboezzat.receiver.webos.service/network_probe.test.js
+          node --check webos-tests/network_probe.test.js
+          node webos-tests/network_probe.test.js
           node --check webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
-          node --check webos-service/com.aboezzat.receiver.webos.service/auth_protocol.test.js
-          node webos-service/com.aboezzat.receiver.webos.service/auth_protocol.test.js
+          node --check webos-tests/auth_protocol.test.js
+          node webos-tests/auth_protocol.test.js
           node --check webos/app.js
 
       - name: Check oldest supported Node.js syntax (webOS 5/6)
