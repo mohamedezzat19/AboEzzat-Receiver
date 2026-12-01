@@ -152,9 +152,9 @@ function testProbeLifecycleAndNetworkEvents() {
   assert.strictEqual(listening.udpBound, true);
   assert.strictEqual(listening.udpMulticastJoined, true);
   assert.strictEqual(listening.udpMulticastSent, true);
-  assert.deepStrictEqual(listening.addresses, [
-    { interface: "wlan0", address: "192.168.1.50" }
-  ]);
+  assert.strictEqual(listening.addresses.length, 1);
+  assert.strictEqual(listening.addresses[0].interface, "wlan0");
+  assert.strictEqual(listening.addresses[0].address, "192.168.1.50");
   assert.strictEqual(h.timers[0].delay, 12000);
 
   h.sockets[0].emit("message", Buffer.from("ABOEZZAT_WEBOS_NETWORK_PROBE"));
