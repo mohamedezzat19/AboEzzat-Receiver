@@ -52,13 +52,18 @@ jobs:
           test -s webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
           test -s webos-tests/network_probe.test.js
           test -s webos-tests/auth_protocol.test.js
+          test -s webos-tests/tls_server_smoke.test.js
           node -e "const a=require('./webos/appinfo.json'); const p=require('./webos-service/com.aboezzat.receiver.webos.service/package.json'); const s=require('./webos-service/com.aboezzat.receiver.webos.service/services.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1); if(!p.name.startsWith(a.id) || s.services[0].name !== p.name || !s.services[0].commands.some(c => c.name === 'runProbe' && c.public === false)) process.exit(1)"
           node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
           node --check webos-tests/network_probe.test.js
           node webos-tests/network_probe.test.js
           node --check webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
+          node webos-tests/tls_server_smoke.test.js /tmp/webos-test-key.pem /tmp/webos-test-cert.pem
           node --check webos-tests/auth_protocol.test.js
           node webos-tests/auth_protocol.test.js
+          openssl req -x509 -newkey rsa:2048 -keyout /tmp/webos-test-key.pem -out /tmp/webos-test-cert.pem -days 1 -nodes -subj "/CN=localhost"
+          node --check webos-tests/tls_server_smoke.test.js
+          node webos-tests/tls_server_smoke.test.js /tmp/webos-test-key.pem /tmp/webos-test-cert.pem
           node --check webos/app.js
 
       - name: Check oldest supported Node.js syntax (webOS 5/6)
