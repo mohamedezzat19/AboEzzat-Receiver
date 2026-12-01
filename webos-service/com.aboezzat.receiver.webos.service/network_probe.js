@@ -85,6 +85,11 @@ service.register("runProbe", function (message) {
     udpMulticastReceived: false,
     addresses: getIPv4Addresses()
   };
+  if (!message.isSubscription) {
+    safeRespond(message, { returnValue: false, errorText: "runProbe requires a subscribed request." });
+    return;
+  }
+
   active = probe;
   probe.timer = setTimeout(function () {
     finishProbe(probe, "timeout");
