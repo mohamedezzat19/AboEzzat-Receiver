@@ -1,0 +1,10 @@
+{
+  "id": "com.aboezzat.receiver.webos",
+  "version": "0.1.0",
+  "vendor": "AboEzzat",
+  "type": "web",
+  "main": "index.html",
+  "title": "AboEzzat Receiver",
+  "icon": "icon.png",
+  "requiredACG": []
+}
