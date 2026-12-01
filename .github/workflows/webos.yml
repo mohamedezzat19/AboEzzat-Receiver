@@ -48,9 +48,17 @@ jobs:
           test -s webos-service/com.aboezzat.receiver.webos.service/package.json
           test -s webos-service/com.aboezzat.receiver.webos.service/services.json
           test -s webos-service/com.aboezzat.receiver.webos.service/network_probe.js
-          node -e "const a=require('./webos/appinfo.json'); const p=require('./webos-service/com.aboezzat.receiver.webos.service/package.json'); const s=require('./webos-service/com.aboezzat.receiver.webos.service/services.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1); if(!p.name.startsWith(a.id) || s.services[0].name !== p.name || !s.services[0].commands.some(c => c.name === 'runProbe' && c.public === true)) process.exit(1)"
+          node -e "const a=require('./webos/appinfo.json'); const p=require('./webos-service/com.aboezzat.receiver.webos.service/package.json'); const s=require('./webos-service/com.aboezzat.receiver.webos.service/services.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1); if(!p.name.startsWith(a.id) || s.services[0].name !== p.name || !s.services[0].commands.some(c => c.name === 'runProbe' && c.public === false)) process.exit(1)"
           node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
           node --check webos/app.js
+
+      - name: Check oldest supported Node.js syntax (webOS 5/6)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "8.12.0"
+
+      - name: Validate service syntax on Node.js 8.12.0
+        run: node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
 
       - name: Install official webOS CLI
         run: npm install --global @webos-tools/cli
