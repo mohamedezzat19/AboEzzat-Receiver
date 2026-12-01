@@ -86,6 +86,9 @@ service.register("runProbe", function (message) {
     addresses: getIPv4Addresses()
   };
   active = probe;
+  probe.timer = setTimeout(function () {
+    finishProbe(probe, "timeout");
+  }, PROBE_WINDOW_MS);
 
   probe.tcpServer = net.createServer(function (connection) {
     probe.tcpAccepted = true;
@@ -106,6 +109,7 @@ service.register("runProbe", function (message) {
 
   probe.tcpServer.on("error", function () {
     probe.tcpBound = false;
+    finishProbe(probe, "tcp-listen-error");
   });
 
   probe.tcpServer.listen(0, "0.0.0.0", function () {
@@ -157,9 +161,6 @@ service.register("runProbe", function (message) {
       addresses: probe.addresses
     });
 
-    probe.timer = setTimeout(function () {
-      finishProbe(probe, "timeout");
-    }, PROBE_WINDOW_MS);
   });
 }, function (message) {
   if (active && active.message.uniqueToken === message.uniqueToken) {
