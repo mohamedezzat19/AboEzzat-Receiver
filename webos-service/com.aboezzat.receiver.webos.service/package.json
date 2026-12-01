@@ -1,0 +1,6 @@
+{
+  "name": "com.aboezzat.receiver.webos.service",
+  "version": "0.1.0",
+  "description": "Temporary bounded network capability probe for AboEzzat Receiver on LG webOS",
+  "main": "network_probe.js"
+}
