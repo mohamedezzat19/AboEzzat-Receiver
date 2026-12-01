@@ -24,6 +24,27 @@ Sources:
 - https://webostv.developer.lge.com/develop/guides/js-service-basics
 - https://webostv.developer.lge.com/develop/guides/js-service-usage
 
+## TLS and protected-key findings
+
+LG's platform TLS specification lists TLS 1.2 and TLS 1.3 support for webOS TV 5.x, 6.x, and webOS 22 through 26. This confirms platform TLS protocol availability, but it does **not** prove that a packaged Node.js service can expose an inbound TLS server with a stable app-owned certificate on every model.
+
+LG's Keymanager3 reference adds an important generation boundary:
+
+- Keymanager3 is available for data protection from webOS TV 24.
+- Its cryptographic operations run in a TEE-backed keymaster trusted application.
+- It documents AES, RSA, EC and HMAC keys and cryptographic operations.
+- This is not documented as available on webOS 5.x/6.x or webOS 22/23, so it cannot be assumed as the common secure-secret store for the full 2020+ target.
+
+Sources:
+- https://webostv.developer.lge.com/develop/specifications/tls
+- https://webostv.developer.lge.com/develop/references/keymanager3
+
+Consequences:
+1. Do not ship one shared TLS private key inside the IPK; that would give every installation the same identity.
+2. Do not persist a plaintext private key or pairing secret as a shortcut on older TVs.
+3. A per-install key lifecycle must prove stable certificate fingerprinting across app/service restarts and a protected storage strategy on every claimed generation.
+4. Test the actual Node.js `tls.createServer` path on physical TVs; the platform TLS compatibility table alone is not evidence that inbound Node TLS works.
+
 ## Consequence for AboEzzat Receiver
 
 A Node.js service makes low-level networking technically plausible, but LG's lifecycle guidance does **not** establish that a third-party TV app can keep a permanent inbound TCP/TLS listener alive for the full receiver session. It also does not, by itself, confirm that UDP multicast discovery is available to the app on all target TV generations.
