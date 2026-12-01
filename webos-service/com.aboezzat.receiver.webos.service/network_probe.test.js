@@ -64,8 +64,9 @@ function createHarness() {
       return function () { return serviceInstance; };
     }
     if (name === "net") {
-      return { createServer: function () {
+      return { createServer: function (onConnection) {
         var server = new FakeServer();
+        server.on("connection", onConnection);
         servers.push(server);
         return server;
       } };
