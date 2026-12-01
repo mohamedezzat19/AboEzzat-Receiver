@@ -58,7 +58,6 @@ jobs:
           node --check webos-tests/network_probe.test.js
           node webos-tests/network_probe.test.js
           node --check webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
-          node webos-tests/tls_server_smoke.test.js /tmp/webos-test-key.pem /tmp/webos-test-cert.pem
           node --check webos-tests/auth_protocol.test.js
           node webos-tests/auth_protocol.test.js
           openssl req -x509 -newkey rsa:2048 -keyout /tmp/webos-test-key.pem -out /tmp/webos-test-cert.pem -days 1 -nodes -subj "/CN=localhost"
@@ -75,6 +74,7 @@ jobs:
         run: |
           node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
           node --check webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
+          node webos-tests/tls_server_smoke.test.js /tmp/webos-test-key.pem /tmp/webos-test-cert.pem
 
       - name: Restore Node.js 20 for webOS CLI packaging
         uses: actions/setup-node@v4
