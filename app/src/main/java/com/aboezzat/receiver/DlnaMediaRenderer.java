@@ -800,7 +800,7 @@ public final class DlnaMediaRenderer {
             String[] parts = value.trim().split(":", -1);
             if (parts.length != 3 || !parts[0].matches("[0-9]{1,6}")
                     || !parts[1].matches("[0-9]{1,2}")
-                    || !parts[2].matches("[0-9]{1,2}(\\\\.[0-9]{1,9})?")) return -1L;
+                    || !parts[2].matches("[0-9]{1,2}(\\.[0-9]{1,9})?")) return -1L;
             long hours = Long.parseLong(parts[0]);
             long minutes = Long.parseLong(parts[1]);
             java.math.BigDecimal seconds = new java.math.BigDecimal(parts[2]);
