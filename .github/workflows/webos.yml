@@ -49,6 +49,7 @@ jobs:
           test -s webos-service/com.aboezzat.receiver.webos.service/services.json
           test -s webos-service/com.aboezzat.receiver.webos.service/network_probe.js
           test -s webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js
+          test -s webos-tests/network_probe.test.js
           test -s webos-tests/auth_protocol.test.js
           node -e "const a=require('./webos/appinfo.json'); const p=require('./webos-service/com.aboezzat.receiver.webos.service/package.json'); const s=require('./webos-service/com.aboezzat.receiver.webos.service/services.json'); if(!a.id || !a.main || !a.icon || a.type !== 'web') process.exit(1); if(!p.name.startsWith(a.id) || s.services[0].name !== p.name || !s.services[0].commands.some(c => c.name === 'runProbe' && c.public === false)) process.exit(1)"
           node --check webos-service/com.aboezzat.receiver.webos.service/network_probe.js
