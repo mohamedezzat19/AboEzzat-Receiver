@@ -84,6 +84,13 @@ function createHarness() {
           wlan0: [
             { family: "IPv4", internal: false, address: "192.168.1.50" },
             { family: "IPv4", internal: true, address: "127.0.0.1" }
+          ],
+          tun0: [
+            { family: "IPv4", internal: false, address: "10.8.0.2" }
+          ],
+          eth0: [
+            { family: "IPv4", internal: false, address: "8.8.8.8" },
+            { family: "IPv4", internal: false, address: "169.254.1.20" }
           ]
         };
       } };
