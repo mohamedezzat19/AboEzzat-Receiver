@@ -37,6 +37,19 @@ Therefore:
 5. Test at least one webOS 5.x/6.x device and one webOS 22+ device before selecting the production transport.
 6. If LG's service lifecycle cannot support the receiver's always-available behavior, stop and evaluate a different supported architecture (for example, an external always-on receiver companion on the LAN). Do not silently move the receiver server to a cloud relay or require a third-party server without an explicit product decision.
 
+## Implemented temporary probe
+
+The isolated service is implemented under `webos-service/com.aboezzat.receiver.webos.service/` and exposes only the public Luna command `runProbe`.
+
+- Opens one TCP listener on `0.0.0.0` using an ephemeral port and accepts a short test connection.
+- Returns the TV's non-internal IPv4 addresses and TCP port to the app.
+- Runs for at most 12 seconds, then closes the TCP and UDP sockets.
+- Attempts UDP bind, multicast membership, send, and local receive on dedicated probe port `37021`, separate from AboEzzat Cast discovery port `37020`.
+- The app UI has a temporary network-test button and displays the TCP port during the test.
+- The multicast receive result may be the socket's own loopback packet; it is not proof that another LAN device received multicast.
+- No pairing, media, TLS listener, Cast protocol, or production receiver endpoint is exposed.
+- The official LG `webOSTV.js` v1.2.13 library and its Apache-2.0 license are included locally, avoiding a runtime network download.
+
 ## Packaging requirements for the probe
 
 The official LG guide specifies packaging the web app and service together with:
@@ -45,8 +58,8 @@ The official LG guide specifies packaging the web app and service together with:
 ares-package ./webos ./webos-service
 ```
 
-The current IPK workflow packages only `./webos`. It must be updated to include the service directory only when the probe implementation and its manifest are added and validated.
+The IPK workflow now packages both `./webos` and `./webos-service`, validates the service manifest and JavaScript syntax, and uploads the resulting IPK. A successful CI package proves packaging and static checks only; it does not prove that a real TV permits LAN socket access.
 
 ## Current status
 
-This is an architecture gate, not an implemented receiver service. The current webOS IPK remains a UI/package proof only. No inbound LAN receiver or Cast pairing has been enabled.
+This remains a capability probe, not an implemented receiver service. No permanent inbound LAN receiver, TLS endpoint, Cast pairing, or media playback has been enabled. Real-device testing is still required on at least webOS 5.x/6.x and webOS 22+.
