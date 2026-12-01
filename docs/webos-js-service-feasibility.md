@@ -48,7 +48,9 @@ The isolated service is implemented under `webos-service/com.aboezzat.receiver.w
 - The app UI has a temporary network-test button and displays the TCP port during the test.
 - The multicast receive result may be the socket's own loopback packet; it is not proof that another LAN device received multicast.
 - No pairing, media, TLS listener, Cast protocol, or production receiver endpoint is exposed.
-- The official LG `webOSTV.js` v1.2.13 library and its Apache-2.0 license are included locally, avoiding a runtime network download.
+- The Luna command is private to the app package (`public: false`) and explicitly requires a subscribed request because the probe sends progress and completion updates. The service follows LG's documented `message.isSubscription`, `message.respond()`, and cancel-handler model.
+
+The official LG `webOSTV.js` v1.2.13 library and its Apache-2.0 license are included locally, avoiding a runtime network download.
 
 ## Packaging requirements for the probe
 
