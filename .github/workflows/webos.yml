@@ -12,6 +12,7 @@ on:
       - "webos-service/**"
       - "webos-tests/**"
       - "docs/webos-js-service-feasibility.md"
+      - "docs/webos-physical-device-validation.md"
       - ".github/workflows/webos.yml"
   pull_request:
     branches:
@@ -22,6 +23,7 @@ on:
       - "webos-service/**"
       - "webos-tests/**"
       - "docs/webos-js-service-feasibility.md"
+      - "docs/webos-physical-device-validation.md"
       - ".github/workflows/webos.yml"
 
 permissions:
