@@ -1,0 +1,112 @@
+# Android Receiver security protocol mapping for webOS
+
+## Scope and evidence
+
+This is a read-only compatibility analysis of the Android implementation on `main` and the isolated webOS development branch. It does not change Android source and does not enable a webOS listener.
+
+Android files reviewed:
+- `app/src/main/java/com/aboezzat/receiver/ReceiverServerService.java`
+- `app/src/main/java/com/aboezzat/receiver/ReceiverTlsIdentity.java`
+- `docs/playback-request-contract.md`
+
+webOS files reviewed:
+- `webos-service/com.aboezzat.receiver.webos.service/auth_protocol.js`
+- `webos-service/com.aboezzat.receiver.webos.service/network_probe.js`
+- `docs/webos-js-service-feasibility.md`
+
+The separate AboEzzat Cast repository is the protocol peer. Its README confirms the app relationship, but the sender-side implementation could not be inspected through the available repository file search in this pass. Therefore this document records the Receiver-side contract and marks sender parity as an explicit gate; it does not claim end-to-end Cast compatibility.
+
+## Android Receiver transport contract observed
+
+### TLS server identity
+
+- The control listener is created by `ReceiverTlsIdentity.createServerSocket()` and listens on the configured port (default `8081`).
+- It uses an Android Keystore per-install EC P-256 key pair and a self-signed X.509 certificate.
+- The private key is retained by Android Keystore. The Receiver exposes a SHA-256 digest of the complete DER certificate as unpadded Base64URL for pin verification.
+- The server enables TLS 1.3 and TLS 1.2 when available, or TLS 1.2 alone. It refuses to start if TLS 1.2 is unavailable.
+- The TLS server does not request a client certificate (`setNeedClientAuth(false)`). Application-layer pairing and HMAC authentication therefore remain mandatory.
+- The service accepts TLS sockets only; overload responses are also sent after a TLS handshake, never as plaintext HTTP.
+
+### One-time pairing and secret storage
+
+- Pairing uses `POST /pair` with a JSON body containing an 8-digit code and optional `client_id`.
+- The code is time-limited, compared with a constant-time byte comparison, and limited to fewer than five failed attempts. The code and expiry are consumed after a successful pairing.
+- A new 32-byte random secret is encoded as unpadded Base64URL and returned once to the paired sender.
+- Per-client secrets are stored separately by installation UUID; the Receiver currently caps the per-client store at 24 entries.
+- Android encrypts each stored secret with AES-256-GCM using an Android Keystore AES key. The encrypted record contains IV length, IV, and ciphertext/tag.
+- A legacy single-secret path remains for older Cast clients that omit `client_id`. Compatibility must be preserved only if the sender still requires it; do not invent a new fallback.
+
+### Signed request format
+
+The webOS `auth_protocol.js` is intended to be byte-compatible with Android `verifySignedRequest()`. The canonical message is:
+
+```text
+UPPERCASE_METHOD
+EXACT_REQUEST_TARGET
+BASE64URL_NO_PADDING(SHA256(raw_body_bytes))
+timestamp
+nonce
+client_id   (only when non-empty)
+```
+
+The signature is:
+
+```text
+BASE64URL_NO_PADDING(HMAC-SHA256(UTF8(pairing_secret), UTF8(canonical_message)))
+```
+
+Receiver-side validation includes:
+- Timestamp within ±90 seconds of the Receiver clock.
+- Nonce length 16–80 characters.
+- Signature length at most 128 characters.
+- Constant-time comparison of the expected and supplied signature.
+- Persistent replay tracking: previously used nonces are rejected; entries older than 120 seconds are pruned; the store refuses new entries when it reaches 4096.
+- Client IDs are UUID-shaped before selecting a per-client secret; the legacy secret is used only if no per-client secret is found.
+
+The webOS helper currently implements canonicalization, HMAC signing, timestamp-window checks, and timing-safe signature comparison. Its own comment correctly states that it does not persist secrets or implement a nonce replay store. It is a crypto helper only, not a complete authentication service.
+
+### Endpoints and payload behavior observed
+
+- `POST /play` is JSON-only, signed, and accepts a media URL and optional audio URL, source URL, media pin, and bounded media headers.
+- `POST /queue` is signed and JSON-only. Queue validation bounds the body to 65,536 bytes and the item count to 1–50, validates URLs, and validates local Cast media pins before accepting the batch.
+- Pairing requests have a smaller body limit (1,024 bytes).
+- Request-line parsing is bounded to 8,192 bytes.
+- Media URLs are restricted to HTTP(S) and reject URL user-info.
+- Header forwarding uses an allow-list and bounded values; CR/LF is rejected. Cookie is specially bounded and must be treated as sensitive.
+- A local Cast media URL is accepted only as HTTPS to the sending phone's private IPv4 address on port 8088, with an approved media path and a 43-character Base64URL pin.
+- The media TLS pin is committed only after the control request has passed HMAC authentication and the media host is confirmed to be the same phone that sent the request.
+- The Receiver also has status, ping, and command handling. Exact method/target/signature behavior must be copied from the full request parser and checked against the sender implementation before enabling endpoints.
+
+## webOS compatibility decision
+
+The existing webOS `auth_protocol.js` can be retained as a pure protocol primitive, subject to cross-runtime test vectors. It must not be wired to a public endpoint until the missing stateful security and TLS identity pieces are solved.
+
+| Feature | Android behavior | Current webOS status | Decision |
+|---|---|---|---|
+| TLS server identity | Per-install EC P-256 Android Keystore certificate | No supported per-install TLS signer integration proven across webOS 5.x–26 | BLOCKED |
+| TLS versions | TLS 1.2/1.3 | LG documents platform TLS support; Node inbound server behavior still needs physical-device proof | DEVICE TEST REQUIRED |
+| Pairing code | 8 digits, expiry, five-attempt limit, one-time consume | No pairing endpoint or secure persistent store | NOT IMPLEMENTED |
+| Secret at rest | AES-GCM wrapping key in Android Keystore | Keymanager3 only documented from webOS 24; older generations have no verified equivalent in reviewed public docs | BLOCKED |
+| HMAC canonicalization | SHA-256 raw body hash + HMAC-SHA256 | Pure helper exists | CROSS-RUNTIME TEST REQUIRED |
+| Timestamp | ±90 seconds | Helper checks ±90 seconds | IMPLEMENTED IN HELPER ONLY |
+| Nonce replay defense | Persistent store, 120-second pruning, 4096-entry cap | No persistent replay store | NOT IMPLEMENTED |
+| Per-client isolation | UUID-keyed secrets, maximum 24 clients | No pairing/client store | NOT IMPLEMENTED |
+| Media TLS pin | Authenticated pin tied to sender private IPv4 and port 8088 | No media endpoint or pin store | NOT IMPLEMENTED |
+| Queue validation | 64 KiB body, 1–50 entries, all-or-nothing validation | No queue endpoint | NOT IMPLEMENTED |
+| Header policy | Allow-list, bounds, CR/LF rejection, sensitive cookie handling | No request parser or media path | NOT IMPLEMENTED |
+| Service lifetime | Android foreground service | webOS service lifetime is bounded/platform-managed | DEVICE TEST REQUIRED |
+
+## Required implementation gates
+
+1. Obtain and inspect the sender-side AboEzzat Cast pairing, certificate-pin, signing, nonce, and local-media-server code. Produce shared test vectors from actual sender requests. Do not guess header names, endpoint casing, exact request-target normalization, or body serialization.
+2. Add fixed cross-runtime test vectors covering GET and POST, empty and non-empty bodies, query strings, optional client ID, UTF-8 data, altered body, altered target, expired/future timestamp, malformed signature, and replayed nonce.
+3. Implement a persistent, bounded nonce store with atomic check-and-insert semantics. A process-local in-memory map is insufficient because LG may stop and restart the service.
+4. Design per-install pairing-secret protection for every claimed webOS generation. Do not place a shared secret in the IPK, store plaintext secrets in the ordinary app database, or call a same-sandbox encryption key hardware-backed.
+5. Prove a per-install TLS certificate identity whose private key remains protected and whose fingerprint remains stable across restarts. Keymanager3's documented signing API is not by itself a Node TLS private-key provider.
+6. Validate the actual inbound TLS handshake and certificate pin behavior on physical TVs from the oldest and newest claimed generations.
+7. Only then port the endpoint parser, request limits, queue validation, header allow-list, and media-pin binding. Keep the existing Android contract unchanged.
+8. Keep all experiments and code on `feature/webos-lg-target`; never merge this work into `main` as part of the current task.
+
+## Current safe boundary
+
+The only webOS service endpoint remains the bounded 12-second network capability probe. No TLS listener, pairing endpoint, HMAC-protected control endpoint, media endpoint, or queue endpoint is enabled. CI helper tests are not evidence of a physical-TV TLS identity or Cast interoperability.
