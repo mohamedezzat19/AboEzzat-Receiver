@@ -123,3 +123,20 @@ Treat Keymanager3 as a promising protected application-signing facility for webO
 Before reconsidering the production TLS gate, a physical webOS 24/25/26 test must establish: (1) per-install EC generation and persistence after app/service restart; (2) public-key export and stable fingerprint derivation; (3) successful ECDSA signing and verification through Keymanager3; (4) whether a supported TLS stack can invoke that signer during a real inbound TLS handshake without extracting the private key; and (5) service availability for the required receiver lifetime. Until all five pass, production TLS identity remains blocked even on webOS 24–26.
 
 Source: https://webostv.developer.lge.com/develop/references/keymanager3
+
+
+## Service lifetime nuance: ActivityManager
+
+LG's JavaScript Service FAQ documents a 5-second idle timer in the `webos-service` library. A service is considered active while it has an outstanding subscription or an unanswered message. The FAQ also documents creating an `ActivityManager` activity and completing it when work is finished; a live activity can keep the service active and protect it from the ActivityManager idle-task-killing behavior.
+
+This is a supported lifecycle mechanism worth testing, but it is **not** proof that a permanent receiver listener is acceptable or reliable. LG's JavaScript Service Usage guide still advises against running services for very long periods (minutes), primarily due to memory cost. The current 12-second probe uses a subscribed request and does not create a keep-alive activity.
+
+Updated test plan for any future long-lived receiver experiment:
+
+1. Keep the current bounded probe as the baseline.
+2. On a physical TV, separately test a documented ActivityManager activity while a test-only listener is open; complete the activity and verify that the service then exits normally.
+3. Record behavior with the app foregrounded, backgrounded, navigated away, exited, and TV entering standby/waking.
+4. Measure whether the platform terminates/restarts the service and whether sockets are closed/recreated safely.
+5. Do not treat a live ActivityManager activity as permission to run indefinitely; obtain device evidence and stay within LG guidance before selecting this architecture.
+
+Source: https://webostv.developer.lge.com/develop/guides/js-service-faq
