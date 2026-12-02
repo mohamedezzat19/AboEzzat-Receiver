@@ -104,3 +104,22 @@ The IPK workflow now packages both `./webos` and `./webos-service`, validates th
 ## Current status
 
 This remains a capability probe, not an implemented receiver service. No permanent inbound LAN receiver, TLS endpoint, Cast pairing, or media playback has been enabled. Real-device testing is still required on at least webOS 5.x/6.x and webOS 22+.
+
+
+## Keymanager3 EC integration assessment (webOS 24–26)
+
+The current Keymanager3 reference documents a viable protected-signing primitive, but not a drop-in TLS private-key provider:
+
+- An app can request generation of an EC keypair (for example P-256) with `purpose: ["sign", "verify"]` and SHA-256 authorization. LG states that keys generated through `generateKey` can be used only by their owning app.
+- `exportKey` returns the EC/RSA public key in Base64-encoded DER form. The documented response does not return the private key.
+- Signing is performed through the Keymanager3 operation sequence (`begin`, optional `update`, then `finish`); the EC operation supports ECDSA digest choices including SHA-256.
+- `importKey` accepts an EC private key as PKCS#8 DER. This is not the preferred route for a protected per-install identity if it means generating or handling the private key in app memory before import. Prefer on-device `generateKey` where supported.
+- The public reference does not document a Node.js/OpenSSL ENGINE or provider, a Node `tls.createServer` external-private-key callback, or a way to pass a Keymanager3 key handle into the TLS handshake signer.
+
+### Design decision
+
+Treat Keymanager3 as a promising protected application-signing facility for webOS 24–26, **not as proof of TLS server identity support**. A custom TLS terminator would need a documented supported integration path and would still need to meet LG's service lifecycle constraints. Do not export, copy, or reconstruct a private key in JavaScript to make Node TLS accept it. Do not substitute a self-signed shared key embedded in the IPK.
+
+Before reconsidering the production TLS gate, a physical webOS 24/25/26 test must establish: (1) per-install EC generation and persistence after app/service restart; (2) public-key export and stable fingerprint derivation; (3) successful ECDSA signing and verification through Keymanager3; (4) whether a supported TLS stack can invoke that signer during a real inbound TLS handshake without extracting the private key; and (5) service availability for the required receiver lifetime. Until all five pass, production TLS identity remains blocked even on webOS 24–26.
+
+Source: https://webostv.developer.lge.com/develop/references/keymanager3
