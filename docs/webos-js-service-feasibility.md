@@ -45,6 +45,24 @@ Consequences:
 3. A per-install key lifecycle must prove stable certificate fingerprinting across app/service restarts and a protected storage strategy on every claimed generation.
 4. Test the actual Node.js `tls.createServer` path on physical TVs; the platform TLS compatibility table alone is not evidence that inbound Node TLS works.
 
+## Secure storage compatibility gate (expanded)
+
+The public LG Luna API compatibility matrix lists the Database API across webOS 5.x, 6.x, 22, 23, 24, 25, and 26, while Keymanager3 is unavailable on 5.x, 6.x, 22, and 23 and becomes available from 24. The Database API is a JSON object store; its public contract does not document hardware-backed encryption, non-exportable private-key operations, or a secure-secret vault. Therefore, database availability must not be treated as proof of secure key storage.
+
+Current decision by generation:
+
+| Target generation | Publicly documented app-facing key protection found | Receiver identity decision |
+|---|---|---|
+| 2020 / webOS 5.x | No general-purpose app key vault documented in the reviewed public references | Block production TLS identity pending device-specific evidence |
+| 2021 / webOS 6.x | No general-purpose app key vault documented in the reviewed public references | Block production TLS identity pending device-specific evidence |
+| 2022 / webOS 22 | Keymanager3 not listed as supported | Block production TLS identity pending device-specific evidence |
+| 2023 / webOS 23 | Keymanager3 not listed as supported | Block production TLS identity pending device-specific evidence |
+| 2024–2026 / webOS 24–26 | Keymanager3 documented, TEE-backed operations | Investigate per-install EC key generation/import and signing; do not assume Node TLS can consume a non-exportable key |
+
+This is a documentation finding, not proof that no private LG mechanism exists. Do not call undocumented/private Luna services. Do not use the public Database API as a substitute for a keystore, or encrypt a private key with another key stored beside it in the same app sandbox and describe that as hardware-backed protection.
+
+A production design still needs to demonstrate all of the following on each supported generation: per-install identity creation; persistence across app and service restarts; protection against extraction; stable certificate fingerprint; compatibility with the Node TLS server; and secure pairing-secret storage. For webOS 24+, Keymanager3 may protect key material, but a TLS integration path remains unproven. For webOS 5.x/6.x/22/23, the current public documentation does not establish a suitable app-accessible protected private-key store.
+
 ## Consequence for AboEzzat Receiver
 
 A Node.js service makes low-level networking technically plausible, but LG's lifecycle guidance does **not** establish that a third-party TV app can keep a permanent inbound TCP/TLS listener alive for the full receiver session. It also does not, by itself, confirm that UDP multicast discovery is available to the app on all target TV generations.
