@@ -89,8 +89,8 @@ function testAboEzzatCastSenderContract() {
     "GET", senderTarget, Buffer.alloc(0), timestamp, senderNonce, null
   );
   assert.strictEqual(senderCanonical,
-    "GET\\n/?command=status\\n47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" +
-    "\\n1764600000000\\n0123456789abcdef0123456789abcdef");
+    "GET\n/?command=status\n47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" +
+    "\n1764600000000\n0123456789abcdef0123456789abcdef");
   assert.strictEqual(auth.signRequest(
     secret, "GET", senderTarget, Buffer.alloc(0), timestamp, senderNonce, null
   ), senderSignature);
