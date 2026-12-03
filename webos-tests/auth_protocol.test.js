@@ -77,7 +77,33 @@ function testTimestampAndFieldBounds() {
   console.log("PASS ±90-second timestamp window and input bounds");
 }
 
+
+function testAboEzzatCastSenderContract() {
+  // Matches MainActivity's current OkHttp signing interceptor in AboEzzat Cast:
+  // GET /?command=status, empty body, millisecond timestamp, UUID nonce,
+  // and no client_id field in the canonical message.
+  var senderTarget = "/?command=status";
+  var senderNonce = "0123456789abcdef0123456789abcdef";
+  var senderSignature = "LQpYcbElE_qb-OlbQjbJFmbc8_zLWNFya6PwYomjzbk";
+  var senderCanonical = auth.buildCanonicalMessage(
+    "GET", senderTarget, Buffer.alloc(0), timestamp, senderNonce, null
+  );
+  assert.strictEqual(senderCanonical,
+    "GET\\n/?command=status\\n47DEQpj8HBSa-_TImW-5JCeuQeRkm5NMpJWZG3hSuFU" +
+    "\\n1764600000000\\n0123456789abcdef0123456789abcdef");
+  assert.strictEqual(auth.signRequest(
+    secret, "GET", senderTarget, Buffer.alloc(0), timestamp, senderNonce, null
+  ), senderSignature);
+  assert.strictEqual(auth.verifyRequest({
+    secret: secret, method: "GET", target: senderTarget, body: Buffer.alloc(0),
+    timestamp: timestamp, nonce: senderNonce, signature: senderSignature,
+    now: 1764600000000
+  }), true);
+  console.log("PASS exact current AboEzzat Cast sender HMAC contract");
+}
+
 testAndroidCompatibleKnownVector();
+testAboEzzatCastSenderContract();
 testLegacyWithoutClientId();
 testExactBytesAndTamperRejection();
 testTimestampAndFieldBounds();
