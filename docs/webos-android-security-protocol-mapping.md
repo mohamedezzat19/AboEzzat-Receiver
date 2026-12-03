@@ -110,3 +110,73 @@ The existing webOS `auth_protocol.js` can be retained as a pure protocol primiti
 ## Current safe boundary
 
 The only webOS service endpoint remains the bounded 12-second network capability probe. No TLS listener, pairing endpoint, HMAC-protected control endpoint, media endpoint, or queue endpoint is enabled. CI helper tests are not evidence of a physical-TV TLS identity or Cast interoperability.
+
+
+## Sender-side contract confirmed from AboEzzat Cast
+
+The sender implementation was inspected in AboEzzat Cast branch `fix/local-media-tls-ec-stable-protocol`, primarily:
+- `app/src/main/java/com/aboezzat/share/MainActivity.java`
+- `app/src/main/java/com/aboezzat/share/CastKeepAliveService.java`
+- `app/src/main/java/com/aboezzat/share/CastTlsIdentity.java`
+
+This is a read-only inspection; no AboEzzat Cast files were modified.
+
+### Pairing QR and handshake
+
+The sender accepts a QR JSON object with these exact fields:
+- `type`: `aboezzat_receiver_pair`
+- `version`: integer `1`
+- `host`: receiver private IPv4 address
+- `port`: receiver TLS control port
+- `code`: exactly 8 decimal digits
+- `fingerprint`: 32-byte SHA-256 certificate digest encoded as Base64URL without padding (43 characters)
+
+The sender rejects non-private/non-IPv4 hosts, malformed ports/codes/fingerprints, and a QR host that differs from the selected receiver. If a pin is already saved for that host, a different QR fingerprint is rejected rather than silently replacing the pin.
+
+It connects to `https://<host>:<port>/pair` using a custom trust manager and hostname verifier that both compare SHA-256 of the complete DER X.509 certificate against the QR pin. Redirects are disabled. The pairing POST body is JSON containing only `code`; it is intentionally not HMAC-signed because the pairing code is the one-time application credential and TLS is already pinned.
+
+A successful response must contain `paired: true` and a `secret` that is exactly 43 Base64URL characters and decodes to 32 bytes. The sender then encrypts and stores the secret using its Android-side protection routine, stores the receiver certificate pin, and saves the receiver address. AboEzzat Cast expects this one-time response shape; do not invent alternate field names or return the secret again on subsequent requests.
+
+### Exact request-signing behavior actually emitted by the sender
+
+The sender's OkHttp interceptor:
+- Requires HTTPS for every Receiver API request.
+- Skips HMAC only for `POST /pair`.
+- Loads the paired secret for the receiver host.
+- Uses current Unix time in **milliseconds**.
+- Generates a UUID nonce.
+- Hashes the exact serialized request-body bytes with SHA-256 and Base64URL without padding.
+- Signs the uppercase HTTP method, exact OkHttp encoded path plus encoded query, body hash, timestamp, and nonce joined with newline characters.
+- Does **not** append a `client_id` line in its current request format.
+- Sends these exact headers: `X-AboEzzat-Time`, `X-AboEzzat-Nonce`, and `X-AboEzzat-Signature`.
+
+This means the five-line canonical message (without client ID) is the active Cast sender contract. The receiver-side verifier may support an optional client ID for other compatible clients, but the webOS implementation must not require it for AboEzzat Cast.
+
+### Media delivery contract
+
+AboEzzat Cast hosts selected phone media through a TLS-only NanoHTTPD server on port `8088`:
+- The media TLS identity is a per-install EC P-256 key pair generated through Android Keystore.
+- The certificate is self-signed and its complete DER SHA-256 fingerprint is exported as Base64URL without padding.
+- The private key is not exported to app code; Android's KeyStore-backed `KeyManagerFactory` is used to create the TLS server socket factory.
+- Media is served only over HTTPS and only through a fixed allow-list of media paths.
+- Each selected media item gets a fresh 32-byte random Base64URL access token. The media server compares the supplied token in constant time.
+- The media endpoint supports byte ranges and returns appropriate `206` / `Content-Range` responses for seek support.
+- The sender transmits the media URL and `mediaPin` to the Receiver over its already pinned and HMAC-signed control connection. The Receiver must validate the sender media certificate pin before fetching media. The media token is not a replacement for TLS pin validation.
+
+The current local media request is a signed `GET` to the Receiver root path with query parameters `url` and `mediaPin`. Remote URL casting and remote control commands also go through the signed HTTPS Receiver endpoint. The current sender's remote-control command is a GET query parameter named `command`.
+
+### Compatibility test added
+
+A deterministic test vector now covers the exact active Cast sender shape: `GET /?command=status`, an empty body, millisecond timestamp, UUID nonce, and no client ID. It verifies the exact canonical bytes and HMAC-SHA256/Base64URL output against the webOS helper.
+
+This vector confirms the helper's primitive behavior for one actual sender request. It does not yet prove end-to-end interoperability, because webOS still lacks the pairing state machine, persistent replay store, protected per-client secret storage, TLS server identity, request parser, and media-pin-validated client transport.
+
+## Updated next implementation boundary
+
+Before any endpoint implementation:
+1. Add more sender-derived vectors for the exact media URL query (including percent-encoding), remote URL request, and any POST JSON/queue request actually emitted by the Cast version being targeted.
+2. Confirm the Receiver's accepted methods, request-target normalization, header parser, and response shapes against the sender source; keep exact encoded query bytes intact.
+3. Port the pairing QR schema and one-time code state only after a protected webOS per-install secret store and pinned TLS server identity are proven.
+4. Port media serving only after webOS can securely fetch the phone's HTTPS endpoint and validate the EC certificate pin without a permissive trust-all path.
+5. Preserve range requests, media token checks, and the sender's fixed path allow-list. Never expose the phone media URL or token through logs.
+6. Keep the current webOS capability probe as the only network service until all production gates are met.
