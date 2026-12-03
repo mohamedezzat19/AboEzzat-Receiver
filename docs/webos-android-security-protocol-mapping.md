@@ -169,6 +169,13 @@ The current local media request is a signed `GET` to the Receiver root path with
 
 A deterministic test vector now covers the exact active Cast sender shape: `GET /?command=status`, an empty body, millisecond timestamp, UUID nonce, and no client ID. It verifies the exact canonical bytes and HMAC-SHA256/Base64URL output against the webOS helper.
 
+Additional deterministic sender-derived vectors now cover:
+- The exact local-media GET query produced by Java `URLEncoder.encode(..., "UTF-8")`, including the nested HTTPS phone URL, token query, and `mediaPin`.
+- The remote-URL GET query, including percent signs that are escaped again by the outer form encoding and the `open=browser` flag.
+- All currently wired remote-command query values (`play_pause`, `rw`, `ff`, `next`, `prev`, `volume_up`, `volume_down`, `mute`, and `stop`).
+
+Inspection of the targeted Cast source found only one POST request in this flow: the one-time `POST /pair` body containing `code`, which is intentionally excluded from HMAC. The current media URL, remote URL, and remote command sends are GET requests with empty bodies. No current sender call to `POST /play` or `POST /queue` was found, so those Android Receiver endpoints are not represented as active Cast sender contracts in these vectors.
+
 This vector confirms the helper's primitive behavior for one actual sender request. It does not yet prove end-to-end interoperability, because webOS still lacks the pairing state machine, persistent replay store, protected per-client secret storage, TLS server identity, request parser, and media-pin-validated client transport.
 
 ## Updated next implementation boundary
