@@ -152,6 +152,17 @@ The sender's OkHttp interceptor:
 
 This means the five-line canonical message (without client ID) is the active Cast sender contract. The receiver-side verifier may support an optional client ID for other compatible clients, but the webOS implementation must not require it for AboEzzat Cast.
 
+### Receiver request parser and response parity confirmed
+
+A read-only re-check of `ReceiverServerService.handleRequest()` on Android `main` confirms:
+- The listener completes TLS before reading the HTTP request line. The request target is taken from the request line and passed unchanged (after surrounding whitespace trim) into HMAC verification; do not decode, reorder, or rebuild its query before checking the signature.
+- The parser accepts `GET` and `POST`. `POST` is restricted to exact targets `/pair`, `/play`, and `/queue`; `GET` requests targeting `/pair` are rejected.
+- The sender's `GET /` requests with `url`, `mediaPin`, `open`, or `command` query values are therefore handled by the legacy root-query path and must be authenticated with the exact raw target.
+- Authentication header names are matched case-insensitively: `X-AboEzzat-Time`, `X-AboEzzat-Nonce`, `X-AboEzzat-Signature`, and optional `X-AboEzzat-Client`. The current Cast sender emits the first three only.
+- Chunked transfer encoding is rejected. Pairing and JSON API POST bodies are length-bounded; `/pair` is capped at 1,024 bytes and `/play`/`/queue` at 65,536 bytes.
+
+Pairing success is HTTP 200 with JSON `{"paired":true,"secret":"<43-char Base64URL secret>"}`; the sender validates both fields and the decoded 32-byte secret. Invalid/expired/consumed pairing codes produce HTTP 401. Signed request failures produce HTTP 401, unsupported method/target combinations HTTP 405, and invalid media/JSON payloads HTTP 400. Successful ordinary GET/command/media requests return HTTP 200; `/?command=status` returns JSON state instead of the ordinary `OK` text body.
+
 ### Media delivery contract
 
 AboEzzat Cast hosts selected phone media through a TLS-only NanoHTTPD server on port `8088`:
