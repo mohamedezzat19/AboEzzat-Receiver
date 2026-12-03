@@ -103,7 +103,7 @@ function testAboEzzatCastSenderContract() {
 }
 
 testAndroidCompatibleKnownVector();
-testAboEzzatCastSenderContract();
+testAboEzzatCastSenderContract();\ntestAboEzzatCastMediaAndRemoteUrlContracts();
 testLegacyWithoutClientId();
 testExactBytesAndTamperRejection();
 testTimestampAndFieldBounds();
