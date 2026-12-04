@@ -8744,11 +8744,6 @@ public class MainActivity extends Activity {
         resetImageTransform();
 
         playerView.setVisibility(View.GONE);
-        // Hide synchronously: the buffering overlay is a root sibling of PlayerView.
-        // It must never remain visible over the receiver welcome screen.
-        if (playerBufferingOverlay != null) {
-            playerBufferingOverlay.setVisibility(View.GONE);
-        }
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
@@ -8916,6 +8911,10 @@ public class MainActivity extends Activity {
             fallbackWebView.setVisibility(View.GONE);
         }
         playerView.setVisibility(View.GONE);
+        // The buffering overlay is a root sibling of PlayerView; hide it on Home explicitly.
+        if (playerBufferingOverlay != null) {
+            playerBufferingOverlay.setVisibility(View.GONE);
+        }
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
