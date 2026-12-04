@@ -6124,10 +6124,24 @@ public class MainActivity extends Activity {
                     showWelcome();
                     break;
                 case "previous":
-                    playQueueRelative(-1);
+                case "prev":
+                    if (managedQueueActive) {
+                        if (managedPlaybackQueueIndex > 0) {
+                            managedPlaybackQueueIndex--;
+                            playManagedQueueItem();
+                        } else {
+                            Toast.makeText(this, "ده أول فيديو في قائمة التشغيل", Toast.LENGTH_SHORT).show();
+                        }
+                    } else {
+                        playQueueRelative(-1);
+                    }
                     break;
                 case "next":
-                    playQueueRelative(1);
+                    if (managedQueueActive) {
+                        advanceManagedQueue();
+                    } else {
+                        playQueueRelative(1);
+                    }
                     break;
                 // System volume commands are handled before player-specific controls.
                 default:
