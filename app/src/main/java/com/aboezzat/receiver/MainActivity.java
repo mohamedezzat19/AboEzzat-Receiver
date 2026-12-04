@@ -7108,8 +7108,8 @@ public class MainActivity extends Activity {
                         return;
                     }
                     boolean live = player.isCurrentMediaItemLive();
-                    long targetBufferMs = live ? 4000L : 15000L;
-                    long maxWaitMs = live ? 10000L : 30000L;
+                    long targetBufferMs = live ? 4000L : 20000L;
+                    long maxWaitMs = live ? 10000L : 40000L;
                     long bufferedMs = Math.max(0L,
                             player.getBufferedPosition() - player.getCurrentPosition());
                     boolean enoughBuffered = bufferedMs >= targetBufferMs;
