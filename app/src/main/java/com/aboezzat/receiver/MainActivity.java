@@ -7144,7 +7144,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     boolean live = player.isCurrentMediaItemLive();
-                    long targetBufferMs = live ? 4000L : 20000L;
+                    long targetBufferMs = live ? 4000L : 8000L;
                     long durationMs = player.getDuration();
                     if (durationMs != C.TIME_UNSET && durationMs > 0L) {
                         long remainingMs = Math.max(1000L, durationMs - player.getCurrentPosition());
@@ -7160,13 +7160,10 @@ public class MainActivity extends Activity {
                         playerBufferingProgress.setProgress(bufferPercent);
                     }
                     if (playerBufferingText != null) {
-                        long bufferedSeconds = bufferedMs / 1000L;
-                        long targetSeconds = Math.max(1L, (targetBufferMs + 999L) / 1000L);
                         String state = player.isLoading()
                                 ? "جاري التخزين المؤقت"
                                 : "في انتظار وصول البيانات";
-                        playerBufferingText.setText(state + ": " + bufferPercent + "% ("
-                                + bufferedSeconds + " / " + targetSeconds + " ثانية)");
+                        playerBufferingText.setText(state + ": " + bufferPercent + "%");
                     }
                     if (enoughBuffered) {
                         pendingStartupPlayback = null;
@@ -8747,6 +8744,11 @@ public class MainActivity extends Activity {
         resetImageTransform();
 
         playerView.setVisibility(View.GONE);
+        // Hide synchronously: the buffering overlay is a root sibling of PlayerView.
+        // It must never remain visible over the receiver welcome screen.
+        if (playerBufferingOverlay != null) {
+            playerBufferingOverlay.setVisibility(View.GONE);
+        }
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
