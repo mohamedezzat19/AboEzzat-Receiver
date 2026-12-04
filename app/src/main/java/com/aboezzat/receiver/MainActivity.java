@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     private PlayerView playerView;
     private FrameLayout playerBufferingOverlay;
     private TextView playerBufferingText;
+    private android.widget.ProgressBar playerBufferingProgress;
     private TextView playerSubtitleButton;
     private boolean currentPlaybackHasVideo = false;
     private String currentPlaybackAudioUrl = "";
@@ -2181,11 +2182,16 @@ public class MainActivity extends Activity {
         bufferingBackground.setColor(Color.argb(220, 18, 22, 30));
         bufferingBackground.setCornerRadius(dp(16));
         bufferingCard.setBackground(bufferingBackground);
-        ProgressBar bufferingSpinner = new ProgressBar(this);
-        LinearLayout.LayoutParams spinnerParams = new LinearLayout.LayoutParams(dp(38), dp(38));
-        spinnerParams.gravity = Gravity.CENTER_HORIZONTAL;
-        bufferingCard.addView(bufferingSpinner, spinnerParams);
-        playerBufferingText = makeText("جاري التحميل...", 17, Color.WHITE, true);
+        playerBufferingProgress = new android.widget.ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        playerBufferingProgress.setMax(100);
+        playerBufferingProgress.setProgress(0);
+        playerBufferingProgress.setIndeterminate(false);
+        LinearLayout.LayoutParams bufferingProgressParams = new LinearLayout.LayoutParams(
+                dp(240), dp(9));
+        bufferingProgressParams.gravity = Gravity.CENTER_HORIZONTAL;
+        bufferingCard.addView(playerBufferingProgress, bufferingProgressParams);
+        playerBufferingText = makeText("جاري تجهيز الفيديو...", 17, Color.WHITE, true);
         playerBufferingText.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams bufferingTextParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -6917,6 +6923,19 @@ public class MainActivity extends Activity {
                                 applyPendingDlnaTransportCommand();
                                 maybeAutoSearchArabicSubtitle();
                             }
+                            if (playbackState == Player.STATE_BUFFERING && pendingStartupPlayback == null) {
+                                if (playerBufferingProgress != null) {
+                                    playerBufferingProgress.setIndeterminate(true);
+                                }
+                                if (playerBufferingText != null) {
+                                    playerBufferingText.setText(
+                                            "التشغيل متوقف مؤقتًا — جاري استكمال البيانات...");
+                                }
+                            } else if (playbackState == Player.STATE_READY
+                                    && pendingStartupPlayback == null
+                                    && playerBufferingProgress != null) {
+                                playerBufferingProgress.setIndeterminate(false);
+                            }
                             setPlayerBufferingVisible(playbackState == Player.STATE_BUFFERING
                                     || pendingStartupPlayback != null
                                     || (tikTokFfmpegHlsPipeline != null
@@ -7107,8 +7126,11 @@ public class MainActivity extends Activity {
             startupBufferHandler.removeCallbacks(pendingStartupPlayback);
             pendingStartupPlayback = null;
         }
-        final long startedAt = System.currentTimeMillis();
         setPlayerBufferingVisible(true);
+        if (playerBufferingProgress != null) {
+            playerBufferingProgress.setIndeterminate(false);
+            playerBufferingProgress.setProgress(0);
+        }
         if (playerBufferingText != null) {
             playerBufferingText.setText("جاري تجهيز الفيديو قبل التشغيل...");
         }
@@ -7123,25 +7145,41 @@ public class MainActivity extends Activity {
                     }
                     boolean live = player.isCurrentMediaItemLive();
                     long targetBufferMs = live ? 4000L : 20000L;
-                    long maxWaitMs = live ? 10000L : 40000L;
+                    long durationMs = player.getDuration();
+                    if (durationMs != C.TIME_UNSET && durationMs > 0L) {
+                        long remainingMs = Math.max(1000L, durationMs - player.getCurrentPosition());
+                        targetBufferMs = Math.min(targetBufferMs, remainingMs);
+                    }
                     long bufferedMs = Math.max(0L,
                             player.getBufferedPosition() - player.getCurrentPosition());
+                    int bufferPercent = (int) Math.min(100L,
+                            (bufferedMs * 100L) / Math.max(1L, targetBufferMs));
                     boolean enoughBuffered = bufferedMs >= targetBufferMs;
-                    boolean timedOut = System.currentTimeMillis() - startedAt >= maxWaitMs;
-                    if (playerBufferingText != null) {
-                        int bufferPercent = (int) Math.min(100L,
-                                (bufferedMs * 100L) / Math.max(1L, targetBufferMs));
-                        playerBufferingText.setText("جاري التحميل المسبق: "
-                                + bufferPercent + "%");
+                    if (playerBufferingProgress != null) {
+                        playerBufferingProgress.setIndeterminate(false);
+                        playerBufferingProgress.setProgress(bufferPercent);
                     }
-                    if (enoughBuffered || timedOut) {
+                    if (playerBufferingText != null) {
+                        long bufferedSeconds = bufferedMs / 1000L;
+                        long targetSeconds = Math.max(1L, (targetBufferMs + 999L) / 1000L);
+                        String state = player.isLoading()
+                                ? "جاري التخزين المؤقت"
+                                : "في انتظار وصول البيانات";
+                        playerBufferingText.setText(state + ": " + bufferPercent + "% ("
+                                + bufferedSeconds + " / " + targetSeconds + " ثانية)");
+                    }
+                    if (enoughBuffered) {
                         pendingStartupPlayback = null;
-                        Log.i(TAG, "Adaptive startup buffer: live=" + live + ", buffered="
-                                + bufferedMs + "ms, waited "
-                                + (System.currentTimeMillis() - startedAt) + "ms");
-                        // The player may already be STATE_READY, so no new state callback
-                        // is guaranteed after clearing pendingStartupPlayback. Hide the
-                        // startup overlay explicitly before playback begins.
+                        Log.i(TAG, "Adaptive startup buffer ready: live=" + live + ", buffered="
+                                + bufferedMs + "ms, target=" + targetBufferMs + "ms");
+                        if (playerBufferingProgress != null) {
+                            playerBufferingProgress.setProgress(100);
+                        }
+                        if (playerBufferingText != null) {
+                            playerBufferingText.setText("اكتمل التخزين المؤقت: 100% — بدء التشغيل");
+                        }
+                        // Start only after the measured buffer reaches its target; never
+                        // treat elapsed wall-clock time as completed buffered media.
                         setPlayerBufferingVisible(false);
                         player.play();
                         return;
