@@ -6997,11 +6997,9 @@ public class MainActivity extends Activity {
                         player.seekTo(savedPosition);
                         Toast.makeText(MainActivity.this, "تم استئناف التشغيل من آخر موضع محفوظ", Toast.LENGTH_SHORT).show();
                     }
-                    // Only original YouTube shares receive the deeper startup buffer.
-                    // Direct MP4/HLS and other fast streams start as soon as Media3 is ready.
-                    boolean youtubeSource = isYouTubeUrl(currentPlaybackFallbackUrl)
-                            || isYouTubeUrl(playbackUrl);
-                    if (youtubeSource) {
+                    // Pre-buffer every video before playback; audio-only playback remains immediate.
+                    // The adaptive gate uses a shorter target for live streams to avoid excess latency.
+                    if (currentPlaybackHasVideo) {
                         startAfterAdaptiveBuffer(playbackUrl);
                     } else {
                         if (pendingStartupPlayback != null) {
@@ -7089,16 +7087,17 @@ public class MainActivity extends Activity {
         return builder.build();
     }
 
-    // YouTube high-bitrate streams get a deeper startup buffer; ordinary fast links start promptly.
+    // Pre-buffer VOD before starting. Live streams use a smaller target to preserve live latency.
     private void startAfterAdaptiveBuffer(String requestedUrl) {
         if (pendingStartupPlayback != null) {
             startupBufferHandler.removeCallbacks(pendingStartupPlayback);
             pendingStartupPlayback = null;
         }
         final long startedAt = System.currentTimeMillis();
-        final long targetBufferMs = 8000L;
-        final long maxWaitMs = 15000L;
         setPlayerBufferingVisible(true);
+        if (playerBufferingText != null) {
+            playerBufferingText.setText("جاري تجهيز الفيديو قبل التشغيل...");
+        }
         pendingStartupPlayback = new Runnable() {
             @Override public void run() {
                 synchronized (playerLock) {
@@ -7108,14 +7107,24 @@ public class MainActivity extends Activity {
                         pendingStartupPlayback = null;
                         return;
                     }
+                    boolean live = player.isCurrentMediaItemLive();
+                    long targetBufferMs = live ? 4000L : 15000L;
+                    long maxWaitMs = live ? 10000L : 30000L;
                     long bufferedMs = Math.max(0L,
                             player.getBufferedPosition() - player.getCurrentPosition());
                     boolean enoughBuffered = bufferedMs >= targetBufferMs;
                     boolean timedOut = System.currentTimeMillis() - startedAt >= maxWaitMs;
+                    if (playerBufferingText != null) {
+                        long bufferedSeconds = bufferedMs / 1000L;
+                        long targetSeconds = targetBufferMs / 1000L;
+                        playerBufferingText.setText("جاري التحميل المسبق: "
+                                + bufferedSeconds + " / " + targetSeconds + " ثانية");
+                    }
                     if (enoughBuffered || timedOut) {
                         pendingStartupPlayback = null;
-                        Log.i(TAG, "Adaptive startup buffer: " + bufferedMs
-                                + "ms, waited " + (System.currentTimeMillis() - startedAt) + "ms");
+                        Log.i(TAG, "Adaptive startup buffer: live=" + live + ", buffered="
+                                + bufferedMs + "ms, waited "
+                                + (System.currentTimeMillis() - startedAt) + "ms");
                         player.play();
                         return;
                     }
