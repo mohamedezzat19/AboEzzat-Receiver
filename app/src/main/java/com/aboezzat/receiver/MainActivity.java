@@ -7144,7 +7144,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     boolean live = player.isCurrentMediaItemLive();
-                    long targetBufferMs = live ? 4000L : 20000L;
+                    long targetBufferMs = live ? 4000L : 8000L;
                     long durationMs = player.getDuration();
                     if (durationMs != C.TIME_UNSET && durationMs > 0L) {
                         long remainingMs = Math.max(1000L, durationMs - player.getCurrentPosition());
@@ -8913,6 +8913,10 @@ public class MainActivity extends Activity {
             fallbackWebView.setVisibility(View.GONE);
         }
         playerView.setVisibility(View.GONE);
+        // The buffering overlay is a root sibling of PlayerView; hide it on Home explicitly.
+        if (playerBufferingOverlay != null) {
+            playerBufferingOverlay.setVisibility(View.GONE);
+        }
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
