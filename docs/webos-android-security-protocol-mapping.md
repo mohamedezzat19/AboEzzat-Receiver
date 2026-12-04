@@ -83,10 +83,10 @@ The existing webOS `auth_protocol.js` can be retained as a pure protocol primiti
 
 | Feature | Android behavior | Current webOS status | Decision |
 |---|---|---|---|
-| TLS server identity | Per-install EC P-256 Android Keystore certificate | No supported per-install TLS signer integration proven across webOS 5.x–26 | BLOCKED |
+| TLS server identity | Per-install EC P-256 Android Keystore certificate | Keymanager3 (24+) can hold EC keys and export the public key, but LG documents no bridge from its non-exportable private key to the Node.js/OpenSSL TLS server used by this service. No equivalent is verified for 5/6/22/23 | BLOCKED |
 | TLS versions | TLS 1.2/1.3 | LG documents platform TLS support; Node inbound server behavior still needs physical-device proof | DEVICE TEST REQUIRED |
 | Pairing code | 8 digits, expiry, five-attempt limit, one-time consume | No pairing endpoint or secure persistent store | NOT IMPLEMENTED |
-| Secret at rest | AES-GCM wrapping key in Android Keystore | Keymanager3 only documented from webOS 24; older generations have no verified equivalent in reviewed public docs | BLOCKED |
+| Secret at rest | AES-256-GCM wrapping key in Android Keystore | Keymanager3 on webOS TV 24+ documents TEE-backed HMAC and AES-GCM; older generations 5/6/22/23 have no equivalent verified here. The API is not yet integrated or device-tested | PARTIAL / DEVICE TEST REQUIRED |
 | HMAC canonicalization | SHA-256 raw body hash + HMAC-SHA256 | Pure helper exists | CROSS-RUNTIME TEST REQUIRED |
 | Timestamp | ±90 seconds | Helper checks ±90 seconds | IMPLEMENTED IN HELPER ONLY |
 | Nonce replay defense | Persistent store, 120-second pruning, 4096-entry cap | No persistent replay store | NOT IMPLEMENTED |
@@ -106,6 +106,40 @@ The existing webOS `auth_protocol.js` can be retained as a pure protocol primiti
 6. Validate the actual inbound TLS handshake and certificate pin behavior on physical TVs from the oldest and newest claimed generations.
 7. Only then port the endpoint parser, request limits, queue validation, header allow-list, and media-pin binding. Keep the existing Android contract unchanged.
 8. Keep all experiments and code on `feature/webos-lg-target`; never merge this work into `main` as part of the current task.
+
+## Updated LG secure-key API assessment (official documentation checked 2026-12-04)
+
+Official LG references:
+- Keymanager3: https://webostv.developer.lge.com/develop/references/keymanager3
+- Luna Service API compatibility: https://webostv.developer.lge.com/develop/references/luna-service-introduction
+- TLS versions: https://webostv.developer.lge.com/develop/specifications/tls
+- JavaScript service / Node.js versions: https://webostv.developer.lge.com/develop/guides/js-service-basics
+
+### What is now confirmed
+
+LG documents Keymanager3 from webOS TV 24 onward. Its crypto operations run through a keymaster trusted application in the TEE. The published API supports:
+- HMAC-SHA256 keys, with a recommended minimum 256-bit key, and sign/verify operations.
+- AES-256 including GCM mode, with a 12-byte IV and authenticated additional data support.
+- EC P-256 sign/verify keys. `exportKey` exports the public key; the documentation does not provide a private-key export operation.
+- `importKey` can import an HMAC key as Base64-encoded raw key bytes, and EC private keys as PKCS#8 DER. Key operations use begin/update/finish handles.
+
+This improves the *key-at-rest/HMAC* feasibility for webOS TV 24, 25, and 26. A possible design for those generations is to create a fresh 32-byte pairing secret in service memory, import it immediately as an app-owned HMAC key, clear the transient byte buffer, and perform request HMAC operations through Keymanager3 without persisting the raw secret. The same secret must still be returned once to AboEzzat Cast during the already certificate-pinned pairing handshake. This is a design candidate only: it has not been implemented or tested on a TV, and the transient secret necessarily exists in service memory during pairing.
+
+### What this does not solve
+
+Keymanager3 is explicitly unavailable on webOS TV 5/6/22/23 in LG's API compatibility matrix. Therefore it cannot provide a common hardware-backed secret store for the full 2020–2026 target range.
+
+More importantly, LG's published Keymanager3 API does not document a way for Node.js `tls.createServer()` / OpenSSL to use a TEE-held EC private key as its TLS signing key. The fact that Keymanager3 can sign arbitrary data is not proof that the Node TLS handshake can delegate certificate signatures to it. Exporting a private key to make a normal PEM key would defeat the protection and is not an acceptable workaround. The TLS server identity therefore remains a hard blocker for every target generation until a supported TLS integration is proven.
+
+LG's TLS table confirms TLS 1.2 support on webOS TV 5.x, 6.x, 22–26, and TLS 1.3 on all those generations. This confirms protocol availability at platform level only; it does not prove that the Node service can host a pinned server with the required certificate identity.
+
+### Decision
+
+- Do not activate pairing, HMAC endpoints, or media delivery yet.
+- Do not treat app-local AES encryption or a hard-coded key as equivalent to TEE-backed storage.
+- Investigate a Keymanager3-backed HMAC adapter only for a clearly gated webOS 24+ capability path, after obtaining a physical TV for API validation.
+- Keep the universal 2020–2026 build blocked on a secure TLS server identity and a secure key strategy for webOS 5/6/22/23.
+- Keep all endpoint code disabled until a real Cast-to-TV pinning test passes.
 
 ## Current safe boundary
 
