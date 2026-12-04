@@ -10,6 +10,7 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
 import org.schabi.newpipe.extractor.stream.AudioStream;
 import org.schabi.newpipe.extractor.stream.AudioTrackType;
 import org.schabi.newpipe.extractor.stream.StreamInfo;
+import org.schabi.newpipe.extractor.stream.StreamType;
 import org.schabi.newpipe.extractor.stream.VideoStream;
 
 import okhttp3.MediaType;
@@ -49,7 +50,9 @@ public final class YoutubeDirectExtractor {
     public static String getStreamUserAgent() {
         return streamRequestUserAgent;
     }
-    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    // Do not serialize page extractions: a slow/stale video must not block the
+    // newest YouTube page after the user navigates to another video.
+    private static final ExecutorService WORKER = Executors.newFixedThreadPool(3);
     private static final OkHttpClient HTTP = new OkHttpClient.Builder()
             .followRedirects(true).followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -108,10 +111,39 @@ public final class YoutubeDirectExtractor {
         if (callback == null) return;
         WORKER.execute(() -> {
             try {
-                if (!isYouTubeUrl(pageUrl)) throw new IOException("رابط YouTube غير صالح");
+                String canonicalPageUrl = normalizeYouTubePageUrl(pageUrl);
+                if (canonicalPageUrl == null) {
+                    throw new IOException("الرابط المرسل من YouTube ليس صفحة فيديو؛ تم استلام رابط إحصائيات أو رابط غير صالح");
+                }
                 initialize();
-                StreamInfo info = StreamInfo.getInfo(pageUrl);
+                StreamInfo info = StreamInfo.getInfo(canonicalPageUrl);
 
+                String videoUrl = null;
+                String audioUrl = null;
+                String quality = "غير محددة";
+
+                // Running YouTube LIVE streams are not ordinary video renditions.
+                // NewPipe exposes their playable HLS manifest separately; the raw
+                // video-only/audio DASH entries can be transport fragments and are
+                // explicitly documented as not playable for running live streams.
+                // Send the manifest as one item so Receiver/Media3 can keep its
+                // audio/video playlists synchronized while the broadcast continues.
+                if (info.getStreamType() == StreamType.LIVE_STREAM) {
+                    String liveHlsUrl = info.getHlsUrl();
+                    if (isHttp(liveHlsUrl)) {
+                        videoUrl = liveHlsUrl;
+                        quality = "بث مباشر HLS";
+                    } else {
+                        String liveDashUrl = info.getDashMpdUrl();
+                        if (isHttp(liveDashUrl)) {
+                            videoUrl = liveDashUrl;
+                            quality = "بث مباشر DASH احتياطي";
+                        }
+                    }
+                    if (videoUrl == null) {
+                        throw new IOException("تعذر استخراج قائمة تشغيل HLS صالحة لبث YouTube المباشر");
+                    }
+                } else {
                 List<VideoStream> videoOnly = new ArrayList<>(info.getVideoOnlyStreams());
                 videoOnly.removeIf(stream -> stream == null || !stream.isUrl()
                         || stream.getContent() == null || !isHttp(stream.getContent()));
@@ -119,10 +151,6 @@ public final class YoutubeDirectExtractor {
                 List<AudioStream> audioStreams = new ArrayList<>(info.getAudioStreams());
                 audioStreams.removeIf(stream -> stream == null || !stream.isUrl()
                         || stream.getContent() == null || !isHttp(stream.getContent()));
-
-                String videoUrl = null;
-                String audioUrl = null;
-                String quality = "غير محددة";
 
                 if (!videoOnly.isEmpty() && !audioStreams.isEmpty()) {
                     VideoStream video = chooseStableVideo(videoOnly);
@@ -149,6 +177,7 @@ public final class YoutubeDirectExtractor {
                         quality = "HLS تلقائي";
                     }
                 }
+                }
 
                 if (videoUrl == null) throw new IOException(
                         "لم يتوفر رابط فيديو مباشر قابل للتشغيل لهذا الفيديو");
@@ -159,7 +188,7 @@ public final class YoutubeDirectExtractor {
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(
                         () -> callback.onSuccess(resultVideo, resultAudio, title, selectedQuality));
             } catch (Throwable error) {
-                Log.e(TAG, "Receiver-side YouTube extraction failed", error);
+                Log.e(TAG, "Sender-side YouTube extraction failed", error);
                 String message = error.getMessage();
                 final String reason = message == null || message.trim().isEmpty()
                         ? "تعذر استخراج رابط مباشر" : message;
@@ -167,6 +196,134 @@ public final class YoutubeDirectExtractor {
                         () -> callback.onError(reason));
             }
         });
+    }
+
+    public static final class QualityOption {
+        public final String videoUrl;
+        public final String audioUrl;
+        public final String title;
+        public final String quality;
+
+        public QualityOption(String videoUrl, String audioUrl, String title, String quality) {
+            this.videoUrl = videoUrl;
+            this.audioUrl = audioUrl;
+            this.title = title;
+            this.quality = quality;
+        }
+    }
+
+    public interface QualityCallback {
+        void onSuccess(List<QualityOption> options);
+        void onError(String reason);
+    }
+
+    /**
+     * Return one playable option for every distinct YouTube resolution exposed by
+     * NewPipe. Video-only renditions are paired with the preferred audio track.
+     * The existing extract() API remains unchanged for callers that want one
+     * stable default rendition.
+     */
+    public static void extractAvailableQualities(String pageUrl, QualityCallback callback) {
+        if (callback == null) return;
+        WORKER.execute(() -> {
+            try {
+                String canonicalPageUrl = normalizeYouTubePageUrl(pageUrl);
+                if (canonicalPageUrl == null) {
+                    throw new IOException("رابط YouTube غير صالح أو ليس صفحة فيديو");
+                }
+                initialize();
+                StreamInfo info = StreamInfo.getInfo(canonicalPageUrl);
+                List<QualityOption> options = new ArrayList<>();
+
+                if (info.getStreamType() == StreamType.LIVE_STREAM) {
+                    String liveUrl = isHttp(info.getHlsUrl()) ? info.getHlsUrl() : info.getDashMpdUrl();
+                    if (!isHttp(liveUrl)) throw new IOException("تعذر استخراج رابط بث YouTube مباشر");
+                    options.add(new QualityOption(liveUrl, null, info.getName(), "بث مباشر تلقائي"));
+                } else {
+                    List<VideoStream> videoOnly = new ArrayList<>(info.getVideoOnlyStreams());
+                    videoOnly.removeIf(stream -> stream == null || !stream.isUrl()
+                            || !isHttp(stream.getContent()));
+                    List<AudioStream> audioStreams = new ArrayList<>(info.getAudioStreams());
+                    audioStreams.removeIf(stream -> stream == null || !stream.isUrl()
+                            || !isHttp(stream.getContent()));
+
+                    boolean separateAudio = !videoOnly.isEmpty() && !audioStreams.isEmpty();
+                    List<VideoStream> candidates;
+                    String audioUrl = null;
+                    if (separateAudio) {
+                        candidates = videoOnly;
+                        audioUrl = choosePreferredAudio(audioStreams).getContent();
+                    } else {
+                        candidates = new ArrayList<>(info.getVideoStreams());
+                        candidates.removeIf(stream -> stream == null || !stream.isUrl()
+                                || !isHttp(stream.getContent()));
+                    }
+
+                    List<VideoStream> selected = chooseDistinctStableQualities(candidates);
+                    for (VideoStream stream : selected) {
+                        String resolution = stream.getResolution();
+                        if (resolution == null || resolution.trim().isEmpty()) {
+                            int height = videoHeight(stream);
+                            resolution = height > 0 ? height + "p" : "جودة متاحة";
+                        }
+                        String label = resolution + (separateAudio
+                                ? " (الصوت المفضل مرفق)" : " (صوت وصورة)");
+                        options.add(new QualityOption(stream.getContent(), audioUrl,
+                                info.getName(), label));
+                    }
+
+                    if (options.isEmpty() && isHttp(info.getHlsUrl())) {
+                        options.add(new QualityOption(info.getHlsUrl(), null,
+                                info.getName(), "HLS تلقائي"));
+                    }
+                }
+
+                if (options.isEmpty()) throw new IOException("لم تتوفر جودات فيديو قابلة للتشغيل");
+                final List<QualityOption> result = options;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                        () -> callback.onSuccess(result));
+            } catch (Throwable error) {
+                Log.e(TAG, "YouTube quality extraction failed", error);
+                String message = error.getMessage();
+                final String reason = message == null || message.trim().isEmpty()
+                        ? "تعذر استخراج جودات الفيديو" : message;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                        () -> callback.onError(reason));
+            }
+        });
+    }
+
+    private static List<VideoStream> chooseDistinctStableQualities(List<VideoStream> streams) {
+        List<VideoStream> candidates = new ArrayList<>(streams);
+        if (candidates.isEmpty()) return candidates;
+        boolean hasAtOrBelowCeiling = false;
+        int lowestAboveCeiling = Integer.MAX_VALUE;
+        for (VideoStream stream : candidates) {
+            int height = videoHeight(stream);
+            if (height > 0 && height <= MAX_STABLE_HEIGHT) hasAtOrBelowCeiling = true;
+            else if (height > MAX_STABLE_HEIGHT && height < lowestAboveCeiling) {
+                lowestAboveCeiling = height;
+            }
+        }
+        if (hasAtOrBelowCeiling) {
+            candidates.removeIf(stream -> videoHeight(stream) > MAX_STABLE_HEIGHT);
+        } else if (lowestAboveCeiling != Integer.MAX_VALUE) {
+            final int fallbackHeight = lowestAboveCeiling;
+            candidates.removeIf(stream -> videoHeight(stream) != fallbackHeight);
+        }
+        candidates.sort(Comparator
+                .comparingInt(YoutubeDirectExtractor::videoHeight).reversed()
+                .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed())
+                .thenComparing(Comparator.comparingInt(VideoStream::getFps).reversed()));
+        List<VideoStream> result = new ArrayList<>();
+        List<Integer> seenHeights = new ArrayList<>();
+        for (VideoStream stream : candidates) {
+            int height = videoHeight(stream);
+            if (height > 0 && seenHeights.contains(height)) continue;
+            if (height > 0) seenHeights.add(height);
+            result.add(stream);
+        }
+        return result;
     }
 
     /**
@@ -259,15 +416,43 @@ public final class YoutubeDirectExtractor {
         return matcher.find() ? Integer.parseInt(matcher.group(1)) : 0;
     }
 
-    private static boolean isYouTubeUrl(String value) {
+    /**
+     * Some Android share sources expose YouTube's internal QoE telemetry request
+     * instead of the watch page. It is never a playable stream URL. Recover the
+     * video ID from docid and resolve the actual watch page through NewPipe.
+     */
+    private static String normalizeYouTubePageUrl(String value) {
         try {
-            String host = Uri.parse(value).getHost();
-            if (host == null) return false;
+            Uri uri = Uri.parse(value == null ? "" : value.trim());
+            String host = uri.getHost();
+            if (host == null) return null;
             host = host.toLowerCase(Locale.ROOT);
-            return host.equals("youtu.be") || host.endsWith(".youtu.be")
+            boolean youtubeHost = host.equals("youtu.be") || host.endsWith(".youtu.be")
                     || host.equals("youtube.com") || host.endsWith(".youtube.com")
                     || host.equals("youtube-nocookie.com") || host.endsWith(".youtube-nocookie.com");
-        } catch (Exception ignored) { return false; }
+            if (!youtubeHost) return null;
+
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            if (path.startsWith("/api/stats/")) {
+                String docId = uri.getQueryParameter("docid");
+                if (docId == null || !docId.matches("[A-Za-z0-9_-]{11}")) return null;
+                return "https://www.youtube.com/watch?v=" + docId;
+            }
+
+            String videoId = uri.getQueryParameter("v");
+            if (videoId == null || videoId.isEmpty()) {
+                List<String> segments = uri.getPathSegments();
+                if (segments != null && !segments.isEmpty()) {
+                    String last = segments.get(segments.size() - 1);
+                    if (path.matches("(?i).*/(?:shorts|live|embed|v)/[^/]+/?$")
+                            || "youtu.be".equalsIgnoreCase(host)) videoId = last;
+                }
+            }
+            if (videoId == null || !videoId.matches("[A-Za-z0-9_-]{11}")) return null;
+            return "https://www.youtube.com/watch?v=" + videoId;
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private static boolean isHttp(String value) {
