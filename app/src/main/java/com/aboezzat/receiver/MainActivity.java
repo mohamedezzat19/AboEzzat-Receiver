@@ -8301,6 +8301,46 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { return false; }
     }
 
+    // Keep transient network interruptions recoverable while never retrying TLS,
+    // parsing, missing-file, or permanent HTTP client errors.
+    private static final class ReceiverNetworkRetryPolicy
+            extends androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy {
+        ReceiverNetworkRetryPolicy() {
+            super(Integer.MAX_VALUE);
+        }
+
+        @Override
+        public long getRetryDelayMsFor(
+                androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo info) {
+            java.io.IOException error = info.exception;
+            Throwable cause = error;
+            while (cause != null) {
+                if (cause instanceof javax.net.ssl.SSLException
+                        || cause instanceof androidx.media3.common.ParserException
+                        || cause instanceof java.io.FileNotFoundException
+                        || cause instanceof androidx.media3.datasource.HttpDataSource.CleartextNotPermittedException
+                        || cause instanceof androidx.media3.exoplayer.upstream.Loader.UnexpectedLoaderException) {
+                    return C.TIME_UNSET;
+                }
+                cause = cause.getCause();
+            }
+            if (androidx.media3.datasource.DataSourceException
+                    .isCausedByPositionOutOfRange(error)) {
+                return C.TIME_UNSET;
+            }
+            if (error instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) {
+                int code = ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) error)
+                        .responseCode;
+                if (code != 408 && code != 429 && code != 500
+                        && code != 502 && code != 503 && code != 504) {
+                    return C.TIME_UNSET;
+                }
+            }
+            // Retry transient I/O failures with a capped backoff until connectivity returns.
+            return Math.min(Math.max(0L, (info.errorCount - 1L) * 1000L), 5000L);
+        }
+    }
+
     private DefaultMediaSourceFactory createMediaSourceFactory(java.util.Map<String, String> requestHeaders) {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setConnectTimeoutMs(20000).setReadTimeoutMs(60000)
@@ -8568,7 +8608,8 @@ public class MainActivity extends Activity {
                 }
             };
         };
-        return new DefaultMediaSourceFactory(diagnosticFactory);
+        return new DefaultMediaSourceFactory(diagnosticFactory)
+                .setLoadErrorHandlingPolicy(new ReceiverNetworkRetryPolicy());
     }
 
     // الصورة تظل ظاهرة بينما يشغّل ExoPlayer الصوت في الخلفية.
