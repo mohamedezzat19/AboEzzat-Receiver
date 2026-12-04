@@ -7115,10 +7115,10 @@ public class MainActivity extends Activity {
                     boolean enoughBuffered = bufferedMs >= targetBufferMs;
                     boolean timedOut = System.currentTimeMillis() - startedAt >= maxWaitMs;
                     if (playerBufferingText != null) {
-                        long bufferedSeconds = bufferedMs / 1000L;
-                        long targetSeconds = targetBufferMs / 1000L;
+                        int bufferPercent = (int) Math.min(100L,
+                                (bufferedMs * 100L) / Math.max(1L, targetBufferMs));
                         playerBufferingText.setText("جاري التحميل المسبق: "
-                                + bufferedSeconds + " / " + targetSeconds + " ثانية");
+                                + bufferPercent + "%");
                     }
                     if (enoughBuffered || timedOut) {
                         pendingStartupPlayback = null;
