@@ -7125,6 +7125,10 @@ public class MainActivity extends Activity {
                         Log.i(TAG, "Adaptive startup buffer: live=" + live + ", buffered="
                                 + bufferedMs + "ms, waited "
                                 + (System.currentTimeMillis() - startedAt) + "ms");
+                        // The player may already be STATE_READY, so no new state callback
+                        // is guaranteed after clearing pendingStartupPlayback. Hide the
+                        // startup overlay explicitly before playback begins.
+                        setPlayerBufferingVisible(false);
                         player.play();
                         return;
                     }
