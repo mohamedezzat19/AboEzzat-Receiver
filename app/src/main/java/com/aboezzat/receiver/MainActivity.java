@@ -7160,13 +7160,10 @@ public class MainActivity extends Activity {
                         playerBufferingProgress.setProgress(bufferPercent);
                     }
                     if (playerBufferingText != null) {
-                        long bufferedSeconds = bufferedMs / 1000L;
-                        long targetSeconds = Math.max(1L, (targetBufferMs + 999L) / 1000L);
                         String state = player.isLoading()
                                 ? "جاري التخزين المؤقت"
                                 : "في انتظار وصول البيانات";
-                        playerBufferingText.setText(state + ": " + bufferPercent + "% ("
-                                + bufferedSeconds + " / " + targetSeconds + " ثانية)");
+                        playerBufferingText.setText(state + ": " + bufferPercent + "%");
                     }
                     if (enoughBuffered) {
                         pendingStartupPlayback = null;
@@ -8747,6 +8744,8 @@ public class MainActivity extends Activity {
         resetImageTransform();
 
         playerView.setVisibility(View.GONE);
+        // Never leave the startup prebuffer overlay covering the home screen.
+        setPlayerBufferingVisible(false);
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
