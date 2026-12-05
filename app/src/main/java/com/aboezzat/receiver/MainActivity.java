@@ -1753,6 +1753,15 @@ public class MainActivity extends Activity {
                 DefaultMediaSourceFactory sourceFactory =
                         createManagedQueuePreloadFactory(getManagedQueueItemHeaders(item), targetUrl);
                 MediaSource source = sourceFactory.createMediaSource(mediaItem);
+                // When Cast supplies separate DASH video and audio renditions, preload
+                // both as one queue source so the next item does not wait for its audio
+                // manifest/segments after the video preload has already completed.
+                if (!videoUrl.isEmpty() && !isImageUrl(videoUrl)
+                        && !audioUrl.isEmpty() && isHttpUrl(audioUrl)) {
+                    MediaSource audioSource = sourceFactory.createMediaSource(
+                            MediaItem.fromUri(audioUrl));
+                    source = new MergingMediaSource(true, source, audioSource);
+                }
                 managedQueuePreloadManager.add(source, index);
                 managedQueuePreloadItems.put(index, mediaItem);
                 managedQueuePreloadIndexes.add(index);
@@ -7613,23 +7622,18 @@ public class MainActivity extends Activity {
                         DefaultMediaSourceFactory factory = createMediaSourceFactory(requestHeaders);
 
                         MediaItem videoItem = createPlaybackMediaItem(playbackUrl);
-                        MediaSource preloadedVideo = getManagedQueuePreloadedSource(playbackUrl);
-                        MediaSource videoSource = preloadedVideo != null
-                                ? preloadedVideo : factory.createMediaSource(videoItem);
-
-                        MediaSource audioSource =
-                                factory.createMediaSource(
-                                        MediaItem.fromUri(audioUrl)
-                                );
-
-                        MergingMediaSource merged =
-                                new MergingMediaSource(
-                                        true,
-                                        videoSource,
-                                        audioSource
-                                );
-
-                        player.setMediaSource(merged);
+                        MediaSource preloaded = getManagedQueuePreloadedSource(playbackUrl);
+                        if (preloaded != null) {
+                            // The managed preloader stores a merged A/V source when the
+                            // queue item has separate DASH renditions.
+                            player.setMediaSource(preloaded);
+                        } else {
+                            MediaSource videoSource = factory.createMediaSource(videoItem);
+                            MediaSource audioSource = factory.createMediaSource(
+                                    MediaItem.fromUri(audioUrl));
+                            player.setMediaSource(new MergingMediaSource(
+                                    true, videoSource, audioSource));
+                        }
 
                     } else {
                         MediaSource preloaded = getManagedQueuePreloadedSource(playbackUrl);
