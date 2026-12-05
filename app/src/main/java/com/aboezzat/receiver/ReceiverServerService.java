@@ -562,8 +562,10 @@ public class ReceiverServerService extends Service {
         for (int i = 0; i < entries.length(); i++) {
             JSONObject item = entries.optJSONObject(i);
             if (item == null) throw new IOException("Invalid queue item");
-            int maxVideoHeight = item.optInt("maxVideoHeight", 0);
-            if (maxVideoHeight != 0 && (maxVideoHeight < 144 || maxVideoHeight > 4320)) throw new IOException("Invalid video quality height");
+            int maxVideoHeight = item.has("maxVideoHeight") ? item.optInt("maxVideoHeight", -1) : 0;
+            if (item.has("maxVideoHeight") && (maxVideoHeight < 144 || maxVideoHeight > 4320)) {
+                throw new IOException("Invalid video quality height");
+            }
             String url = item.optString("url", "").trim();
             String audio = item.optString("audio", "").trim();
             String source = item.optString("sourceUrl", "").trim();
