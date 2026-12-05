@@ -1539,16 +1539,15 @@ public class MainActivity extends Activity {
     private void cancelManagedPlaybackQueue() {
         managedQueueHandler.removeCallbacksAndMessages(null);
         managedQueueSessionId++;
+        int keepCurrentPreload = managedPlaybackQueueIndex;
+        if (managedQueuePreloadManager != null) clearFutureManagedQueuePreloads(keepCurrentPreload);
         managedQueueActive = false;
         managedQueueItemAdvanced = false;
         managedQueueCurrentItemStarted = false;
         managedQueueExpectedPlayerUrl = "";
         managedPlaybackQueue.clear();
         managedPlaybackQueueIndex = -1;
-        managedQueuePreloadItems.clear();
-        managedQueuePreloadIndexes.clear();
         managedQueuePreloadTargetIndex = -1;
-        if (managedQueuePreloadManager != null) managedQueuePreloadManager.reset();
         updateManagedQueueNextButton();
     }
 
@@ -1657,14 +1656,26 @@ public class MainActivity extends Activity {
         return new DefaultMediaSourceFactory(dataSourceFactory);
     }
 
+    private void clearFutureManagedQueuePreloads(int keepIndex) {
+        if (managedQueuePreloadManager == null) return;
+        java.util.ArrayList<Integer> removeIndexes = new java.util.ArrayList<>();
+        for (Integer index : managedQueuePreloadIndexes) {
+            if (index != null && index != keepIndex) removeIndexes.add(index);
+        }
+        for (Integer index : removeIndexes) {
+            MediaItem mediaItem = managedQueuePreloadItems.remove(index);
+            if (mediaItem != null) managedQueuePreloadManager.remove(mediaItem);
+            managedQueuePreloadIndexes.remove(index);
+        }
+        managedQueuePreloadTargetIndex = -1;
+        managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, keepIndex));
+    }
+
     private void refreshManagedQueuePreloadSources() {
         if (managedQueuePreloadManager == null || !managedQueueActive) return;
         SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         if (!settings.getBoolean("gapless_preload_enabled", false)) {
-            managedQueuePreloadTargetIndex = -1;
-            managedQueuePreloadManager.reset();
-            managedQueuePreloadItems.clear();
-            managedQueuePreloadIndexes.clear();
+            clearFutureManagedQueuePreloads(managedQueueActive ? managedPlaybackQueueIndex : -1);
             return;
         }
         for (int index = 0; index < managedPlaybackQueue.size(); index++) {
