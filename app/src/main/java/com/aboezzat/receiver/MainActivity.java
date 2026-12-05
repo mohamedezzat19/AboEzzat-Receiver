@@ -1007,9 +1007,12 @@ public class MainActivity extends Activity {
             if (saverCap < 144 || saverCap > 4320) saverCap = 480;
             cap = cap > 0 ? Math.min(cap, saverCap) : saverCap;
         }
-        int preloadCap = settings.getBoolean("data_saver_enabled", false)
-                ? settings.getInt("data_saver_max_video_height", 480) : Integer.MAX_VALUE;
-        if (preloadCap < 144 || preloadCap > 4320) preloadCap = 480;
+        boolean dataSaverEnabled = settings.getBoolean("data_saver_enabled", false);
+        int preloadCap = Integer.MAX_VALUE;
+        if (dataSaverEnabled) {
+            preloadCap = settings.getInt("data_saver_max_video_height", 480);
+            if (preloadCap < 144 || preloadCap > 4320) preloadCap = 480;
+        }
         for (androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector
                 : managedQueueTrackSelectors) {
             try {
