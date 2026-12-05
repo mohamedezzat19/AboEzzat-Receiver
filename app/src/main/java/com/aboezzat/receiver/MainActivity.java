@@ -1570,6 +1570,18 @@ public class MainActivity extends Activity {
         managedQueuePreloadManagerBuilder =
                 new androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder(this, targetControl);
         managedQueuePreloadManagerBuilder.setLoadControl(loadControl);
+        managedQueuePreloadManagerBuilder.setTrackSelectorFactory(context -> {
+            androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector =
+                    new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
+            SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+            if (settings.getBoolean("data_saver_enabled", false)) {
+                int cap = settings.getInt("data_saver_max_video_height", 480);
+                if (cap < 144 || cap > 4320) cap = 480;
+                selector.setParameters(selector.buildUponParameters()
+                        .setMaxVideoSize(Integer.MAX_VALUE, cap).build());
+            }
+            return selector;
+        });
         managedQueuePreloadManager = managedQueuePreloadManagerBuilder.build();
         ExoPlayer created = managedQueuePreloadManagerBuilder.buildExoPlayer(
                 new ExoPlayer.Builder(this).setLoadControl(loadControl));
@@ -1706,7 +1718,6 @@ public class MainActivity extends Activity {
                 }
                 managedPlaybackQueue.add(new JSONObject(item.toString()));
             }
-            refreshManagedQueuePreloadSources();
             updateManagedQueueNextButton();
             if (managedPlaybackQueueIndex < 0) {
                 boolean alreadyWaitingForCurrent = managedQueueActive
@@ -1714,6 +1725,7 @@ public class MainActivity extends Activity {
                 boolean waitForCurrent = alreadyWaitingForCurrent
                         || (appendAfterCurrentPlayback && isFreshConfirmedPlaybackActive());
                 if (waitForCurrent) {
+                    refreshManagedQueuePreloadSources();
                     if (!alreadyWaitingForCurrent) {
                         managedQueueCurrentItemStarted = true;
                         managedQueueExpectedPlayerUrl = "";
@@ -1737,9 +1749,11 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                 } else {
                     managedPlaybackQueueIndex = 0;
+                    refreshManagedQueuePreloadSources();
                     playManagedQueueItem();
                 }
             } else {
+                refreshManagedQueuePreloadSources();
                 Toast.makeText(this, "تمت إضافة " + items.length() + " عنصر إلى قائمة التشغيل",
                         Toast.LENGTH_SHORT).show();
             }
