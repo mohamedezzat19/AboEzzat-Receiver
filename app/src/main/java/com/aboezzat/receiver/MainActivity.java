@@ -2199,7 +2199,7 @@ public class MainActivity extends Activity {
         audioPanel.setOrientation(LinearLayout.VERTICAL);
         audioPanel.setGravity(Gravity.CENTER);
         audioPanel.setPadding(dp(24), dp(24), dp(24), dp(24));
-        audioPanel.setBackgroundColor(Color.rgb(8, 15, 30));
+        audioPanel.setBackgroundColor(Color.TRANSPARENT);
         audioPanel.setClickable(false);
         audioArtworkView = new ImageView(this);
         audioArtworkView.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -2211,7 +2211,7 @@ public class MainActivity extends Activity {
         artworkBackground.setCornerRadius(dp(22));
         audioArtworkView.setBackground(artworkBackground);
         audioArtworkView.setClipToOutline(true);
-        LinearLayout.LayoutParams artworkParams = new LinearLayout.LayoutParams(dp(220), dp(220));
+        LinearLayout.LayoutParams artworkParams = new LinearLayout.LayoutParams(dp(180), dp(180));
         artworkParams.bottomMargin = dp(24);
         audioPanel.addView(audioArtworkView, artworkParams);
         audioTitleView = makeText("يتم الآن تشغيل مقطع صوتي", 22, Color.WHITE, true);
@@ -2228,7 +2228,7 @@ public class MainActivity extends Activity {
         audioNowPlayingPanel = audioPanel;
         audioNowPlayingPanel.setVisibility(View.GONE);
         FrameLayout.LayoutParams audioPanelParams = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+                FrameLayout.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
         root.addView(audioNowPlayingPanel, audioPanelParams);
 
         // Clear on-screen feedback while Media3 fills the startup/rebuffer safety buffer.
