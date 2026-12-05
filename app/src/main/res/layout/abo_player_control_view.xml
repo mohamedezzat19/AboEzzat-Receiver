@@ -39,12 +39,12 @@
                 android:layout_width="0dp"
                 android:layout_height="30dp"
                 android:layout_weight="1"
-                app:bar_height="3dp"
+                app:bar_height="5dp"
                 app:scrubber_enabled_size="14dp"
                 app:scrubber_dragged_size="20dp"
                 app:scrubber_color="#FF26D7E8"
                 app:played_color="#FF26D7E8"
-                app:buffered_color="#779DB5C9"
+                app:buffered_color="#FF8AB4F8"
                 app:unplayed_color="#55FFFFFF" />
 
             <TextView
