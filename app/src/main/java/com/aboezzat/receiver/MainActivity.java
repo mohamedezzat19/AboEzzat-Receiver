@@ -1668,7 +1668,9 @@ public class MainActivity extends Activity {
             managedQueuePreloadIndexes.remove(index);
         }
         managedQueuePreloadTargetIndex = -1;
-        managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, keepIndex));
+        if (managedQueuePreloadManager.getSourceCount() > 0) {
+            managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, keepIndex));
+        }
     }
 
     private void refreshManagedQueuePreloadSources() {
@@ -1726,7 +1728,9 @@ public class MainActivity extends Activity {
             }
         }
         managedQueuePreloadTargetIndex = nextTarget;
-        managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, currentIndex));
+        if (managedQueuePreloadManager.getSourceCount() > 0) {
+            managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, currentIndex));
+        }
     }
 
     private MediaSource getManagedQueuePreloadedSource(String mediaUrl) {
