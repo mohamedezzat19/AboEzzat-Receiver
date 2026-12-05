@@ -224,6 +224,17 @@ public class MainActivity extends Activity {
     private int managedPlaybackQueueIndex = -1;
     private long managedQueueSessionId = 0L;
     private boolean managedQueueActive = false;
+    private androidx.media3.exoplayer.source.preload.DefaultPreloadManager managedQueuePreloadManager;
+    private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
+    private DefaultLoadControl managedQueuePreloadLoadControl;
+    private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
+    private final java.util.Map<Integer, Bitmap> managedQueuePreloadedImages = new java.util.HashMap<>();
+    private final java.util.Set<String> managedQueueImagePreloadInFlight = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private final java.util.concurrent.ExecutorService managedQueueImagePreloadExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private final java.util.Set<Integer> managedQueuePreloadIndexes = new java.util.HashSet<>();
+    private final java.util.List<androidx.media3.exoplayer.trackselection.DefaultTrackSelector> managedQueueTrackSelectors = new java.util.ArrayList<>();
+    private volatile int managedQueuePreloadTargetIndex = -1;
     private boolean managedQueueItemAdvanced = false;
     private boolean managedQueueCurrentItemStarted = false;
     private String managedQueueExpectedPlayerUrl = "";
@@ -742,6 +753,7 @@ public class MainActivity extends Activity {
         final String[] options = {
                 "🔄  البحث عن التحديثات",
                 "🌐  إعدادات استخراج الفيديو",
+                "📶  إدارة الإنترنت وتوفير البيانات",
                 "🔌  إعدادات الاستقبال والبورت",
                 "♻  إعادة تشغيل خدمة الاستقبال",
                 "🧪  تشخيص الاتصال",
@@ -754,6 +766,7 @@ public class MainActivity extends Activity {
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
                 () -> showExtractorSettings(),
+                () -> showDataUsageSettings(),
                 () -> showReceiverPortSettings(),
                 () -> {
                     stopService(new android.content.Intent(this, ReceiverServerService.class));
@@ -856,6 +869,161 @@ public class MainActivity extends Activity {
         });
         dialog.show();
         dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
+    }
+
+    private void showDataUsageSettings() {
+        SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(14), dp(20), dp(10));
+
+        android.widget.CheckBox gapless = new android.widget.CheckBox(this);
+        gapless.setText("تحميل مسبق محدود للعنصر التالي (Gapless)");
+        gapless.setTextSize(16);
+        gapless.setTextColor(Color.WHITE);
+        gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        gapless.setChecked(settings.getBoolean("gapless_preload_enabled", false));
+        content.addView(gapless);
+
+        android.widget.TextView gaplessInfo = new android.widget.TextView(this);
+        gaplessInfo.setText("يجهّز جزءًا صغيرًا من أقرب فيديو أو صوت تالٍ، أو صورة صغيرة فقط (حتى 256KB، و128KB مع توفير البيانات). لا ينزّل الفيديو كاملًا.");
+        gaplessInfo.setTextColor(Color.rgb(151, 183, 207));
+        gaplessInfo.setTextSize(13);
+        gaplessInfo.setPadding(0, dp(2), 0, dp(8));
+        content.addView(gaplessInfo);
+
+        android.widget.TextView preloadTitle = new android.widget.TextView(this);
+        preloadTitle.setText("مدة الجزء المسبق");
+        preloadTitle.setTextColor(Color.WHITE);
+        preloadTitle.setTextSize(15);
+        content.addView(preloadTitle);
+
+        android.widget.RadioGroup preloadGroup = new android.widget.RadioGroup(this);
+        preloadGroup.setOrientation(android.widget.RadioGroup.VERTICAL);
+        long savedDuration = settings.getLong("gapless_preload_duration_ms", 1500L);
+        long[] durations = {750L, 1500L, 2500L};
+        String[] durationLabels = {"اقتصادي — أقل من ثانية", "متوازن — ثانية ونصف", "أكبر — ثانيتان ونصف"};
+        int preloadCheckedId = View.NO_ID;
+        for (int i = 0; i < durations.length; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(durationLabels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setTag(durations[i]);
+            preloadGroup.addView(option);
+            if (durations[i] == savedDuration) preloadCheckedId = option.getId();
+        }
+        if (preloadCheckedId == View.NO_ID) preloadCheckedId = preloadGroup.getChildAt(1).getId();
+        preloadGroup.check(preloadCheckedId);
+        content.addView(preloadGroup);
+
+        android.widget.CheckBox saver = new android.widget.CheckBox(this);
+        saver.setText("تفعيل وضع توفير البيانات");
+        saver.setTextSize(17);
+        saver.setTextColor(Color.WHITE);
+        saver.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        saver.setChecked(settings.getBoolean("data_saver_enabled", false));
+        content.addView(saver);
+
+        android.widget.TextView explanation = new android.widget.TextView(this);
+        explanation.setText("عند التفعيل، يقيّد الريسيفر دقة الفيديو القصوى حتى لو طلب تطبيق كاست جودة أعلى. لا يغيّر الروابط أو بيانات تسجيل الدخول.");
+        explanation.setTextColor(Color.rgb(151, 183, 207));
+        explanation.setTextSize(13);
+        explanation.setPadding(0, dp(4), 0, dp(12));
+        content.addView(explanation);
+
+        android.widget.TextView capTitle = new android.widget.TextView(this);
+        capTitle.setText("أقصى دقة أثناء توفير البيانات");
+        capTitle.setTextColor(Color.WHITE);
+        capTitle.setTextSize(15);
+        content.addView(capTitle);
+
+        android.widget.RadioGroup qualityGroup = new android.widget.RadioGroup(this);
+        qualityGroup.setOrientation(android.widget.RadioGroup.VERTICAL);
+        int savedCap = settings.getInt("data_saver_max_video_height", 480);
+        int[] heights = {360, 480, 720, 1080};
+        String[] labels = {"360p — اقتصادي جدًا", "480p — متوازن", "720p — جودة أعلى", "1080p — جودة كاملة نسبيًا"};
+        int checkedId = View.NO_ID;
+        for (int i = 0; i < heights.length; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(labels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setTag(heights[i]);
+            qualityGroup.addView(option);
+            if (heights[i] == savedCap) checkedId = option.getId();
+        }
+        if (checkedId == View.NO_ID) checkedId = qualityGroup.getChildAt(1).getId();
+        qualityGroup.check(checkedId);
+        content.addView(qualityGroup);
+
+        new AlertDialog.Builder(this)
+                .setTitle("إدارة الإنترنت والبيانات")
+                .setView(content)
+                .setPositiveButton("حفظ", (dialog, which) -> {
+                    int selectedHeight = 480;
+                    int selectedId = qualityGroup.getCheckedRadioButtonId();
+                    android.widget.RadioButton selected = qualityGroup.findViewById(selectedId);
+                    if (selected != null && selected.getTag() instanceof Integer) {
+                        selectedHeight = (Integer) selected.getTag();
+                    }
+                    long selectedPreloadDuration = 1500L;
+                    int selectedPreloadId = preloadGroup.getCheckedRadioButtonId();
+                    android.widget.RadioButton selectedPreload = preloadGroup.findViewById(selectedPreloadId);
+                    if (selectedPreload != null && selectedPreload.getTag() instanceof Long) {
+                        selectedPreloadDuration = (Long) selectedPreload.getTag();
+                    }
+                    settings.edit()
+                            .putBoolean("gapless_preload_enabled", gapless.isChecked())
+                            .putLong("gapless_preload_duration_ms", selectedPreloadDuration)
+                            .putBoolean("data_saver_enabled", saver.isChecked())
+                            .putInt("data_saver_max_video_height", selectedHeight)
+                            .apply();
+                    applyDataSaverTrackLimit();
+                    refreshManagedQueuePreloadSources();
+                    String message = (gapless.isChecked() ? "التحميل المسبق مفعّل" : "التحميل المسبق متوقف")
+                            + " • " + (saver.isChecked()
+                            ? "توفير البيانات حتى " + selectedHeight + "p"
+                            : "توفير البيانات متوقف");
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void applyDataSaverTrackLimit() {
+        if (player == null) return;
+        SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        int requested = 0;
+        if (managedQueueActive && managedPlaybackQueueIndex >= 0
+                && managedPlaybackQueueIndex < managedPlaybackQueue.size()) {
+            requested = managedPlaybackQueue.get(managedPlaybackQueueIndex).optInt("maxVideoHeight", 0);
+        }
+        int saved = getPlayerSettingsPrefs().getInt("max_video_height", 0);
+        int cap = requested >= 144 && requested <= 4320 ? requested : saved;
+        if (settings.getBoolean("data_saver_enabled", false)) {
+            int saverCap = settings.getInt("data_saver_max_video_height", 480);
+            if (saverCap < 144 || saverCap > 4320) saverCap = 480;
+            cap = cap > 0 ? Math.min(cap, saverCap) : saverCap;
+        }
+        boolean dataSaverEnabled = settings.getBoolean("data_saver_enabled", false);
+        int preloadCap = Integer.MAX_VALUE;
+        if (dataSaverEnabled) {
+            preloadCap = settings.getInt("data_saver_max_video_height", 480);
+            if (preloadCap < 144 || preloadCap > 4320) preloadCap = 480;
+        }
+        for (androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector
+                : managedQueueTrackSelectors) {
+            try {
+                selector.setParameters(selector.buildUponParameters()
+                        .setMaxVideoSize(Integer.MAX_VALUE, preloadCap).build());
+            } catch (Exception ignored) { }
+        }
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setMaxVideoSize(Integer.MAX_VALUE, cap <= 0 ? Integer.MAX_VALUE : cap)
+                .build());
     }
 
     private android.graphics.drawable.Drawable makeReceiverSettingsItemBackground(int normalColor, int focusColor) {
@@ -1379,13 +1547,349 @@ public class MainActivity extends Activity {
     private void cancelManagedPlaybackQueue() {
         managedQueueHandler.removeCallbacksAndMessages(null);
         managedQueueSessionId++;
+        int keepCurrentPreload = managedPlaybackQueueIndex;
+        if (managedQueuePreloadManager != null) clearFutureManagedQueuePreloads(keepCurrentPreload);
         managedQueueActive = false;
         managedQueueItemAdvanced = false;
         managedQueueCurrentItemStarted = false;
         managedQueueExpectedPlayerUrl = "";
         managedPlaybackQueue.clear();
         managedPlaybackQueueIndex = -1;
+        managedQueuePreloadTargetIndex = -1;
         updateManagedQueueNextButton();
+    }
+
+    private void ensureManagedQueuePreloadManager(boolean audioMode) {
+        if (managedQueuePreloadManager != null && managedQueuePreloadManagerBuilder != null) return;
+        DefaultLoadControl.Builder loadControlBuilder = new DefaultLoadControl.Builder();
+        if (audioMode) {
+            loadControlBuilder.setBufferDurationsMs(25000, 60000, 5000, 8000);
+        } else {
+            // Keep the existing playback thresholds; the preload player has its own strict memory cap.
+            loadControlBuilder.setBufferDurationsMs(30000, 120000, 5000, 15000);
+        }
+        loadControlBuilder.setPlayerTargetBufferBytes("preload", 512 * 1024);
+        managedQueuePreloadLoadControl = loadControlBuilder.build();
+
+        androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl<Integer,
+                androidx.media3.exoplayer.source.preload.DefaultPreloadManager.PreloadStatus> targetControl =
+                index -> {
+                    SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                    if (!settings.getBoolean("gapless_preload_enabled", false)
+                            || index == null || index != managedQueuePreloadTargetIndex) return null;
+                    long durationMs = settings.getLong("gapless_preload_duration_ms", 1500L);
+                    if (settings.getBoolean("data_saver_enabled", false)) {
+                        durationMs = Math.min(durationMs, 750L);
+                    }
+                    durationMs = Math.max(500L, Math.min(durationMs, 3000L));
+                    return androidx.media3.exoplayer.source.preload.DefaultPreloadManager.PreloadStatus
+                            .specifiedRangeLoaded(durationMs);
+                };
+
+        managedQueueTrackSelectors.clear();
+        managedQueuePreloadManagerBuilder =
+                new androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder(this, targetControl);
+        managedQueuePreloadManagerBuilder.setLoadControl(managedQueuePreloadLoadControl);
+        managedQueuePreloadManagerBuilder.setTrackSelectorFactory(context -> {
+            androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector =
+                    new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
+            managedQueueTrackSelectors.add(selector);
+            SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+            if (settings.getBoolean("data_saver_enabled", false)) {
+                int cap = settings.getInt("data_saver_max_video_height", 480);
+                if (cap < 144 || cap > 4320) cap = 480;
+                selector.setParameters(selector.buildUponParameters()
+                        .setMaxVideoSize(Integer.MAX_VALUE, cap).build());
+            }
+            return selector;
+        });
+        managedQueuePreloadManager = managedQueuePreloadManagerBuilder.build();
+    }
+
+    private ExoPlayer createReceiverPlayer(boolean audioMode) {
+        ensureManagedQueuePreloadManager(audioMode);
+        ExoPlayer created = managedQueuePreloadManagerBuilder.buildExoPlayer(
+                new ExoPlayer.Builder(this).setLoadControl(managedQueuePreloadLoadControl));
+        refreshManagedQueuePreloadSources();
+        return created;
+    }
+
+    private java.util.Map<String, String> getManagedQueueItemHeaders(JSONObject item) {
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        if (item == null) return headers;
+        JSONObject headerJson = item.optJSONObject("headers");
+        if (headerJson == null) return headers;
+        java.util.Iterator<String> keys = headerJson.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            String value = headerJson.optString(key, "");
+            if (!value.isEmpty() && value.length() <= ("cookie".equalsIgnoreCase(key) ? 8192 : 2048)
+                    && !value.contains("\r") && !value.contains("\n")) {
+                headers.put(key, value);
+            }
+        }
+        return headers;
+    }
+
+    private MediaItem createManagedQueuePreloadMediaItem(String mediaUrl, JSONObject queueItem) {
+        MediaItem.Builder builder = new MediaItem.Builder().setUri(mediaUrl);
+        String mime = queueItem == null ? "" : queueItem.optString("mime", "").trim();
+        if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+            builder.setMimeType(mime);
+        } else {
+            applyKnownPlaylistMimeType(builder, mediaUrl);
+        }
+        builder.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(8000L).build());
+        return builder.build();
+    }
+
+    private DefaultMediaSourceFactory createManagedQueuePreloadFactory(
+            java.util.Map<String, String> requestHeaders, String mediaUrl) {
+        if (isPhoneLocalMediaUrl(mediaUrl)) {
+            try {
+                String mediaHost = Uri.parse(mediaUrl).getHost();
+                OkHttpClient pinnedMediaClient = createPinnedCastMediaClient(mediaHost);
+                androidx.media3.datasource.DataSource.Factory pinnedFactory =
+                        new DefaultDataSource.Factory(this, new OkHttpDataSource.Factory(pinnedMediaClient));
+                return new DefaultMediaSourceFactory(pinnedFactory);
+            } catch (Exception pinError) {
+                Log.w(TAG, "Skipping local media preload because TLS pin setup failed", pinError);
+                throw new IllegalStateException("Local media preload certificate verification failed", pinError);
+            }
+        }
+        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(60000);
+        java.util.Map<String, String> safe = new java.util.LinkedHashMap<>();
+        if (requestHeaders != null) {
+            for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase(Locale.ROOT);
+                if (("user-agent".equals(key) || "referer".equals(key) || "origin".equals(key)
+                        || "accept".equals(key) || "accept-language".equals(key) || "cookie".equals(key)
+                        || "sec-fetch-site".equals(key) || "sec-fetch-mode".equals(key)
+                        || "sec-fetch-dest".equals(key) || "sec-ch-ua".equals(key)
+                        || "sec-ch-ua-mobile".equals(key) || "sec-ch-ua-platform".equals(key)
+                        || "priority".equals(key))
+                        && entry.getValue() != null
+                        && entry.getValue().length() <= ("cookie".equals(key) ? 8192 : 2048)
+                        && !entry.getValue().contains("\r") && !entry.getValue().contains("\n")) {
+                    safe.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        if (isHlsMediaUrl(mediaUrl)) {
+            boolean hasUserAgent = false, hasAccept = false;
+            for (String key : safe.keySet()) {
+                hasUserAgent |= "user-agent".equalsIgnoreCase(key);
+                hasAccept |= "accept".equalsIgnoreCase(key);
+            }
+            if (!hasUserAgent) safe.put("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
+            if (!hasAccept) safe.put("Accept", "*/*");
+        }
+        httpFactory.setDefaultRequestProperties(safe);
+        androidx.media3.datasource.DataSource.Factory dataSourceFactory =
+                new DefaultDataSource.Factory(this, httpFactory);
+        return new DefaultMediaSourceFactory(dataSourceFactory);
+    }
+
+    private void clearFutureManagedQueuePreloads(int keepIndex) {
+        if (managedQueuePreloadManager == null) return;
+        java.util.ArrayList<Integer> removeIndexes = new java.util.ArrayList<>();
+        for (Integer index : managedQueuePreloadIndexes) {
+            if (index != null && index != keepIndex) removeIndexes.add(index);
+        }
+        for (Integer index : removeIndexes) {
+            MediaItem mediaItem = managedQueuePreloadItems.remove(index);
+            if (mediaItem != null) managedQueuePreloadManager.remove(mediaItem);
+            managedQueuePreloadIndexes.remove(index);
+        }
+        java.util.ArrayList<Integer> removeImageIndexes = new java.util.ArrayList<>();
+        for (Integer index : managedQueuePreloadedImages.keySet()) {
+            if (index != null && index != keepIndex) removeImageIndexes.add(index);
+        }
+        for (Integer index : removeImageIndexes) {
+            Bitmap bitmap = managedQueuePreloadedImages.remove(index);
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+        managedQueuePreloadTargetIndex = -1;
+        if (managedQueuePreloadManager.getSourceCount() > 0) {
+            managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, keepIndex));
+        }
+    }
+
+    private void refreshManagedQueuePreloadSources() {
+        if (!managedQueueActive) return;
+        SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        if (!settings.getBoolean("gapless_preload_enabled", false)) {
+            if (managedQueuePreloadManager != null) {
+                clearFutureManagedQueuePreloads(managedQueueActive ? managedPlaybackQueueIndex : -1);
+            }
+            return;
+        }
+        if (managedQueuePreloadManager == null) {
+            boolean audioOverlay = managedPlaybackQueueIndex >= 0
+                    && managedPlaybackQueueIndex < managedPlaybackQueue.size()
+                    && isImageUrl(managedPlaybackQueue.get(managedPlaybackQueueIndex).optString("url", ""))
+                    && !managedPlaybackQueue.get(managedPlaybackQueueIndex).optString("audio", "").isEmpty();
+            ensureManagedQueuePreloadManager(audioOverlay);
+        }
+        for (int index = 0; index < managedPlaybackQueue.size(); index++) {
+            if (managedQueuePreloadIndexes.contains(index)) continue;
+            JSONObject item = managedPlaybackQueue.get(index);
+            String videoUrl = item.optString("url", "").trim();
+            String audioUrl = item.optString("audio", "").trim();
+            String targetUrl = videoUrl;
+            if (targetUrl.isEmpty() || isImageUrl(targetUrl)) targetUrl = audioUrl;
+            boolean phoneLocalMedia = isPhoneLocalMediaUrl(targetUrl);
+            if (!isHttpUrl(targetUrl) || isImageUrl(targetUrl)
+                    || (isCastMediaPortUrl(targetUrl) && !phoneLocalMedia)
+                    || (!phoneLocalMedia && !isDirectStreamUrl(targetUrl))
+                    || isTikTokLiveCdnVideoUrl(targetUrl)) continue;
+            try {
+                MediaItem mediaItem = createManagedQueuePreloadMediaItem(targetUrl, item);
+                if (isTikTokCdnVideoUrl(targetUrl)) continue;
+                DefaultMediaSourceFactory sourceFactory =
+                        createManagedQueuePreloadFactory(getManagedQueueItemHeaders(item), targetUrl);
+                MediaSource source = sourceFactory.createMediaSource(mediaItem);
+                managedQueuePreloadManager.add(source, index);
+                managedQueuePreloadItems.put(index, mediaItem);
+                managedQueuePreloadIndexes.add(index);
+            } catch (Exception preloadSetupError) {
+                Log.w(TAG, "Skipping managed queue preload item " + (index + 1), preloadSetupError);
+            }
+        }
+        updateManagedQueuePreloadTarget();
+        managedQueuePreloadManager.invalidate();
+    }
+
+    private void preloadManagedQueueImage(int index, JSONObject item) {
+        final long preloadSession = managedQueueSessionId;
+        final String preloadKey = preloadSession + ":" + index;
+        if (item == null || managedQueuePreloadedImages.containsKey(index)
+                || !managedQueueImagePreloadInFlight.add(preloadKey)) return;
+        String imageUrl = item.optString("url", "").trim();
+        if (!isImageUrl(imageUrl) || !isHttpUrl(imageUrl)
+                || (isCastMediaPortUrl(imageUrl) && !isPhoneLocalMediaUrl(imageUrl))) {
+            managedQueueImagePreloadInFlight.remove(preloadKey);
+            return;
+        }
+        java.util.Map<String, String> headers = getManagedQueueItemHeaders(item);
+        managedQueueImagePreloadExecutor.execute(() -> {
+            HttpURLConnection connection = null;
+            Bitmap bitmap = null;
+            try {
+                connection = (HttpURLConnection) new URL(imageUrl).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(10000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+                configurePinnedCastMediaConnection(connection, imageUrl);
+                for (java.util.Map.Entry<String, String> header : headers.entrySet()) {
+                    String key = header.getKey();
+                    String value = header.getValue();
+                    if (key != null && value != null && !value.isEmpty()
+                            && ("user-agent".equalsIgnoreCase(key) || "referer".equalsIgnoreCase(key)
+                            || "origin".equalsIgnoreCase(key) || "cookie".equalsIgnoreCase(key)
+                            || "accept-language".equalsIgnoreCase(key))) {
+                        connection.setRequestProperty(key, value);
+                    }
+                }
+                connection.connect();
+                int response = connection.getResponseCode();
+                if (response < 200 || response >= 300) throw new java.io.IOException("HTTP " + response);
+                int contentLength = connection.getContentLength();
+                SharedPreferences dataSettings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                int byteLimit = dataSettings.getBoolean("data_saver_enabled", false)
+                        ? 128 * 1024 : 256 * 1024;
+                if (contentLength > byteLimit) return;
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream(
+                        Math.max(4096, contentLength > 0 ? contentLength : 8192));
+                byte[] buffer = new byte[8192];
+                int total = 0, read;
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    while ((read = input.read(buffer)) != -1) {
+                        total += read;
+                        if (total > byteLimit) return;
+                        output.write(buffer, 0, read);
+                    }
+                }
+                byte[] bytes = output.toByteArray();
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return;
+                int maxWidth = Math.min(1280, Math.max(1, getResources().getDisplayMetrics().widthPixels));
+                int maxHeight = Math.min(720, Math.max(1, getResources().getDisplayMetrics().heightPixels));
+                int sample = 1;
+                while (bounds.outWidth > 0 && bounds.outHeight > 0
+                        && (bounds.outWidth / (sample * 2) >= maxWidth
+                        || bounds.outHeight / (sample * 2) >= maxHeight)) {
+                    sample *= 2;
+                }
+                BitmapFactory.Options decode = new BitmapFactory.Options();
+                decode.inSampleSize = sample;
+                decode.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, decode);
+            } catch (Exception preloadError) {
+                Log.d(TAG, "Skipping small image preload for queue item " + (index + 1));
+            } finally {
+                if (connection != null) connection.disconnect();
+                managedQueueImagePreloadInFlight.remove(preloadKey);
+            }
+            final Bitmap result = bitmap;
+            if (result == null) return;
+            runOnUiThread(() -> {
+                SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                if (isFinishing() || isDestroyed() || preloadSession != managedQueueSessionId
+                        || !managedQueueActive || !settings.getBoolean("gapless_preload_enabled", false)
+                        || managedPlaybackQueueIndex + 1 != index) {
+                    if (!result.isRecycled()) result.recycle();
+                    return;
+                }
+                Bitmap previous = managedQueuePreloadedImages.put(index, result);
+                if (previous != null && previous != result && !previous.isRecycled()) previous.recycle();
+            });
+        });
+    }
+
+    private void updateManagedQueuePreloadTarget() {
+        if (managedQueuePreloadManager == null) return;
+        int currentIndex = managedQueueActive ? managedPlaybackQueueIndex : -1;
+        java.util.ArrayList<Integer> expired = new java.util.ArrayList<>();
+        for (Integer index : managedQueuePreloadIndexes) {
+            if (index != null && index < currentIndex) expired.add(index);
+        }
+        for (Integer index : expired) {
+            MediaItem expiredItem = managedQueuePreloadItems.remove(index);
+            if (expiredItem != null) managedQueuePreloadManager.remove(expiredItem);
+            managedQueuePreloadIndexes.remove(index);
+        }
+        int nextIndex = currentIndex + 1;
+        int nextTarget = nextIndex >= 0 && nextIndex < managedPlaybackQueue.size()
+                && managedQueuePreloadIndexes.contains(nextIndex) ? nextIndex : -1;
+        managedQueuePreloadTargetIndex = nextTarget;
+        if (nextIndex >= 0 && nextIndex < managedPlaybackQueue.size()) {
+            JSONObject nextItem = managedPlaybackQueue.get(nextIndex);
+            if (isImageUrl(nextItem.optString("url", ""))) preloadManagedQueueImage(nextIndex, nextItem);
+        }
+        if (managedQueuePreloadManager.getSourceCount() > 0) {
+            managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, currentIndex));
+        }
+    }
+
+    private MediaSource getManagedQueuePreloadedSource(String mediaUrl) {
+        if (!managedQueueActive || managedQueuePreloadManager == null
+                || managedPlaybackQueueIndex < 0) return null;
+        MediaItem mediaItem = managedQueuePreloadItems.get(managedPlaybackQueueIndex);
+        if (mediaItem == null || mediaItem.localConfiguration == null
+                || !mediaItem.localConfiguration.uri.equals(Uri.parse(mediaUrl))) return null;
+        try {
+            return managedQueuePreloadManager.getMediaSource(mediaItem);
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private void startManagedPlaybackQueue(String queueJson) {
@@ -1413,6 +1917,12 @@ public class MainActivity extends Activity {
                 }
                 managedPlaybackQueue.clear();
                 managedPlaybackQueueIndex = -1;
+                clearFutureManagedQueuePreloads(-1);
+                managedQueuePreloadItems.clear();
+                managedQueuePreloadIndexes.clear();
+                managedQueuePreloadedImages.clear();
+                managedQueuePreloadTargetIndex = -1;
+                if (managedQueuePreloadManager != null) managedQueuePreloadManager.reset();
                 managedQueueActive = true;
                 managedQueueSessionId++;
                 managedQueueItemAdvanced = false;
@@ -1441,6 +1951,7 @@ public class MainActivity extends Activity {
                 boolean waitForCurrent = alreadyWaitingForCurrent
                         || (appendAfterCurrentPlayback && isFreshConfirmedPlaybackActive());
                 if (waitForCurrent) {
+                    refreshManagedQueuePreloadSources();
                     if (!alreadyWaitingForCurrent) {
                         managedQueueCurrentItemStarted = true;
                         managedQueueExpectedPlayerUrl = "";
@@ -1464,9 +1975,11 @@ public class MainActivity extends Activity {
                             Toast.LENGTH_SHORT).show();
                 } else {
                     managedPlaybackQueueIndex = 0;
+                    refreshManagedQueuePreloadSources();
                     playManagedQueueItem();
                 }
             } else {
+                refreshManagedQueuePreloadSources();
                 Toast.makeText(this, "تمت إضافة " + items.length() + " عنصر إلى قائمة التشغيل",
                         Toast.LENGTH_SHORT).show();
             }
@@ -1482,6 +1995,12 @@ public class MainActivity extends Activity {
             managedQueueActive = false;
             managedPlaybackQueue.clear();
             managedPlaybackQueueIndex = -1;
+            clearFutureManagedQueuePreloads(-1);
+            managedQueuePreloadItems.clear();
+            managedQueuePreloadIndexes.clear();
+            managedQueuePreloadedImages.clear();
+            managedQueuePreloadTargetIndex = -1;
+            if (managedQueuePreloadManager != null) managedQueuePreloadManager.reset();
             updateManagedQueueNextButton();
             managedQueueHandler.removeCallbacksAndMessages(null);
             Toast.makeText(this, "انتهت قائمة التشغيل", Toast.LENGTH_SHORT).show();
@@ -1492,20 +2011,9 @@ public class MainActivity extends Activity {
         managedQueueCurrentItemStarted = false;
         managedQueueExpectedPlayerUrl = "";
         JSONObject item = managedPlaybackQueue.get(managedPlaybackQueueIndex);
+        updateManagedQueuePreloadTarget();
         updateManagedQueueNextButton();
-        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
-        JSONObject headerJson = item.optJSONObject("headers");
-        if (headerJson != null) {
-            java.util.Iterator<String> keys = headerJson.keys();
-            while (keys.hasNext()) {
-                String key = keys.next();
-                String value = headerJson.optString(key, "");
-                if (!value.isEmpty() && value.length() <= ("cookie".equals(key) ? 8192 : 2048)
-                        && !value.contains("\r") && !value.contains("\n")) {
-                    headers.put(key, value);
-                }
-            }
-        }
+        java.util.Map<String, String> headers = getManagedQueueItemHeaders(item);
         pendingRemoteMaxVideoHeight = item.optInt("maxVideoHeight", 0);
         String url = item.optString("url", "");
         String audio = item.optString("audio", "");
@@ -6938,13 +7446,7 @@ public class MainActivity extends Activity {
         try {
             synchronized (playerLock) {
                 if (player == null) {
-                    player = new ExoPlayer.Builder(this)
-                            .setLoadControl(new DefaultLoadControl.Builder()
-                                    // Low startup threshold keeps fast direct links responsive.
-                                    // YouTube is separately held until its adaptive 8-second startup buffer is ready.
-                                    .setBufferDurationsMs(30000, 120000, 5000, 15000)
-                                    .build())
-                            .build();
+                    player = createReceiverPlayer(false);
                     applySavedPlayerSettings();
                     player.addListener(new Player.Listener() {
                         @Override
@@ -7103,10 +7605,10 @@ public class MainActivity extends Activity {
 
                         DefaultMediaSourceFactory factory = createMediaSourceFactory(requestHeaders);
 
-                        MediaSource videoSource =
-                                factory.createMediaSource(
-                                        createPlaybackMediaItem(playbackUrl)
-                                );
+                        MediaItem videoItem = createPlaybackMediaItem(playbackUrl);
+                        MediaSource preloadedVideo = getManagedQueuePreloadedSource(playbackUrl);
+                        MediaSource videoSource = preloadedVideo != null
+                                ? preloadedVideo : factory.createMediaSource(videoItem);
 
                         MediaSource audioSource =
                                 factory.createMediaSource(
@@ -7123,8 +7625,10 @@ public class MainActivity extends Activity {
                         player.setMediaSource(merged);
 
                     } else {
-                        player.setMediaSource(createMediaSourceFactory(requestHeaders)
-                                .createMediaSource(createPlaybackMediaItem(playbackUrl)));
+                        MediaSource preloaded = getManagedQueuePreloadedSource(playbackUrl);
+                        player.setMediaSource(preloaded != null ? preloaded
+                                : createMediaSourceFactory(requestHeaders)
+                                        .createMediaSource(createPlaybackMediaItem(playbackUrl)));
                     }
 
                     int requestedMaxHeight = pendingRemoteMaxVideoHeight;
@@ -7132,6 +7636,13 @@ public class MainActivity extends Activity {
                     int savedMaxHeight = getPlayerSettingsPrefs().getInt("max_video_height", 0);
                     int effectiveMaxHeight = requestedMaxHeight >= 144 && requestedMaxHeight <= 4320
                             ? requestedMaxHeight : savedMaxHeight;
+                    SharedPreferences dataSettings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                    if (dataSettings.getBoolean("data_saver_enabled", false)) {
+                        int saverCap = dataSettings.getInt("data_saver_max_video_height", 480);
+                        if (saverCap < 144 || saverCap > 4320) saverCap = 480;
+                        effectiveMaxHeight = effectiveMaxHeight > 0
+                                ? Math.min(effectiveMaxHeight, saverCap) : saverCap;
+                    }
                     TrackSelectionParameters.Builder remoteTrackBuilder =
                             player.getTrackSelectionParameters().buildUpon();
                     remoteTrackBuilder.setMaxVideoSize(Integer.MAX_VALUE,
@@ -8506,6 +9017,11 @@ public class MainActivity extends Activity {
     }
 
     private DefaultMediaSourceFactory createMediaSourceFactory(java.util.Map<String, String> requestHeaders) {
+        return createMediaSourceFactory(requestHeaders, currentPlaybackUrl);
+    }
+
+    private DefaultMediaSourceFactory createMediaSourceFactory(
+            java.util.Map<String, String> requestHeaders, String sourceMediaUrl) {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setConnectTimeoutMs(20000).setReadTimeoutMs(60000)
                 .setTransferListener(new androidx.media3.datasource.TransferListener() {
@@ -8622,13 +9138,13 @@ public class MainActivity extends Activity {
             }
             httpFactory.setDefaultRequestProperties(safe);
         }
-        if (isCastMediaPortUrl(currentPlaybackUrl) && !isPhoneLocalMediaUrl(currentPlaybackUrl)) {
+        if (isCastMediaPortUrl(sourceMediaUrl) && !isPhoneLocalMediaUrl(sourceMediaUrl)) {
             throw new IllegalStateException("Plaintext or malformed Cast media URL rejected");
         }
         androidx.media3.datasource.DataSource.Factory networkFactory = httpFactory;
-        if (isPhoneLocalMediaUrl(currentPlaybackUrl)) {
+        if (isPhoneLocalMediaUrl(sourceMediaUrl)) {
             try {
-                String mediaHost = Uri.parse(currentPlaybackUrl).getHost();
+                String mediaHost = Uri.parse(sourceMediaUrl).getHost();
                 OkHttpClient pinnedMediaClient = createPinnedCastMediaClient(mediaHost);
                 networkFactory = new OkHttpDataSource.Factory(pinnedMediaClient);
             } catch (Exception pinError) {
@@ -8826,19 +9342,16 @@ public class MainActivity extends Activity {
         try {
             synchronized (playerLock) {
                 if (player == null) {
-                    player = new ExoPlayer.Builder(this)
-                            .setLoadControl(new DefaultLoadControl.Builder()
-                                    // Deeper safety buffer for variable YouTube/googlevideo throughput.
-                                    .setBufferDurationsMs(25000, 60000, 5000, 8000)
-                                    .build())
-                            .build();
+                    player = createReceiverPlayer(true);
                     player.setVolume(muted ? 0.0f : lastNonZeroVolume);
                     playerView.setPlayer(player);
                 }
                 savePlaybackPositionLocked();
                 player.stop();
                 player.clearMediaItems();
-                player.setMediaItem(MediaItem.fromUri(audioUrl));
+                MediaSource preloadedAudio = getManagedQueuePreloadedSource(audioUrl);
+                if (preloadedAudio != null) player.setMediaSource(preloadedAudio);
+                else player.setMediaItem(MediaItem.fromUri(audioUrl));
                 if (managedQueueActive && managedQueueCurrentItemStarted) {
                     managedQueueExpectedPlayerUrl = player.getCurrentMediaItem() != null
                             && player.getCurrentMediaItem().localConfiguration != null
@@ -8927,6 +9440,33 @@ public class MainActivity extends Activity {
         imageView.setVisibility(View.VISIBLE);
         imageLoading.setVisibility(View.VISIBLE);
         imageView.setImageDrawable(null);
+
+        Bitmap preloadedImage = null;
+        if (managedQueueActive && managedPlaybackQueueIndex >= 0) {
+            preloadedImage = managedQueuePreloadedImages.remove(managedPlaybackQueueIndex);
+        }
+        if (preloadedImage != null && !preloadedImage.isRecycled()) {
+            imageLoading.setVisibility(View.GONE);
+            imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageView.setImageBitmap(preloadedImage);
+            imageView.setVisibility(View.VISIBLE);
+            showImageControls();
+            if (playerSettingsButton != null) playerSettingsButton.bringToFront();
+            if (playerDownloadButton != null) playerDownloadButton.bringToFront();
+            if (playerSubtitleButton != null) playerSubtitleButton.bringToFront();
+            persistExtractionState();
+            if (managedQueueActive && managedPlaybackQueueIndex < managedPlaybackQueue.size()) {
+                JSONObject currentQueueItem = managedPlaybackQueue.get(managedPlaybackQueueIndex);
+                if (currentQueueItem.optString("audio", "").isEmpty()) {
+                    final long queueSession = managedQueueSessionId;
+                    managedQueueHandler.removeCallbacksAndMessages(null);
+                    managedQueueHandler.postDelayed(() -> {
+                        if (managedQueueActive && managedQueueSessionId == queueSession) advanceManagedQueue();
+                    }, getImageSlideshowIntervalMs());
+                }
+            }
+            return;
+        }
 
         Thread imageThread = new Thread(() -> {
             Bitmap bitmap = null;
@@ -9213,6 +9753,17 @@ public class MainActivity extends Activity {
             fallbackWebView.stopLoading();
             fallbackWebView.destroy();
             fallbackWebView = null;
+        }
+        clearFutureManagedQueuePreloads(-1);
+        for (Bitmap bitmap : managedQueuePreloadedImages.values()) {
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+        managedQueuePreloadedImages.clear();
+        managedQueueImagePreloadExecutor.shutdownNow();
+        if (managedQueuePreloadManager != null) {
+            managedQueuePreloadManager.release();
+            managedQueuePreloadManager = null;
+            managedQueuePreloadManagerBuilder = null;
         }
         synchronized (playerLock) {
             if (player != null) {
