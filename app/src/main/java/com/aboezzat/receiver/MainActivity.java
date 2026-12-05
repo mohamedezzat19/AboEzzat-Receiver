@@ -6887,6 +6887,14 @@ public class MainActivity extends Activity {
 
                         @Override
                         public void onPlayerError(androidx.media3.common.PlaybackException error) {
+                            // A terminal Media3 error ends adaptive prebuffering. Cancel its
+                            // polling callback so it cannot keep the loading overlay visible
+                            // while the external-player fallback is being launched.
+                            if (pendingStartupPlayback != null) {
+                                startupBufferHandler.removeCallbacks(pendingStartupPlayback);
+                                pendingStartupPlayback = null;
+                            }
+                            setPlayerBufferingVisible(false);
                             String detail = getPlaybackFailureDiagnostic(error);
                             if (isTikTokLiveCdnVideoUrl(currentPlaybackUrl)
                                     && currentPlaybackUrl.toLowerCase(Locale.ROOT).contains(".flv")) {
@@ -7140,7 +7148,13 @@ public class MainActivity extends Activity {
                     if (player == null || !requestedUrl.equals(currentPlaybackUrl)
                             || player.getPlaybackState() == Player.STATE_IDLE
                             || player.getPlaybackState() == Player.STATE_ENDED) {
-                        pendingStartupPlayback = null;
+                        // Only this exact polling task may clear its pending state. A stale
+                        // callback from an older request must never hide a newer playback's UI.
+                        if (pendingStartupPlayback == this
+                                && requestedUrl.equals(currentPlaybackUrl)) {
+                            pendingStartupPlayback = null;
+                            setPlayerBufferingVisible(false);
+                        }
                         return;
                     }
                     boolean live = player.isCurrentMediaItemLive();
