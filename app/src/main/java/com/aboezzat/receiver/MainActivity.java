@@ -227,6 +227,9 @@ public class MainActivity extends Activity {
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager managedQueuePreloadManager;
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
     private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
+    private final java.util.Map<Integer, Bitmap> managedQueuePreloadedImages = new java.util.HashMap<>();
+    private final java.util.concurrent.ExecutorService managedQueueImagePreloadExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.Set<Integer> managedQueuePreloadIndexes = new java.util.HashSet<>();
     private final java.util.List<androidx.media3.exoplayer.trackselection.DefaultTrackSelector> managedQueueTrackSelectors = new java.util.ArrayList<>();
     private volatile int managedQueuePreloadTargetIndex = -1;
@@ -1667,6 +1670,14 @@ public class MainActivity extends Activity {
             if (mediaItem != null) managedQueuePreloadManager.remove(mediaItem);
             managedQueuePreloadIndexes.remove(index);
         }
+        java.util.ArrayList<Integer> removeImageIndexes = new java.util.ArrayList<>();
+        for (Integer index : managedQueuePreloadedImages.keySet()) {
+            if (index != null && index != keepIndex) removeImageIndexes.add(index);
+        }
+        for (Integer index : removeImageIndexes) {
+            Bitmap bitmap = managedQueuePreloadedImages.remove(index);
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
         managedQueuePreloadTargetIndex = -1;
         if (managedQueuePreloadManager.getSourceCount() > 0) {
             managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, keepIndex));
@@ -1708,6 +1719,84 @@ public class MainActivity extends Activity {
         managedQueuePreloadManager.invalidate();
     }
 
+    private void preloadManagedQueueImage(int index, JSONObject item) {
+        if (item == null || managedQueuePreloadedImages.containsKey(index)) return;
+        String imageUrl = item.optString("url", "").trim();
+        if (!isImageUrl(imageUrl) || !isHttpUrl(imageUrl)
+                || isPhoneLocalMediaUrl(imageUrl) || isCastMediaPortUrl(imageUrl)) return;
+        java.util.Map<String, String> headers = getManagedQueueItemHeaders(item);
+        managedQueueImagePreloadExecutor.execute(() -> {
+            HttpURLConnection connection = null;
+            Bitmap bitmap = null;
+            try {
+                connection = (HttpURLConnection) new URL(imageUrl).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(10000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+                for (java.util.Map.Entry<String, String> header : headers.entrySet()) {
+                    String key = header.getKey();
+                    String value = header.getValue();
+                    if (key != null && value != null && !value.isEmpty()
+                            && ("user-agent".equalsIgnoreCase(key) || "referer".equalsIgnoreCase(key)
+                            || "origin".equalsIgnoreCase(key) || "cookie".equalsIgnoreCase(key)
+                            || "accept-language".equalsIgnoreCase(key))) {
+                        connection.setRequestProperty(key, value);
+                    }
+                }
+                connection.connect();
+                int response = connection.getResponseCode();
+                if (response < 200 || response >= 300) throw new java.io.IOException("HTTP " + response);
+                int contentLength = connection.getContentLength();
+                if (contentLength > 256 * 1024) return;
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream(
+                        Math.max(4096, contentLength > 0 ? contentLength : 8192));
+                byte[] buffer = new byte[8192];
+                int total = 0, read;
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    while ((read = input.read(buffer)) != -1) {
+                        total += read;
+                        if (total > 256 * 1024) return;
+                        output.write(buffer, 0, read);
+                    }
+                }
+                byte[] bytes = output.toByteArray();
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                int maxWidth = Math.min(1280, Math.max(1, getResources().getDisplayMetrics().widthPixels));
+                int maxHeight = Math.min(720, Math.max(1, getResources().getDisplayMetrics().heightPixels));
+                int sample = 1;
+                while (bounds.outWidth > 0 && bounds.outHeight > 0
+                        && (bounds.outWidth / (sample * 2) >= maxWidth
+                        || bounds.outHeight / (sample * 2) >= maxHeight)) {
+                    sample *= 2;
+                }
+                BitmapFactory.Options decode = new BitmapFactory.Options();
+                decode.inSampleSize = sample;
+                decode.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, decode);
+            } catch (Exception preloadError) {
+                Log.d(TAG, "Skipping small image preload for queue item " + (index + 1));
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final Bitmap result = bitmap;
+            if (result == null) return;
+            runOnUiThread(() -> {
+                SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                if (isFinishing() || isDestroyed() || !managedQueueActive
+                        || !settings.getBoolean("gapless_preload_enabled", false)
+                        || managedPlaybackQueueIndex + 1 != index) {
+                    if (!result.isRecycled()) result.recycle();
+                    return;
+                }
+                Bitmap previous = managedQueuePreloadedImages.put(index, result);
+                if (previous != null && previous != result && !previous.isRecycled()) previous.recycle();
+            });
+        });
+    }
+
     private void updateManagedQueuePreloadTarget() {
         if (managedQueuePreloadManager == null) return;
         int currentIndex = managedQueueActive ? managedPlaybackQueueIndex : -1;
@@ -1720,14 +1809,14 @@ public class MainActivity extends Activity {
             if (expiredItem != null) managedQueuePreloadManager.remove(expiredItem);
             managedQueuePreloadIndexes.remove(index);
         }
-        int nextTarget = -1;
-        for (int index = Math.max(0, currentIndex + 1); index < managedPlaybackQueue.size(); index++) {
-            if (managedQueuePreloadIndexes.contains(index)) {
-                nextTarget = index;
-                break;
-            }
-        }
+        int nextIndex = currentIndex + 1;
+        int nextTarget = nextIndex >= 0 && nextIndex < managedPlaybackQueue.size()
+                && managedQueuePreloadIndexes.contains(nextIndex) ? nextIndex : -1;
         managedQueuePreloadTargetIndex = nextTarget;
+        if (nextIndex >= 0 && nextIndex < managedPlaybackQueue.size()) {
+            JSONObject nextItem = managedPlaybackQueue.get(nextIndex);
+            if (isImageUrl(nextItem.optString("url", ""))) preloadManagedQueueImage(nextIndex, nextItem);
+        }
         if (managedQueuePreloadManager.getSourceCount() > 0) {
             managedQueuePreloadManager.setCurrentPlayingIndex(Math.max(0, currentIndex));
         }
@@ -1771,8 +1860,10 @@ public class MainActivity extends Activity {
                 }
                 managedPlaybackQueue.clear();
                 managedPlaybackQueueIndex = -1;
+                clearFutureManagedQueuePreloads(-1);
                 managedQueuePreloadItems.clear();
                 managedQueuePreloadIndexes.clear();
+                managedQueuePreloadedImages.clear();
                 managedQueuePreloadTargetIndex = -1;
                 if (managedQueuePreloadManager != null) managedQueuePreloadManager.reset();
                 managedQueueActive = true;
@@ -1847,8 +1938,10 @@ public class MainActivity extends Activity {
             managedQueueActive = false;
             managedPlaybackQueue.clear();
             managedPlaybackQueueIndex = -1;
+            clearFutureManagedQueuePreloads(-1);
             managedQueuePreloadItems.clear();
             managedQueuePreloadIndexes.clear();
+            managedQueuePreloadedImages.clear();
             managedQueuePreloadTargetIndex = -1;
             if (managedQueuePreloadManager != null) managedQueuePreloadManager.reset();
             updateManagedQueueNextButton();
@@ -9577,6 +9670,12 @@ public class MainActivity extends Activity {
             fallbackWebView.destroy();
             fallbackWebView = null;
         }
+        clearFutureManagedQueuePreloads(-1);
+        for (Bitmap bitmap : managedQueuePreloadedImages.values()) {
+            if (bitmap != null && !bitmap.isRecycled()) bitmap.recycle();
+        }
+        managedQueuePreloadedImages.clear();
+        managedQueueImagePreloadExecutor.shutdownNow();
         if (managedQueuePreloadManager != null) {
             managedQueuePreloadManager.release();
             managedQueuePreloadManager = null;
