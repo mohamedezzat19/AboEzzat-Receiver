@@ -885,7 +885,7 @@ public class MainActivity extends Activity {
         content.addView(gapless);
 
         android.widget.TextView gaplessInfo = new android.widget.TextView(this);
-        gaplessInfo.setText("يجهّز جزءًا صغيرًا من أقرب فيديو أو صوت تالٍ فقط، ولا ينزّل الفيديو كاملًا. الصور لا تُحمّل مسبقًا.");
+        gaplessInfo.setText("يجهّز جزءًا صغيرًا من أقرب فيديو أو صوت تالٍ، أو صورة صغيرة فقط (حتى 256KB، و128KB مع توفير البيانات). لا ينزّل الفيديو كاملًا.");
         gaplessInfo.setTextColor(Color.rgb(151, 183, 207));
         gaplessInfo.setTextSize(13);
         gaplessInfo.setPadding(0, dp(2), 0, dp(8));
