@@ -994,7 +994,6 @@ public class MainActivity extends Activity {
     }
 
     private void applyDataSaverTrackLimit() {
-        if (player == null) return;
         SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         int requested = 0;
         if (managedQueueActive && managedPlaybackQueueIndex >= 0
@@ -1021,6 +1020,7 @@ public class MainActivity extends Activity {
                         .setMaxVideoSize(Integer.MAX_VALUE, preloadCap).build());
             } catch (Exception ignored) { }
         }
+        if (player == null) return;
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .setMaxVideoSize(Integer.MAX_VALUE, cap <= 0 ? Integer.MAX_VALUE : cap)
                 .build());
@@ -2041,6 +2041,13 @@ public class MainActivity extends Activity {
             managedPlaybackQueue.clear();
             managedPlaybackQueueIndex = -1;
             managedQueueHandler.removeCallbacksAndMessages(null);
+            clearFutureManagedQueuePreloads(-1);
+            managedQueuePreloadItems.clear();
+            managedQueuePreloadIndexes.clear();
+            managedQueuePreloadedImages.clear();
+            managedQueuePreloadTargetIndex = -1;
+            if (managedQueuePreloadManager != null) managedQueuePreloadManager.reset();
+            updateManagedQueueNextButton();
             Toast.makeText(this, "انتهت قائمة التشغيل", Toast.LENGTH_SHORT).show();
             return;
         }
