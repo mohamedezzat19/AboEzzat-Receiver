@@ -228,6 +228,7 @@ public class MainActivity extends Activity {
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
     private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
     private final java.util.Map<Integer, Bitmap> managedQueuePreloadedImages = new java.util.HashMap<>();
+    private final java.util.Set<Integer> managedQueueImagePreloadInFlight = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private final java.util.concurrent.ExecutorService managedQueueImagePreloadExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.Set<Integer> managedQueuePreloadIndexes = new java.util.HashSet<>();
@@ -1720,10 +1721,15 @@ public class MainActivity extends Activity {
     }
 
     private void preloadManagedQueueImage(int index, JSONObject item) {
-        if (item == null || managedQueuePreloadedImages.containsKey(index)) return;
+        if (item == null || managedQueuePreloadedImages.containsKey(index)
+                || !managedQueueImagePreloadInFlight.add(index)) return;
+        final long preloadSession = managedQueueSessionId;
         String imageUrl = item.optString("url", "").trim();
         if (!isImageUrl(imageUrl) || !isHttpUrl(imageUrl)
-                || isPhoneLocalMediaUrl(imageUrl) || isCastMediaPortUrl(imageUrl)) return;
+                || isPhoneLocalMediaUrl(imageUrl) || isCastMediaPortUrl(imageUrl)) {
+            managedQueueImagePreloadInFlight.remove(index);
+            return;
+        }
         java.util.Map<String, String> headers = getManagedQueueItemHeaders(item);
         managedQueueImagePreloadExecutor.execute(() -> {
             HttpURLConnection connection = null;
@@ -1748,7 +1754,10 @@ public class MainActivity extends Activity {
                 int response = connection.getResponseCode();
                 if (response < 200 || response >= 300) throw new java.io.IOException("HTTP " + response);
                 int contentLength = connection.getContentLength();
-                if (contentLength > 256 * 1024) return;
+                SharedPreferences dataSettings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                int byteLimit = dataSettings.getBoolean("data_saver_enabled", false)
+                        ? 128 * 1024 : 256 * 1024;
+                if (contentLength > byteLimit) return;
                 java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream(
                         Math.max(4096, contentLength > 0 ? contentLength : 8192));
                 byte[] buffer = new byte[8192];
@@ -1756,7 +1765,7 @@ public class MainActivity extends Activity {
                 try (java.io.InputStream input = connection.getInputStream()) {
                     while ((read = input.read(buffer)) != -1) {
                         total += read;
-                        if (total > 256 * 1024) return;
+                        if (total > byteLimit) return;
                         output.write(buffer, 0, read);
                     }
                 }
@@ -1764,6 +1773,7 @@ public class MainActivity extends Activity {
                 BitmapFactory.Options bounds = new BitmapFactory.Options();
                 bounds.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(bytes, 0, bytes.length, bounds);
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return;
                 int maxWidth = Math.min(1280, Math.max(1, getResources().getDisplayMetrics().widthPixels));
                 int maxHeight = Math.min(720, Math.max(1, getResources().getDisplayMetrics().heightPixels));
                 int sample = 1;
@@ -1781,12 +1791,13 @@ public class MainActivity extends Activity {
             } finally {
                 if (connection != null) connection.disconnect();
             }
+            managedQueueImagePreloadInFlight.remove(index);
             final Bitmap result = bitmap;
             if (result == null) return;
             runOnUiThread(() -> {
                 SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
-                if (isFinishing() || isDestroyed() || !managedQueueActive
-                        || !settings.getBoolean("gapless_preload_enabled", false)
+                if (isFinishing() || isDestroyed() || preloadSession != managedQueueSessionId
+                        || !managedQueueActive || !settings.getBoolean("gapless_preload_enabled", false)
                         || managedPlaybackQueueIndex + 1 != index) {
                     if (!result.isRecycled()) result.recycle();
                     return;
@@ -9383,6 +9394,33 @@ public class MainActivity extends Activity {
         imageView.setVisibility(View.VISIBLE);
         imageLoading.setVisibility(View.VISIBLE);
         imageView.setImageDrawable(null);
+
+        Bitmap preloadedImage = null;
+        if (managedQueueActive && managedPlaybackQueueIndex >= 0) {
+            preloadedImage = managedQueuePreloadedImages.remove(managedPlaybackQueueIndex);
+        }
+        if (preloadedImage != null && !preloadedImage.isRecycled()) {
+            imageLoading.setVisibility(View.GONE);
+            imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            imageView.setImageBitmap(preloadedImage);
+            imageView.setVisibility(View.VISIBLE);
+            showImageControls();
+            if (playerSettingsButton != null) playerSettingsButton.bringToFront();
+            if (playerDownloadButton != null) playerDownloadButton.bringToFront();
+            if (playerSubtitleButton != null) playerSubtitleButton.bringToFront();
+            persistExtractionState();
+            if (managedQueueActive && managedPlaybackQueueIndex < managedPlaybackQueue.size()) {
+                JSONObject currentQueueItem = managedPlaybackQueue.get(managedPlaybackQueueIndex);
+                if (currentQueueItem.optString("audio", "").isEmpty()) {
+                    final long queueSession = managedQueueSessionId;
+                    managedQueueHandler.removeCallbacksAndMessages(null);
+                    managedQueueHandler.postDelayed(() -> {
+                        if (managedQueueActive && managedQueueSessionId == queueSession) advanceManagedQueue();
+                    }, getImageSlideshowIntervalMs());
+                }
+            }
+            return;
+        }
 
         Thread imageThread = new Thread(() -> {
             Bitmap bitmap = null;
