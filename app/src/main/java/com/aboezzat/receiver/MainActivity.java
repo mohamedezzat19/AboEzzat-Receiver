@@ -1625,8 +1625,33 @@ public class MainActivity extends Activity {
         return headers;
     }
 
+    private MediaItem createManagedQueuePreloadMediaItem(String mediaUrl, JSONObject queueItem) {
+        MediaItem.Builder builder = new MediaItem.Builder().setUri(mediaUrl);
+        String mime = queueItem == null ? "" : queueItem.optString("mime", "").trim();
+        if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+            builder.setMimeType(mime);
+        } else {
+            applyKnownPlaylistMimeType(builder, mediaUrl);
+        }
+        builder.setLiveConfiguration(new MediaItem.LiveConfiguration.Builder()
+                .setTargetOffsetMs(8000L).build());
+        return builder.build();
+    }
+
     private DefaultMediaSourceFactory createManagedQueuePreloadFactory(
             java.util.Map<String, String> requestHeaders, String mediaUrl) {
+        if (isPhoneLocalMediaUrl(mediaUrl)) {
+            try {
+                String mediaHost = Uri.parse(mediaUrl).getHost();
+                OkHttpClient pinnedMediaClient = createPinnedCastMediaClient(mediaHost);
+                androidx.media3.datasource.DataSource.Factory pinnedFactory =
+                        new DefaultDataSource.Factory(this, new OkHttpDataSource.Factory(pinnedMediaClient));
+                return new DefaultMediaSourceFactory(pinnedFactory);
+            } catch (Exception pinError) {
+                Log.w(TAG, "Skipping local media preload because TLS pin setup failed", pinError);
+                throw new IllegalStateException("Local media preload certificate verification failed", pinError);
+            }
+        }
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setConnectTimeoutMs(20000)
                 .setReadTimeoutMs(60000);
@@ -1702,12 +1727,13 @@ public class MainActivity extends Activity {
             String audioUrl = item.optString("audio", "").trim();
             String targetUrl = videoUrl;
             if (targetUrl.isEmpty() || isImageUrl(targetUrl)) targetUrl = audioUrl;
+            boolean phoneLocalMedia = isPhoneLocalMediaUrl(targetUrl);
             if (!isHttpUrl(targetUrl) || isImageUrl(targetUrl)
-                    || isPhoneLocalMediaUrl(targetUrl) || isCastMediaPortUrl(targetUrl)
-                    || !isDirectStreamUrl(targetUrl)
+                    || (isCastMediaPortUrl(targetUrl) && !phoneLocalMedia)
+                    || (!phoneLocalMedia && !isDirectStreamUrl(targetUrl))
                     || isTikTokLiveCdnVideoUrl(targetUrl)) continue;
             try {
-                MediaItem mediaItem = createPlaybackMediaItem(targetUrl);
+                MediaItem mediaItem = createManagedQueuePreloadMediaItem(targetUrl, item);
                 if (isTikTokCdnVideoUrl(targetUrl)) continue;
                 DefaultMediaSourceFactory sourceFactory =
                         createManagedQueuePreloadFactory(getManagedQueueItemHeaders(item), targetUrl);
@@ -1730,7 +1756,7 @@ public class MainActivity extends Activity {
                 || !managedQueueImagePreloadInFlight.add(preloadKey)) return;
         String imageUrl = item.optString("url", "").trim();
         if (!isImageUrl(imageUrl) || !isHttpUrl(imageUrl)
-                || isPhoneLocalMediaUrl(imageUrl) || isCastMediaPortUrl(imageUrl)) {
+                || (isCastMediaPortUrl(imageUrl) && !isPhoneLocalMediaUrl(imageUrl))) {
             managedQueueImagePreloadInFlight.remove(preloadKey);
             return;
         }
@@ -1742,8 +1768,9 @@ public class MainActivity extends Activity {
                 connection = (HttpURLConnection) new URL(imageUrl).openConnection();
                 connection.setConnectTimeout(8000);
                 connection.setReadTimeout(10000);
-                connection.setInstanceFollowRedirects(true);
+                connection.setInstanceFollowRedirects(false);
                 connection.setRequestProperty("Accept", "image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+                configurePinnedCastMediaConnection(connection, imageUrl);
                 for (java.util.Map.Entry<String, String> header : headers.entrySet()) {
                     String key = header.getKey();
                     String value = header.getValue();
