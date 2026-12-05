@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
     private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
     private final java.util.Map<Integer, Bitmap> managedQueuePreloadedImages = new java.util.HashMap<>();
-    private final java.util.Set<Integer> managedQueueImagePreloadInFlight = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private final java.util.Set<String> managedQueueImagePreloadInFlight = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private final java.util.concurrent.ExecutorService managedQueueImagePreloadExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.Set<Integer> managedQueuePreloadIndexes = new java.util.HashSet<>();
@@ -1721,13 +1721,14 @@ public class MainActivity extends Activity {
     }
 
     private void preloadManagedQueueImage(int index, JSONObject item) {
-        if (item == null || managedQueuePreloadedImages.containsKey(index)
-                || !managedQueueImagePreloadInFlight.add(index)) return;
         final long preloadSession = managedQueueSessionId;
+        final String preloadKey = preloadSession + ":" + index;
+        if (item == null || managedQueuePreloadedImages.containsKey(index)
+                || !managedQueueImagePreloadInFlight.add(preloadKey)) return;
         String imageUrl = item.optString("url", "").trim();
         if (!isImageUrl(imageUrl) || !isHttpUrl(imageUrl)
                 || isPhoneLocalMediaUrl(imageUrl) || isCastMediaPortUrl(imageUrl)) {
-            managedQueueImagePreloadInFlight.remove(index);
+            managedQueueImagePreloadInFlight.remove(preloadKey);
             return;
         }
         java.util.Map<String, String> headers = getManagedQueueItemHeaders(item);
@@ -1790,8 +1791,8 @@ public class MainActivity extends Activity {
                 Log.d(TAG, "Skipping small image preload for queue item " + (index + 1));
             } finally {
                 if (connection != null) connection.disconnect();
+                managedQueueImagePreloadInFlight.remove(preloadKey);
             }
-            managedQueueImagePreloadInFlight.remove(index);
             final Bitmap result = bitmap;
             if (result == null) return;
             runOnUiThread(() -> {
