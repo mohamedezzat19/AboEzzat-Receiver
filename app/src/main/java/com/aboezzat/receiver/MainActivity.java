@@ -6255,13 +6255,13 @@ public class MainActivity extends Activity {
 
     private void stopCurrentPlayer() {
         stopTikTokFfmpegPipeline();
-        
+        // Cancel startup buffering even if the player was already released/null.
+        if (pendingStartupPlayback != null) {
+            startupBufferHandler.removeCallbacks(pendingStartupPlayback);
+            pendingStartupPlayback = null;
+        }
         synchronized (playerLock) {
             if (player != null) {
-                if (pendingStartupPlayback != null) {
-                    startupBufferHandler.removeCallbacks(pendingStartupPlayback);
-                    pendingStartupPlayback = null;
-                }
                 savePlaybackPositionLocked();
                 player.stop();
                 player.clearMediaItems();
@@ -7265,10 +7265,12 @@ public class MainActivity extends Activity {
                             || player.getPlaybackState() == Player.STATE_ENDED) {
                         // Only this exact polling task may clear its pending state. A stale
                         // callback from an older request must never hide a newer playback's UI.
-                        if (pendingStartupPlayback == this
-                                && requestedUrl.equals(currentPlaybackUrl)) {
+                        if (pendingStartupPlayback == this) {
                             pendingStartupPlayback = null;
-                            setPlayerBufferingVisible(false);
+                            // A stale poll must not hide the overlay for a newer media item.
+                            if (requestedUrl.equals(currentPlaybackUrl)) {
+                                setPlayerBufferingVisible(false);
+                            }
                         }
                         return;
                     }
