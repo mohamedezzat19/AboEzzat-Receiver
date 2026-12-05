@@ -260,6 +260,7 @@ public class MainActivity extends Activity {
     private boolean imageDragging = false;
     private ProgressBar imageLoading;
     private ExoPlayer player;
+    private volatile int pendingRemoteMaxVideoHeight = 0;
     private volatile TikTokFfmpegHlsPipeline tikTokFfmpegHlsPipeline;
     private volatile long tikTokFfmpegPlaybackAttemptToken = 0L;
     private volatile boolean tikTokFfmpegPlaybackStarted = false;
@@ -1486,6 +1487,7 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        pendingRemoteMaxVideoHeight = item.optInt("maxVideoHeight", 0);
         String url = item.optString("url", "");
         String audio = item.optString("audio", "");
         String source = item.optString("sourceUrl", "");
@@ -1527,6 +1529,7 @@ public class MainActivity extends Activity {
                 startManagedPlaybackQueue(incomingQueueJson);
                 return;
             }
+            pendingRemoteMaxVideoHeight = intent.getIntExtra(ReceiverServerService.EXTRA_MAX_VIDEO_HEIGHT, 0);
             String command = intent.getStringExtra(ReceiverServerService.EXTRA_COMMAND);
             String incomingUrl = intent.getStringExtra(ReceiverServerService.EXTRA_URL);
             String incomingAudio = intent.getStringExtra(ReceiverServerService.EXTRA_AUDIO);
@@ -1650,6 +1653,7 @@ public class MainActivity extends Activity {
         String pendingUrl = pending.getString("url", "");
         String pendingAudio = pending.getString("audio", "");
         String pendingSourceUrl = pending.getString("source_url", "");
+        pendingRemoteMaxVideoHeight = pending.getInt("max_video_height", 0);
         boolean pendingOpenBrowser = pending.getBoolean("open_browser", false);
         long receivedAt = pending.getLong("received_at", 0L);
         if (System.currentTimeMillis() - receivedAt <= 10 * 60 * 1000L
@@ -1697,6 +1701,7 @@ public class MainActivity extends Activity {
                 .remove("audio")
                 .remove("source_url")
                 .remove("headers")
+                .remove("max_video_height")
                 .remove("open_browser")
                 .remove("received_at")
                 .remove("queue_json")
@@ -7022,6 +7027,16 @@ public class MainActivity extends Activity {
                                 .createMediaSource(createPlaybackMediaItem(playbackUrl)));
                     }
 
+                    int requestedMaxHeight = pendingRemoteMaxVideoHeight;
+                    pendingRemoteMaxVideoHeight = 0;
+                    int savedMaxHeight = getPlayerSettingsPrefs().getInt("max_video_height", 0);
+                    int effectiveMaxHeight = requestedMaxHeight >= 144 && requestedMaxHeight <= 4320
+                            ? requestedMaxHeight : savedMaxHeight;
+                    TrackSelectionParameters.Builder remoteTrackBuilder =
+                            player.getTrackSelectionParameters().buildUpon();
+                    remoteTrackBuilder.setMaxVideoSize(Integer.MAX_VALUE,
+                            effectiveMaxHeight <= 0 ? Integer.MAX_VALUE : effectiveMaxHeight);
+                    player.setTrackSelectionParameters(remoteTrackBuilder.build());
                     player.prepare();
                     if (managedQueueActive && managedQueueCurrentItemStarted) {
                         try {
