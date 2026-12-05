@@ -226,6 +226,7 @@ public class MainActivity extends Activity {
     private boolean managedQueueActive = false;
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager managedQueuePreloadManager;
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
+    private DefaultLoadControl managedQueuePreloadLoadControl;
     private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
     private final java.util.Map<Integer, Bitmap> managedQueuePreloadedImages = new java.util.HashMap<>();
     private final java.util.Set<String> managedQueueImagePreloadInFlight = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
@@ -1558,7 +1559,8 @@ public class MainActivity extends Activity {
         updateManagedQueueNextButton();
     }
 
-    private ExoPlayer createReceiverPlayer(boolean audioMode) {
+    private void ensureManagedQueuePreloadManager(boolean audioMode) {
+        if (managedQueuePreloadManager != null && managedQueuePreloadManagerBuilder != null) return;
         DefaultLoadControl.Builder loadControlBuilder = new DefaultLoadControl.Builder();
         if (audioMode) {
             loadControlBuilder.setBufferDurationsMs(25000, 60000, 5000, 8000);
@@ -1567,7 +1569,7 @@ public class MainActivity extends Activity {
             loadControlBuilder.setBufferDurationsMs(30000, 120000, 5000, 15000);
         }
         loadControlBuilder.setPlayerTargetBufferBytes("preload", 512 * 1024);
-        DefaultLoadControl loadControl = loadControlBuilder.build();
+        managedQueuePreloadLoadControl = loadControlBuilder.build();
 
         androidx.media3.exoplayer.source.preload.TargetPreloadStatusControl<Integer,
                 androidx.media3.exoplayer.source.preload.DefaultPreloadManager.PreloadStatus> targetControl =
@@ -1584,10 +1586,10 @@ public class MainActivity extends Activity {
                             .specifiedRangeLoaded(durationMs);
                 };
 
+        managedQueueTrackSelectors.clear();
         managedQueuePreloadManagerBuilder =
                 new androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder(this, targetControl);
-        managedQueueTrackSelectors.clear();
-        managedQueuePreloadManagerBuilder.setLoadControl(loadControl);
+        managedQueuePreloadManagerBuilder.setLoadControl(managedQueuePreloadLoadControl);
         managedQueuePreloadManagerBuilder.setTrackSelectorFactory(context -> {
             androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector =
                     new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
@@ -1602,8 +1604,12 @@ public class MainActivity extends Activity {
             return selector;
         });
         managedQueuePreloadManager = managedQueuePreloadManagerBuilder.build();
+    }
+
+    private ExoPlayer createReceiverPlayer(boolean audioMode) {
+        ensureManagedQueuePreloadManager(audioMode);
         ExoPlayer created = managedQueuePreloadManagerBuilder.buildExoPlayer(
-                new ExoPlayer.Builder(this).setLoadControl(loadControl));
+                new ExoPlayer.Builder(this).setLoadControl(managedQueuePreloadLoadControl));
         refreshManagedQueuePreloadSources();
         return created;
     }
@@ -1714,11 +1720,20 @@ public class MainActivity extends Activity {
     }
 
     private void refreshManagedQueuePreloadSources() {
-        if (managedQueuePreloadManager == null || !managedQueueActive) return;
+        if (!managedQueueActive) return;
         SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         if (!settings.getBoolean("gapless_preload_enabled", false)) {
-            clearFutureManagedQueuePreloads(managedQueueActive ? managedPlaybackQueueIndex : -1);
+            if (managedQueuePreloadManager != null) {
+                clearFutureManagedQueuePreloads(managedQueueActive ? managedPlaybackQueueIndex : -1);
+            }
             return;
+        }
+        if (managedQueuePreloadManager == null) {
+            boolean audioOverlay = managedPlaybackQueueIndex >= 0
+                    && managedPlaybackQueueIndex < managedPlaybackQueue.size()
+                    && isImageUrl(managedPlaybackQueue.get(managedPlaybackQueueIndex).optString("url", ""))
+                    && !managedPlaybackQueue.get(managedPlaybackQueueIndex).optString("audio", "").isEmpty();
+            ensureManagedQueuePreloadManager(audioOverlay);
         }
         for (int index = 0; index < managedPlaybackQueue.size(); index++) {
             if (managedQueuePreloadIndexes.contains(index)) continue;
