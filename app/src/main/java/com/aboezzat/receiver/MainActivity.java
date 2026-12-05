@@ -1606,12 +1606,52 @@ public class MainActivity extends Activity {
         return headers;
     }
 
+    private DefaultMediaSourceFactory createManagedQueuePreloadFactory(
+            java.util.Map<String, String> requestHeaders, String mediaUrl) {
+        DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
+                .setConnectTimeoutMs(20000)
+                .setReadTimeoutMs(60000);
+        java.util.Map<String, String> safe = new java.util.LinkedHashMap<>();
+        if (requestHeaders != null) {
+            for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase(Locale.ROOT);
+                if (("user-agent".equals(key) || "referer".equals(key) || "origin".equals(key)
+                        || "accept".equals(key) || "accept-language".equals(key) || "cookie".equals(key)
+                        || "sec-fetch-site".equals(key) || "sec-fetch-mode".equals(key)
+                        || "sec-fetch-dest".equals(key) || "sec-ch-ua".equals(key)
+                        || "sec-ch-ua-mobile".equals(key) || "sec-ch-ua-platform".equals(key)
+                        || "priority".equals(key))
+                        && entry.getValue() != null
+                        && entry.getValue().length() <= ("cookie".equals(key) ? 8192 : 2048)
+                        && !entry.getValue().contains("\r") && !entry.getValue().contains("\n")) {
+                    safe.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        if (isHlsMediaUrl(mediaUrl)) {
+            boolean hasUserAgent = false, hasAccept = false;
+            for (String key : safe.keySet()) {
+                hasUserAgent |= "user-agent".equalsIgnoreCase(key);
+                hasAccept |= "accept".equalsIgnoreCase(key);
+            }
+            if (!hasUserAgent) safe.put("User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
+            if (!hasAccept) safe.put("Accept", "*/*");
+        }
+        httpFactory.setDefaultRequestProperties(safe);
+        androidx.media3.datasource.DataSource.Factory dataSourceFactory =
+                new DefaultDataSource.Factory(this, httpFactory);
+        return new DefaultMediaSourceFactory(dataSourceFactory);
+    }
+
     private void refreshManagedQueuePreloadSources() {
         if (managedQueuePreloadManager == null || !managedQueueActive) return;
         SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         if (!settings.getBoolean("gapless_preload_enabled", false)) {
             managedQueuePreloadTargetIndex = -1;
-            updateManagedQueuePreloadTarget();
+            managedQueuePreloadManager.reset();
+            managedQueuePreloadItems.clear();
+            managedQueuePreloadIndexes.clear();
             return;
         }
         for (int index = 0; index < managedPlaybackQueue.size(); index++) {
@@ -1627,8 +1667,9 @@ public class MainActivity extends Activity {
                     || isTikTokLiveCdnVideoUrl(targetUrl)) continue;
             try {
                 MediaItem mediaItem = createPlaybackMediaItem(targetUrl);
+                if (isTikTokCdnVideoUrl(targetUrl)) continue;
                 DefaultMediaSourceFactory sourceFactory =
-                        createMediaSourceFactory(getManagedQueueItemHeaders(item), targetUrl);
+                        createManagedQueuePreloadFactory(getManagedQueueItemHeaders(item), targetUrl);
                 MediaSource source = sourceFactory.createMediaSource(mediaItem);
                 managedQueuePreloadManager.add(source, index);
                 managedQueuePreloadItems.put(index, mediaItem);
@@ -1644,6 +1685,15 @@ public class MainActivity extends Activity {
     private void updateManagedQueuePreloadTarget() {
         if (managedQueuePreloadManager == null) return;
         int currentIndex = managedQueueActive ? managedPlaybackQueueIndex : -1;
+        java.util.ArrayList<Integer> expired = new java.util.ArrayList<>();
+        for (Integer index : managedQueuePreloadIndexes) {
+            if (index != null && index < currentIndex) expired.add(index);
+        }
+        for (Integer index : expired) {
+            MediaItem expiredItem = managedQueuePreloadItems.remove(index);
+            if (expiredItem != null) managedQueuePreloadManager.remove(expiredItem);
+            managedQueuePreloadIndexes.remove(index);
+        }
         int nextTarget = -1;
         for (int index = Math.max(0, currentIndex + 1); index < managedPlaybackQueue.size(); index++) {
             if (managedQueuePreloadIndexes.contains(index)) {
