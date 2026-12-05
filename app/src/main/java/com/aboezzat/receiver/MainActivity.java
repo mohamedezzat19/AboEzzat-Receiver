@@ -228,6 +228,7 @@ public class MainActivity extends Activity {
     private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
     private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
     private final java.util.Set<Integer> managedQueuePreloadIndexes = new java.util.HashSet<>();
+    private final java.util.List<androidx.media3.exoplayer.trackselection.DefaultTrackSelector> managedQueueTrackSelectors = new java.util.ArrayList<>();
     private volatile int managedQueuePreloadTargetIndex = -1;
     private boolean managedQueueItemAdvanced = false;
     private boolean managedQueueCurrentItemStarted = false;
@@ -1002,6 +1003,16 @@ public class MainActivity extends Activity {
             if (saverCap < 144 || saverCap > 4320) saverCap = 480;
             cap = cap > 0 ? Math.min(cap, saverCap) : saverCap;
         }
+        int preloadCap = settings.getBoolean("data_saver_enabled", false)
+                ? settings.getInt("data_saver_max_video_height", 480) : Integer.MAX_VALUE;
+        if (preloadCap < 144 || preloadCap > 4320) preloadCap = 480;
+        for (androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector
+                : managedQueueTrackSelectors) {
+            try {
+                selector.setParameters(selector.buildUponParameters()
+                        .setMaxVideoSize(Integer.MAX_VALUE, preloadCap).build());
+            } catch (Exception ignored) { }
+        }
         player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
                 .setMaxVideoSize(Integer.MAX_VALUE, cap <= 0 ? Integer.MAX_VALUE : cap)
                 .build());
@@ -1569,10 +1580,12 @@ public class MainActivity extends Activity {
 
         managedQueuePreloadManagerBuilder =
                 new androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder(this, targetControl);
+        managedQueueTrackSelectors.clear();
         managedQueuePreloadManagerBuilder.setLoadControl(loadControl);
         managedQueuePreloadManagerBuilder.setTrackSelectorFactory(context -> {
             androidx.media3.exoplayer.trackselection.DefaultTrackSelector selector =
                     new androidx.media3.exoplayer.trackselection.DefaultTrackSelector(context);
+            managedQueueTrackSelectors.add(selector);
             SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
             if (settings.getBoolean("data_saver_enabled", false)) {
                 int cap = settings.getInt("data_saver_max_video_height", 480);
