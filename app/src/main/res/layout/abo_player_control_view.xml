@@ -128,6 +128,18 @@
                     android:padding="9dp"
                     android:src="@android:drawable/ic_media_next"
                     android:tint="#FFF4F8FF" />
+
+                <ImageButton
+                    android:id="@+id/abo_queue_next"
+                    android:layout_width="40dp"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/player_control_focus"
+                    android:contentDescription="الفيديو التالي في قائمة التشغيل"
+                    android:padding="9dp"
+                    android:src="@android:drawable/ic_media_next"
+                    android:tint="#FF26D7E8"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout
