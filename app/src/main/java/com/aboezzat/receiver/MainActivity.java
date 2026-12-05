@@ -224,6 +224,11 @@ public class MainActivity extends Activity {
     private int managedPlaybackQueueIndex = -1;
     private long managedQueueSessionId = 0L;
     private boolean managedQueueActive = false;
+    private androidx.media3.exoplayer.source.preload.DefaultPreloadManager managedQueuePreloadManager;
+    private androidx.media3.exoplayer.source.preload.DefaultPreloadManager.Builder managedQueuePreloadManagerBuilder;
+    private final java.util.Map<Integer, MediaItem> managedQueuePreloadItems = new java.util.HashMap<>();
+    private final java.util.Set<Integer> managedQueuePreloadIndexes = new java.util.HashSet<>();
+    private volatile int managedQueuePreloadTargetIndex = -1;
     private boolean managedQueueItemAdvanced = false;
     private boolean managedQueueCurrentItemStarted = false;
     private String managedQueueExpectedPlayerUrl = "";
@@ -7030,13 +7035,7 @@ public class MainActivity extends Activity {
         try {
             synchronized (playerLock) {
                 if (player == null) {
-                    player = new ExoPlayer.Builder(this)
-                            .setLoadControl(new DefaultLoadControl.Builder()
-                                    // Low startup threshold keeps fast direct links responsive.
-                                    // YouTube is separately held until its adaptive 8-second startup buffer is ready.
-                                    .setBufferDurationsMs(30000, 120000, 5000, 15000)
-                                    .build())
-                            .build();
+                    player = createReceiverPlayer(false);
                     applySavedPlayerSettings();
                     player.addListener(new Player.Listener() {
                         @Override
@@ -8605,6 +8604,11 @@ public class MainActivity extends Activity {
     }
 
     private DefaultMediaSourceFactory createMediaSourceFactory(java.util.Map<String, String> requestHeaders) {
+        return createMediaSourceFactory(requestHeaders, currentPlaybackUrl);
+    }
+
+    private DefaultMediaSourceFactory createMediaSourceFactory(
+            java.util.Map<String, String> requestHeaders, String sourceMediaUrl) {
         DefaultHttpDataSource.Factory httpFactory = new DefaultHttpDataSource.Factory()
                 .setConnectTimeoutMs(20000).setReadTimeoutMs(60000)
                 .setTransferListener(new androidx.media3.datasource.TransferListener() {
@@ -8721,13 +8725,13 @@ public class MainActivity extends Activity {
             }
             httpFactory.setDefaultRequestProperties(safe);
         }
-        if (isCastMediaPortUrl(currentPlaybackUrl) && !isPhoneLocalMediaUrl(currentPlaybackUrl)) {
+        if (isCastMediaPortUrl(sourceMediaUrl) && !isPhoneLocalMediaUrl(sourceMediaUrl)) {
             throw new IllegalStateException("Plaintext or malformed Cast media URL rejected");
         }
         androidx.media3.datasource.DataSource.Factory networkFactory = httpFactory;
-        if (isPhoneLocalMediaUrl(currentPlaybackUrl)) {
+        if (isPhoneLocalMediaUrl(sourceMediaUrl)) {
             try {
-                String mediaHost = Uri.parse(currentPlaybackUrl).getHost();
+                String mediaHost = Uri.parse(sourceMediaUrl).getHost();
                 OkHttpClient pinnedMediaClient = createPinnedCastMediaClient(mediaHost);
                 networkFactory = new OkHttpDataSource.Factory(pinnedMediaClient);
             } catch (Exception pinError) {
@@ -8925,12 +8929,7 @@ public class MainActivity extends Activity {
         try {
             synchronized (playerLock) {
                 if (player == null) {
-                    player = new ExoPlayer.Builder(this)
-                            .setLoadControl(new DefaultLoadControl.Builder()
-                                    // Deeper safety buffer for variable YouTube/googlevideo throughput.
-                                    .setBufferDurationsMs(25000, 60000, 5000, 8000)
-                                    .build())
-                            .build();
+                    player = createReceiverPlayer(true);
                     player.setVolume(muted ? 0.0f : lastNonZeroVolume);
                     playerView.setPlayer(player);
                 }
