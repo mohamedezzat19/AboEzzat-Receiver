@@ -742,6 +742,7 @@ public class MainActivity extends Activity {
         final String[] options = {
                 "🔄  البحث عن التحديثات",
                 "🌐  إعدادات استخراج الفيديو",
+                "📶  إدارة الإنترنت وتوفير البيانات",
                 "🔌  إعدادات الاستقبال والبورت",
                 "♻  إعادة تشغيل خدمة الاستقبال",
                 "🧪  تشخيص الاتصال",
@@ -754,6 +755,7 @@ public class MainActivity extends Activity {
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
                 () -> showExtractorSettings(),
+                () -> showDataUsageSettings(),
                 () -> showReceiverPortSettings(),
                 () -> {
                     stopService(new android.content.Intent(this, ReceiverServerService.class));
@@ -856,6 +858,96 @@ public class MainActivity extends Activity {
         });
         dialog.show();
         dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
+    }
+
+    private void showDataUsageSettings() {
+        SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(14), dp(20), dp(10));
+
+        android.widget.CheckBox saver = new android.widget.CheckBox(this);
+        saver.setText("تفعيل وضع توفير البيانات");
+        saver.setTextSize(17);
+        saver.setTextColor(Color.WHITE);
+        saver.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        saver.setChecked(settings.getBoolean("data_saver_enabled", false));
+        content.addView(saver);
+
+        android.widget.TextView explanation = new android.widget.TextView(this);
+        explanation.setText("عند التفعيل، يقيّد الريسيفر دقة الفيديو القصوى حتى لو طلب تطبيق كاست جودة أعلى. لا يغيّر الروابط أو بيانات تسجيل الدخول.");
+        explanation.setTextColor(Color.rgb(151, 183, 207));
+        explanation.setTextSize(13);
+        explanation.setPadding(0, dp(4), 0, dp(12));
+        content.addView(explanation);
+
+        android.widget.TextView capTitle = new android.widget.TextView(this);
+        capTitle.setText("أقصى دقة أثناء توفير البيانات");
+        capTitle.setTextColor(Color.WHITE);
+        capTitle.setTextSize(15);
+        content.addView(capTitle);
+
+        android.widget.RadioGroup qualityGroup = new android.widget.RadioGroup(this);
+        qualityGroup.setOrientation(android.widget.RadioGroup.VERTICAL);
+        int savedCap = settings.getInt("data_saver_max_video_height", 480);
+        int[] heights = {360, 480, 720, 1080};
+        String[] labels = {"360p — اقتصادي جدًا", "480p — متوازن", "720p — جودة أعلى", "1080p — جودة كاملة نسبيًا"};
+        int checkedId = View.NO_ID;
+        for (int i = 0; i < heights.length; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(labels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setTag(heights[i]);
+            qualityGroup.addView(option);
+            if (heights[i] == savedCap) checkedId = option.getId();
+        }
+        if (checkedId == View.NO_ID) checkedId = qualityGroup.getChildAt(1).getId();
+        qualityGroup.check(checkedId);
+        content.addView(qualityGroup);
+
+        new AlertDialog.Builder(this)
+                .setTitle("إدارة الإنترنت والبيانات")
+                .setView(content)
+                .setPositiveButton("حفظ", (dialog, which) -> {
+                    int selectedHeight = 480;
+                    int selectedId = qualityGroup.getCheckedRadioButtonId();
+                    android.widget.RadioButton selected = qualityGroup.findViewById(selectedId);
+                    if (selected != null && selected.getTag() instanceof Integer) {
+                        selectedHeight = (Integer) selected.getTag();
+                    }
+                    settings.edit()
+                            .putBoolean("data_saver_enabled", saver.isChecked())
+                            .putInt("data_saver_max_video_height", selectedHeight)
+                            .apply();
+                    applyDataSaverTrackLimit();
+                    Toast.makeText(this, saver.isChecked()
+                            ? "تم تفعيل توفير البيانات بحد " + selectedHeight + "p"
+                            : "تم إيقاف توفير البيانات", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void applyDataSaverTrackLimit() {
+        if (player == null) return;
+        SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        int requested = 0;
+        if (managedQueueActive && managedPlaybackQueueIndex >= 0
+                && managedPlaybackQueueIndex < managedPlaybackQueue.size()) {
+            requested = managedPlaybackQueue.get(managedPlaybackQueueIndex).optInt("maxVideoHeight", 0);
+        }
+        int saved = getPlayerSettingsPrefs().getInt("max_video_height", 0);
+        int cap = requested >= 144 && requested <= 4320 ? requested : saved;
+        if (settings.getBoolean("data_saver_enabled", false)) {
+            int saverCap = settings.getInt("data_saver_max_video_height", 480);
+            if (saverCap < 144 || saverCap > 4320) saverCap = 480;
+            cap = cap > 0 ? Math.min(cap, saverCap) : saverCap;
+        }
+        player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                .setMaxVideoSize(Integer.MAX_VALUE, cap <= 0 ? Integer.MAX_VALUE : cap)
+                .build());
     }
 
     private android.graphics.drawable.Drawable makeReceiverSettingsItemBackground(int normalColor, int focusColor) {
@@ -7132,6 +7224,13 @@ public class MainActivity extends Activity {
                     int savedMaxHeight = getPlayerSettingsPrefs().getInt("max_video_height", 0);
                     int effectiveMaxHeight = requestedMaxHeight >= 144 && requestedMaxHeight <= 4320
                             ? requestedMaxHeight : savedMaxHeight;
+                    SharedPreferences dataSettings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+                    if (dataSettings.getBoolean("data_saver_enabled", false)) {
+                        int saverCap = dataSettings.getInt("data_saver_max_video_height", 480);
+                        if (saverCap < 144 || saverCap > 4320) saverCap = 480;
+                        effectiveMaxHeight = effectiveMaxHeight > 0
+                                ? Math.min(effectiveMaxHeight, saverCap) : saverCap;
+                    }
                     TrackSelectionParameters.Builder remoteTrackBuilder =
                             player.getTrackSelectionParameters().buildUpon();
                     remoteTrackBuilder.setMaxVideoSize(Integer.MAX_VALUE,
