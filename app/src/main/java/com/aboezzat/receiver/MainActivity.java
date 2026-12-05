@@ -892,7 +892,7 @@ public class MainActivity extends Activity {
         content.addView(gaplessInfo);
 
         android.widget.TextView preloadTitle = new android.widget.TextView(this);
-        preloadTitle.setText("حجم الجزء المسبق");
+        preloadTitle.setText("مدة الجزء المسبق");
         preloadTitle.setTextColor(Color.WHITE);
         preloadTitle.setTextSize(15);
         content.addView(preloadTitle);
