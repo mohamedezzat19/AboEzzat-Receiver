@@ -5560,11 +5560,37 @@ public class MainActivity extends Activity {
     private boolean isLikelySeparateAudioTrack(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         String lower = value.toLowerCase(Locale.ROOT);
-        return lower.contains("mp4a_")
+        if (lower.contains("mp4a_")
                 || (lower.contains("vencode_tag=") && lower.contains("audio"))
                 || lower.contains("mime=audio")
-                || lower.contains("audio_track")
-                || lower.matches(".*\\.(m4a|aac|mp3|oga|opus)(?:[?#].*)?$");
+                || lower.contains("audio_track")) {
+            return true;
+        }
+        try {
+            Uri uri = Uri.parse(value);
+            String mime = uri.getQueryParameter("mime");
+            if (mime != null && mime.toLowerCase(Locale.ROOT).startsWith("audio/")) {
+                return true;
+            }
+            String type = uri.getQueryParameter("type");
+            if (type != null && type.toLowerCase(Locale.ROOT).startsWith("audio/")) {
+                return true;
+            }
+            String path = uri.getPath();
+            if (path == null) return false;
+            String lowerPath = path.toLowerCase(Locale.ROOT);
+            int dot = lowerPath.lastIndexOf('.');
+            if (dot < 0 || dot == lowerPath.length() - 1) return false;
+            String extension = lowerPath.substring(dot + 1);
+            return "m4a".equals(extension) || "aac".equals(extension)
+                    || "mp3".equals(extension) || "oga".equals(extension)
+                    || "ogg".equals(extension) || "opus".equals(extension)
+                    || "wav".equals(extension) || "flac".equals(extension)
+                    || "wma".equals(extension) || "aiff".equals(extension)
+                    || "aif".equals(extension) || "amr".equals(extension);
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     private void queueIncomingMedia(String mediaUrl, String audioUrl,
