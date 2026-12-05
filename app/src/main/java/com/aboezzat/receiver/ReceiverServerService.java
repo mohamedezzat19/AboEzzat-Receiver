@@ -59,6 +59,7 @@ public class ReceiverServerService extends Service {
     public static final String EXTRA_COMMAND = "server_command";
     public static final String EXTRA_OPEN_BROWSER = "server_open_browser";
     public static final String EXTRA_QUEUE_JSON = "server_queue_json";
+    public static final String EXTRA_MAX_VIDEO_HEIGHT = "server_max_video_height";
 
     private static final int DEFAULT_PORT = 8081;
     private volatile int activePort = DEFAULT_PORT;
@@ -561,6 +562,10 @@ public class ReceiverServerService extends Service {
         for (int i = 0; i < entries.length(); i++) {
             JSONObject item = entries.optJSONObject(i);
             if (item == null) throw new IOException("Invalid queue item");
+            int maxVideoHeight = item.has("maxVideoHeight") ? item.optInt("maxVideoHeight", -1) : 0;
+            if (item.has("maxVideoHeight") && (maxVideoHeight < 144 || maxVideoHeight > 4320)) {
+                throw new IOException("Invalid video quality height");
+            }
             String url = item.optString("url", "").trim();
             String audio = item.optString("audio", "").trim();
             String source = item.optString("sourceUrl", "").trim();
@@ -575,6 +580,7 @@ public class ReceiverServerService extends Service {
             }
             JSONObject safe = new JSONObject();
             if (!url.isEmpty()) safe.put("url", url);
+            if (maxVideoHeight > 0) safe.put("maxVideoHeight", maxVideoHeight);
             if (!audio.isEmpty()) safe.put("audio", audio);
             if (!source.isEmpty()) safe.put("sourceUrl", source);
             validateQueueMediaPin(url, mediaPin, sender, pinEdit, stagedPins);
@@ -639,6 +645,7 @@ public class ReceiverServerService extends Service {
         String sourceUrl = null;
         String command = null;
         String mediaTlsPin = null;
+        int maxVideoHeight = 0;
         boolean invalidMediaUrl = false;
         boolean invalidRequestMethod = false;
         boolean unauthorized = false;
@@ -833,6 +840,10 @@ public class ReceiverServerService extends Service {
                         invalidMediaUrl = true;
                     }
                     mediaUrl = payload.optString("url", "");
+                    if (payload.has("maxVideoHeight")) {
+                        maxVideoHeight = payload.optInt("maxVideoHeight", -1);
+                        if (maxVideoHeight < 144 || maxVideoHeight > 4320) invalidMediaUrl = true;
+                    }
                     // /play POST requests may carry a separate DASH audio-only track.
                     // Preserve it exactly like the legacy GET ?audio=... path.
                     audioUrl = payload.optString("audio", "");
@@ -991,6 +1002,7 @@ public class ReceiverServerService extends Service {
                     .putString("audio", audioUrl == null ? "" : audioUrl)
                     .putString("source_url", sourceUrl == null ? "" : sourceUrl)
                     .putString("headers", incomingHeaders.toString())
+                    .putInt("max_video_height", maxVideoHeight)
                     .putBoolean("open_browser", openBrowser)
                     .putLong("received_at", System.currentTimeMillis())
                     .commit() && pendingStateSaved;
@@ -1008,6 +1020,7 @@ public class ReceiverServerService extends Service {
         request.putExtra(EXTRA_SOURCE_URL, sourceUrl);
         request.putExtra(EXTRA_COMMAND, command);
         request.putExtra(EXTRA_OPEN_BROWSER, openBrowser);
+        request.putExtra(EXTRA_MAX_VIDEO_HEIGHT, maxVideoHeight);
         if (queueJson != null) request.putExtra(EXTRA_QUEUE_JSON, queueJson);
         request.putExtra("server_headers", incomingHeaders.toString());
         request.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
