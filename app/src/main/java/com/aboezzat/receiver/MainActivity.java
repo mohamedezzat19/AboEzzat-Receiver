@@ -7839,8 +7839,8 @@ public class MainActivity extends Activity {
                                     ? "اكتمل التخزين المؤقت: 100% — بدء التشغيل"
                                     : "بدء التشغيل بالبيانات المتاحة — استكمال التحميل أثناء التشغيل");
                         }
-                        // Start only after the measured buffer reaches its target; never
-                        // treat elapsed wall-clock time as completed buffered media.
+                        // Prefer the measured target; the bounded timeout fallback starts
+                        // only after a real minimum buffer is present.
                         setPlayerBufferingVisible(false);
                         player.play();
                         return;
