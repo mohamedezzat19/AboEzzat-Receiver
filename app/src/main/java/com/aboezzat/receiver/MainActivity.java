@@ -882,7 +882,7 @@ public class MainActivity extends Activity {
         gapless.setTextSize(16);
         gapless.setTextColor(Color.WHITE);
         gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
-        gapless.setChecked(settings.getBoolean("gapless_preload_enabled", false));
+        gapless.setChecked(settings.getBoolean("gapless_preload_enabled", true));
         content.addView(gapless);
 
         android.widget.TextView gaplessInfo = new android.widget.TextView(this);
@@ -1575,7 +1575,7 @@ public class MainActivity extends Activity {
                 androidx.media3.exoplayer.source.preload.DefaultPreloadManager.PreloadStatus> targetControl =
                 index -> {
                     SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
-                    if (!settings.getBoolean("gapless_preload_enabled", false)
+                    if (!settings.getBoolean("gapless_preload_enabled", true)
                             || index == null || index != managedQueuePreloadTargetIndex) return null;
                     long durationMs = settings.getLong("gapless_preload_duration_ms", 1500L);
                     if (settings.getBoolean("data_saver_enabled", false)) {
@@ -1722,7 +1722,7 @@ public class MainActivity extends Activity {
     private void refreshManagedQueuePreloadSources() {
         if (!managedQueueActive) return;
         SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
-        if (!settings.getBoolean("gapless_preload_enabled", false)) {
+        if (!settings.getBoolean("gapless_preload_enabled", true)) {
             if (managedQueuePreloadManager != null) {
                 clearFutureManagedQueuePreloads(managedQueueActive ? managedPlaybackQueueIndex : -1);
             }
@@ -1852,7 +1852,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 SharedPreferences settings = getSharedPreferences("receiver_settings", MODE_PRIVATE);
                 if (isFinishing() || isDestroyed() || preloadSession != managedQueueSessionId
-                        || !managedQueueActive || !settings.getBoolean("gapless_preload_enabled", false)
+                        || !managedQueueActive || !settings.getBoolean("gapless_preload_enabled", true)
                         || managedPlaybackQueueIndex + 1 != index) {
                     if (!result.isRecycled()) result.recycle();
                     return;
@@ -7779,6 +7779,7 @@ public class MainActivity extends Activity {
         if (playerBufferingText != null) {
             playerBufferingText.setText("جاري تجهيز الفيديو قبل التشغيل...");
         }
+        final long startupBufferStartedAtMs = android.os.SystemClock.elapsedRealtime();
         pendingStartupPlayback = new Runnable() {
             @Override public void run() {
                 synchronized (playerLock) {
@@ -7797,7 +7798,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     boolean live = player.isCurrentMediaItemLive();
-                    long targetBufferMs = live ? 5000L : 15000L;
+                    long targetBufferMs = live ? 3000L : 5000L;
                     long durationMs = player.getDuration();
                     if (durationMs != C.TIME_UNSET && durationMs > 0L) {
                         long remainingMs = Math.max(1000L, durationMs - player.getCurrentPosition());
@@ -7808,6 +7809,12 @@ public class MainActivity extends Activity {
                     int bufferPercent = (int) Math.min(100L,
                             (bufferedMs * 100L) / Math.max(1L, targetBufferMs));
                     boolean enoughBuffered = bufferedMs >= targetBufferMs;
+                    // Never hold startup indefinitely on streams that cannot fill the
+                    // preferred safety buffer. After 12 seconds, start once Media3 has
+                    // at least its normal 2.5-second playback buffer available.
+                    boolean minimumBufferReached = bufferedMs >= 2500L;
+                    boolean startupWaitExpired = android.os.SystemClock.elapsedRealtime()
+                            - startupBufferStartedAtMs >= 12000L;
                     if (playerBufferingProgress != null) {
                         playerBufferingProgress.setIndeterminate(false);
                         playerBufferingProgress.setProgress(bufferPercent);
@@ -7818,18 +7825,22 @@ public class MainActivity extends Activity {
                                 : "في انتظار وصول البيانات";
                         playerBufferingText.setText(state + ": " + bufferPercent + "%");
                     }
-                    if (enoughBuffered) {
+                    if (enoughBuffered || (startupWaitExpired && minimumBufferReached)) {
                         pendingStartupPlayback = null;
+                        boolean startedWithMinimumBuffer = !enoughBuffered;
                         Log.i(TAG, "Adaptive startup buffer ready: live=" + live + ", buffered="
-                                + bufferedMs + "ms, target=" + targetBufferMs + "ms");
+                                + bufferedMs + "ms, target=" + targetBufferMs + "ms, minimumFallback="
+                                + startedWithMinimumBuffer);
                         if (playerBufferingProgress != null) {
-                            playerBufferingProgress.setProgress(100);
+                            playerBufferingProgress.setProgress(enoughBuffered ? 100 : bufferPercent);
                         }
                         if (playerBufferingText != null) {
-                            playerBufferingText.setText("اكتمل التخزين المؤقت: 100% — بدء التشغيل");
+                            playerBufferingText.setText(enoughBuffered
+                                    ? "اكتمل التخزين المؤقت: 100% — بدء التشغيل"
+                                    : "بدء التشغيل بالبيانات المتاحة — استكمال التحميل أثناء التشغيل");
                         }
-                        // Start only after the measured buffer reaches its target; never
-                        // treat elapsed wall-clock time as completed buffered media.
+                        // Prefer the measured target; the bounded timeout fallback starts
+                        // only after a real minimum buffer is present.
                         setPlayerBufferingVisible(false);
                         player.play();
                         return;
