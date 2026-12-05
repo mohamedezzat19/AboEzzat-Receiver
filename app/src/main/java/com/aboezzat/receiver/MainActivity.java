@@ -44,6 +44,7 @@ import org.json.JSONObject;
 import okhttp3.OkHttpClient;
 
 import androidx.media3.common.MediaItem;
+import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.Player;
 import androidx.media3.common.PlaybackParameters;
 import androidx.media3.common.TrackSelectionParameters;
@@ -135,6 +136,11 @@ public class MainActivity extends Activity {
     private TextView receiverStatusText;
 
     private PlayerView playerView;
+    private View audioNowPlayingPanel;
+    private ImageView audioArtworkView;
+    private TextView audioTitleView;
+    private TextView audioArtistView;
+    private android.widget.ImageButton managedQueueNextButton;
     private FrameLayout playerBufferingOverlay;
     private TextView playerBufferingText;
     private android.widget.ProgressBar playerBufferingProgress;
@@ -1361,6 +1367,15 @@ public class MainActivity extends Activity {
                 && ("video".equals(type) || "audio".equals(type) || "image".equals(type));
     }
 
+    private void updateManagedQueueNextButton() {
+        if (managedQueueNextButton == null) return;
+        boolean hasNext = managedQueueActive && managedPlaybackQueueIndex >= 0
+                && managedPlaybackQueueIndex < managedPlaybackQueue.size() - 1;
+        managedQueueNextButton.setVisibility(hasNext ? View.VISIBLE : View.GONE);
+        managedQueueNextButton.setEnabled(hasNext);
+        managedQueueNextButton.setAlpha(hasNext ? 1.0f : 0.45f);
+    }
+
     private void cancelManagedPlaybackQueue() {
         managedQueueHandler.removeCallbacksAndMessages(null);
         managedQueueSessionId++;
@@ -1370,6 +1385,7 @@ public class MainActivity extends Activity {
         managedQueueExpectedPlayerUrl = "";
         managedPlaybackQueue.clear();
         managedPlaybackQueueIndex = -1;
+        updateManagedQueueNextButton();
     }
 
     private void startManagedPlaybackQueue(String queueJson) {
@@ -1418,6 +1434,7 @@ public class MainActivity extends Activity {
                 }
                 managedPlaybackQueue.add(new JSONObject(item.toString()));
             }
+            updateManagedQueueNextButton();
             if (managedPlaybackQueueIndex < 0) {
                 boolean alreadyWaitingForCurrent = managedQueueActive
                         && managedQueueCurrentItemStarted && !appendAfterCurrentPlayback;
@@ -1465,6 +1482,7 @@ public class MainActivity extends Activity {
             managedQueueActive = false;
             managedPlaybackQueue.clear();
             managedPlaybackQueueIndex = -1;
+            updateManagedQueueNextButton();
             managedQueueHandler.removeCallbacksAndMessages(null);
             Toast.makeText(this, "انتهت قائمة التشغيل", Toast.LENGTH_SHORT).show();
             return;
@@ -1474,6 +1492,7 @@ public class MainActivity extends Activity {
         managedQueueCurrentItemStarted = false;
         managedQueueExpectedPlayerUrl = "";
         JSONObject item = managedPlaybackQueue.get(managedPlaybackQueueIndex);
+        updateManagedQueueNextButton();
         java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
         JSONObject headerJson = item.optJSONObject("headers");
         if (headerJson != null) {
@@ -1508,6 +1527,7 @@ public class MainActivity extends Activity {
         if (!managedQueueActive || managedQueueItemAdvanced) return;
         managedQueueItemAdvanced = true;
         managedPlaybackQueueIndex++;
+        updateManagedQueueNextButton();
         if (managedPlaybackQueueIndex >= managedPlaybackQueue.size()) {
             managedQueueActive = false;
             managedPlaybackQueue.clear();
@@ -2174,6 +2194,43 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
+        // Audio-only playback gets a proper now-playing surface instead of a blank video canvas.
+        LinearLayout audioPanel = new LinearLayout(this);
+        audioPanel.setOrientation(LinearLayout.VERTICAL);
+        audioPanel.setGravity(Gravity.CENTER);
+        audioPanel.setPadding(dp(24), dp(24), dp(24), dp(24));
+        audioPanel.setBackgroundColor(Color.rgb(8, 15, 30));
+        audioPanel.setClickable(false);
+        audioArtworkView = new ImageView(this);
+        audioArtworkView.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        audioArtworkView.setImageResource(android.R.drawable.ic_media_play);
+        audioArtworkView.setColorFilter(Color.WHITE);
+        GradientDrawable artworkBackground = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(19, 105, 132), Color.rgb(43, 48, 83)});
+        artworkBackground.setCornerRadius(dp(22));
+        audioArtworkView.setBackground(artworkBackground);
+        audioArtworkView.setClipToOutline(true);
+        LinearLayout.LayoutParams artworkParams = new LinearLayout.LayoutParams(dp(220), dp(220));
+        artworkParams.bottomMargin = dp(24);
+        audioPanel.addView(audioArtworkView, artworkParams);
+        audioTitleView = makeText("يتم الآن تشغيل مقطع صوتي", 22, Color.WHITE, true);
+        audioTitleView.setGravity(Gravity.CENTER);
+        audioTitleView.setMaxLines(2);
+        audioPanel.addView(audioTitleView, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        audioArtistView = makeText("أبو عزت ريسيفر", 15, 0xFF9FB2CC, false);
+        audioArtistView.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams artistParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        artistParams.topMargin = dp(8);
+        audioPanel.addView(audioArtistView, artistParams);
+        audioNowPlayingPanel = audioPanel;
+        audioNowPlayingPanel.setVisibility(View.GONE);
+        FrameLayout.LayoutParams audioPanelParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        root.addView(audioNowPlayingPanel, audioPanelParams);
+
         // Clear on-screen feedback while Media3 fills the startup/rebuffer safety buffer.
         playerBufferingOverlay = new FrameLayout(this);
         playerBufferingOverlay.setVisibility(View.GONE);
@@ -2309,6 +2366,13 @@ public class MainActivity extends Activity {
             playerDownloadControlButton = playerView.findViewById(R.id.abo_player_download);
             playerSettingsControlButton = playerView.findViewById(R.id.abo_player_settings);
             playerRepeatControlButton = playerView.findViewById(R.id.abo_player_repeat);
+            managedQueueNextButton = playerView.findViewById(R.id.abo_queue_next);
+            if (managedQueueNextButton != null) {
+                managedQueueNextButton.setOnClickListener(v -> {
+                    if (managedQueueActive) advanceManagedQueue();
+                });
+            }
+            updateManagedQueueNextButton();
             if (playerSubtitleControlButton != null) {
                 playerSubtitleControlButton.setOnClickListener(v -> showSubtitleOptionsDialog());
             }
@@ -2348,6 +2412,7 @@ public class MainActivity extends Activity {
                 playerSubtitleControlButton.setVisibility(controlsVisible && currentPlaybackHasVideo
                         ? View.VISIBLE : View.GONE);
             }
+            updateManagedQueueNextButton();
         });
         // Give every native controller button the same remote-focus treatment.
         playerView.post(this::stylePlayerControllerFocus);
@@ -6772,6 +6837,10 @@ public class MainActivity extends Activity {
             managedQueueExpectedPlayerUrl = "";
         }
         currentPlaybackHasVideo = mediaUrl != null && !mediaUrl.trim().isEmpty() && !isImageUrl(mediaUrl);
+        if (audioNowPlayingPanel != null) {
+            audioNowPlayingPanel.setVisibility(currentPlaybackHasVideo ? View.GONE : View.VISIBLE);
+            if (!currentPlaybackHasVideo) updateAudioNowPlaying(null);
+        }
         currentPlaybackAudioUrl = audioUrl == null ? "" : audioUrl;
         if (!currentPlaybackHasVideo && currentPlaybackAudioUrl.isEmpty()) currentPlaybackAudioUrl = playbackUrl;
         java.util.Map<String, String> effectiveHeaders = requestHeaders == null
@@ -6847,7 +6916,7 @@ public class MainActivity extends Activity {
                             .setLoadControl(new DefaultLoadControl.Builder()
                                     // Low startup threshold keeps fast direct links responsive.
                                     // YouTube is separately held until its adaptive 8-second startup buffer is ready.
-                                    .setBufferDurationsMs(20000, 120000, 2500, 8000)
+                                    .setBufferDurationsMs(30000, 120000, 5000, 15000)
                                     .build())
                             .build();
                     applySavedPlayerSettings();
@@ -6877,6 +6946,11 @@ public class MainActivity extends Activity {
                             } else {
                                 persistExtractionState();
                             }
+                        }
+
+                        @Override
+                        public void onMediaMetadataChanged(MediaMetadata mediaMetadata) {
+                            if (!currentPlaybackHasVideo) updateAudioNowPlaying(mediaMetadata);
                         }
 
                         @Override
@@ -7173,7 +7247,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     boolean live = player.isCurrentMediaItemLive();
-                    long targetBufferMs = live ? 4000L : 8000L;
+                    long targetBufferMs = live ? 5000L : 15000L;
                     long durationMs = player.getDuration();
                     if (durationMs != C.TIME_UNSET && durationMs > 0L) {
                         long remainingMs = Math.max(1000L, durationMs - player.getCurrentPosition());
@@ -7215,6 +7289,42 @@ public class MainActivity extends Activity {
             }
         };
         startupBufferHandler.post(pendingStartupPlayback);
+    }
+
+    private void updateAudioNowPlaying(MediaMetadata metadata) {
+        if (audioNowPlayingPanel == null || audioTitleView == null || audioArtistView == null) return;
+        CharSequence title = metadata == null ? null : metadata.title;
+        CharSequence artist = metadata == null ? null : metadata.artist;
+        CharSequence album = metadata == null ? null : metadata.albumTitle;
+        String fallback = "مقطع صوتي";
+        try {
+            String fileName = getUrlDeclaredFilename(currentPlaybackUrl);
+            if (fileName == null || fileName.trim().isEmpty()) {
+                String segment = Uri.parse(currentPlaybackUrl).getLastPathSegment();
+                fileName = segment == null ? "" : segment;
+            }
+            if (fileName != null && !fileName.trim().isEmpty()) {
+                fallback = URLDecoder.decode(fileName, "UTF-8");
+                int dot = fallback.lastIndexOf('.');
+                if (dot > 0) fallback = fallback.substring(0, dot);
+                fallback = fallback.replace('_', ' ').replace('-', ' ').trim();
+            }
+        } catch (Exception ignored) { }
+        audioTitleView.setText(title == null || title.toString().trim().isEmpty()
+                ? fallback : title.toString());
+        String byline = artist == null ? "" : artist.toString().trim();
+        if (album != null && !album.toString().trim().isEmpty()) {
+            byline = byline.isEmpty() ? album.toString() : byline + " • " + album;
+        }
+        audioArtistView.setText(byline.isEmpty() ? "يتم تشغيل الصوت الآن" : byline);
+        if (audioArtworkView != null && metadata != null && metadata.artworkData != null
+                && metadata.artworkData.length > 0) {
+            Bitmap cover = BitmapFactory.decodeByteArray(metadata.artworkData, 0, metadata.artworkData.length);
+            if (cover != null) {
+                audioArtworkView.clearColorFilter();
+                audioArtworkView.setImageBitmap(cover);
+            }
+        }
     }
 
     private void setPlayerBufferingVisible(boolean visible) {
