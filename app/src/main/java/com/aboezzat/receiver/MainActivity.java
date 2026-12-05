@@ -871,6 +871,47 @@ public class MainActivity extends Activity {
         content.setOrientation(android.widget.LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(14), dp(20), dp(10));
 
+        android.widget.CheckBox gapless = new android.widget.CheckBox(this);
+        gapless.setText("تحميل مسبق محدود للعنصر التالي (Gapless)");
+        gapless.setTextSize(16);
+        gapless.setTextColor(Color.WHITE);
+        gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        gapless.setChecked(settings.getBoolean("gapless_preload_enabled", false));
+        content.addView(gapless);
+
+        android.widget.TextView gaplessInfo = new android.widget.TextView(this);
+        gaplessInfo.setText("يجهّز جزءًا صغيرًا من أقرب فيديو أو صوت تالٍ فقط، ولا ينزّل الفيديو كاملًا. الصور لا تُحمّل مسبقًا.");
+        gaplessInfo.setTextColor(Color.rgb(151, 183, 207));
+        gaplessInfo.setTextSize(13);
+        gaplessInfo.setPadding(0, dp(2), 0, dp(8));
+        content.addView(gaplessInfo);
+
+        android.widget.TextView preloadTitle = new android.widget.TextView(this);
+        preloadTitle.setText("حجم الجزء المسبق");
+        preloadTitle.setTextColor(Color.WHITE);
+        preloadTitle.setTextSize(15);
+        content.addView(preloadTitle);
+
+        android.widget.RadioGroup preloadGroup = new android.widget.RadioGroup(this);
+        preloadGroup.setOrientation(android.widget.RadioGroup.VERTICAL);
+        long savedDuration = settings.getLong("gapless_preload_duration_ms", 1500L);
+        long[] durations = {750L, 1500L, 2500L};
+        String[] durationLabels = {"اقتصادي — أقل من ثانية", "متوازن — ثانية ونصف", "أكبر — ثانيتان ونصف"};
+        int preloadCheckedId = View.NO_ID;
+        for (int i = 0; i < durations.length; i++) {
+            android.widget.RadioButton option = new android.widget.RadioButton(this);
+            option.setId(View.generateViewId());
+            option.setText(durationLabels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setTag(durations[i]);
+            preloadGroup.addView(option);
+            if (durations[i] == savedDuration) preloadCheckedId = option.getId();
+        }
+        if (preloadCheckedId == View.NO_ID) preloadCheckedId = preloadGroup.getChildAt(1).getId();
+        preloadGroup.check(preloadCheckedId);
+        content.addView(preloadGroup);
+
         android.widget.CheckBox saver = new android.widget.CheckBox(this);
         saver.setText("تفعيل وضع توفير البيانات");
         saver.setTextSize(17);
@@ -922,14 +963,25 @@ public class MainActivity extends Activity {
                     if (selected != null && selected.getTag() instanceof Integer) {
                         selectedHeight = (Integer) selected.getTag();
                     }
+                    long selectedPreloadDuration = 1500L;
+                    int selectedPreloadId = preloadGroup.getCheckedRadioButtonId();
+                    android.widget.RadioButton selectedPreload = preloadGroup.findViewById(selectedPreloadId);
+                    if (selectedPreload != null && selectedPreload.getTag() instanceof Long) {
+                        selectedPreloadDuration = (Long) selectedPreload.getTag();
+                    }
                     settings.edit()
+                            .putBoolean("gapless_preload_enabled", gapless.isChecked())
+                            .putLong("gapless_preload_duration_ms", selectedPreloadDuration)
                             .putBoolean("data_saver_enabled", saver.isChecked())
                             .putInt("data_saver_max_video_height", selectedHeight)
                             .apply();
                     applyDataSaverTrackLimit();
-                    Toast.makeText(this, saver.isChecked()
-                            ? "تم تفعيل توفير البيانات بحد " + selectedHeight + "p"
-                            : "تم إيقاف توفير البيانات", Toast.LENGTH_SHORT).show();
+                    refreshManagedQueuePreloadSources();
+                    String message = (gapless.isChecked() ? "التحميل المسبق مفعّل" : "التحميل المسبق متوقف")
+                            + " • " + (saver.isChecked()
+                            ? "توفير البيانات حتى " + selectedHeight + "p"
+                            : "توفير البيانات متوقف");
+                    Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
@@ -7311,10 +7363,10 @@ public class MainActivity extends Activity {
 
                         DefaultMediaSourceFactory factory = createMediaSourceFactory(requestHeaders);
 
-                        MediaSource videoSource =
-                                factory.createMediaSource(
-                                        createPlaybackMediaItem(playbackUrl)
-                                );
+                        MediaItem videoItem = createPlaybackMediaItem(playbackUrl);
+                        MediaSource preloadedVideo = getManagedQueuePreloadedSource(playbackUrl);
+                        MediaSource videoSource = preloadedVideo != null
+                                ? preloadedVideo : factory.createMediaSource(videoItem);
 
                         MediaSource audioSource =
                                 factory.createMediaSource(
@@ -7331,8 +7383,10 @@ public class MainActivity extends Activity {
                         player.setMediaSource(merged);
 
                     } else {
-                        player.setMediaSource(createMediaSourceFactory(requestHeaders)
-                                .createMediaSource(createPlaybackMediaItem(playbackUrl)));
+                        MediaSource preloaded = getManagedQueuePreloadedSource(playbackUrl);
+                        player.setMediaSource(preloaded != null ? preloaded
+                                : createMediaSourceFactory(requestHeaders)
+                                        .createMediaSource(createPlaybackMediaItem(playbackUrl)));
                     }
 
                     int requestedMaxHeight = pendingRemoteMaxVideoHeight;
@@ -9053,7 +9107,9 @@ public class MainActivity extends Activity {
                 savePlaybackPositionLocked();
                 player.stop();
                 player.clearMediaItems();
-                player.setMediaItem(MediaItem.fromUri(audioUrl));
+                MediaSource preloadedAudio = getManagedQueuePreloadedSource(audioUrl);
+                if (preloadedAudio != null) player.setMediaSource(preloadedAudio);
+                else player.setMediaItem(MediaItem.fromUri(audioUrl));
                 if (managedQueueActive && managedQueueCurrentItemStarted) {
                     managedQueueExpectedPlayerUrl = player.getCurrentMediaItem() != null
                             && player.getCurrentMediaItem().localConfiguration != null
@@ -9428,6 +9484,11 @@ public class MainActivity extends Activity {
             fallbackWebView.stopLoading();
             fallbackWebView.destroy();
             fallbackWebView = null;
+        }
+        if (managedQueuePreloadManager != null) {
+            managedQueuePreloadManager.release();
+            managedQueuePreloadManager = null;
+            managedQueuePreloadManagerBuilder = null;
         }
         synchronized (playerLock) {
             if (player != null) {
