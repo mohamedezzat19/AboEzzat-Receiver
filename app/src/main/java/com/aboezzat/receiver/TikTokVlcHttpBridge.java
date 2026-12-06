@@ -308,6 +308,9 @@ final class TikTokVlcHttpBridge implements Closeable {
         Request.Builder builder = new Request.Builder().url(url)
                 .header("User-Agent", VLC_USER_AGENT)
                 .header("Accept-Encoding", "identity");
+        // The FFmpeg request terminates at the loopback bridge, so its User-Agent
+        // never reaches TikTok. Forward the captured page/session UA upstream.
+        putSourceHeader(builder, "user-agent", "User-Agent", 2048);
         putSourceHeader(builder, "accept", "Accept", 2048);
         putSourceHeader(builder, "accept-language", "Accept-Language", 2048);
         putSourceHeader(builder, "referer", "Referer", 2048);
