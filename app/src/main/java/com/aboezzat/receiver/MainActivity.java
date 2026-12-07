@@ -2512,26 +2512,107 @@ public class MainActivity extends Activity {
 
     private void showDeviceModePicker(boolean firstRun) {
         if (isFinishing() || isDestroyed()) return;
-        boolean defaultTv = prefsForDeviceMode().getString(
-                "device_presentation_mode", isTelevisionHardware() ? "tv" : "phone").equals("tv");
-        String[] modes = {"📱 الهاتف واللمس", "📺 التلفزيون والريموت"};
-        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+
+        final int navy = Color.rgb(13, 29, 53);
+        final int card = Color.rgb(25, 49, 79);
+        final int cyan = Color.rgb(0, 205, 235);
+        final int white = Color.rgb(248, 252, 255);
+        final int muted = Color.rgb(174, 198, 218);
+
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(8), dp(18), dp(12));
+        content.setBackgroundColor(navy);
+
+        android.widget.TextView intro = new android.widget.TextView(this);
+        intro.setText(firstRun
+                ? "اختار الجهاز اللي هتشغّل عليه أبو عزت ريسيفر. الاختيار بيتحفظ وتقدر تغيّره بعد كده من الإعدادات."
+                : "اختار الواجهة وطريقة التحكم المناسبة لجهازك.");
+        intro.setTextColor(white);
+        intro.setTextSize(16);
+        intro.setGravity(Gravity.CENTER);
+        intro.setPadding(dp(4), dp(4), dp(4), dp(16));
+        content.addView(intro, new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(firstRun ? "اختار طريقة استخدام الريسيفر" : "تغيير وضع العرض")
-                .setMessage(firstRun
-                        ? "اختار الجهاز اللي هتشغّل عليه أبو عزت ريسيفر. تقدر تغيّر الاختيار بعد كده من الإعدادات."
-                        : "اختار الواجهة وطريقة التحكم المناسبة لجهازك.")
-                .setSingleChoiceItems(modes, defaultTv ? 1 : 0, (dialog, which) -> {
-                    String mode = which == 1 ? "tv" : "phone";
-                    prefsForDeviceMode().edit()
-                            .putString("device_presentation_mode", mode)
-                            .putBoolean("device_presentation_mode_selected", true)
-                            .apply();
-                    dialog.dismiss();
-                    recreate();
-                })
-                .setCancelable(!firstRun);
-        if (!firstRun) builder.setNegativeButton("إلغاء", null);
-        builder.show();
+                .setView(content)
+                .setCancelable(!firstRun)
+                .create();
+
+        String currentMode = prefsForDeviceMode().getString(
+                "device_presentation_mode", isTelevisionHardware() ? "tv" : "phone");
+
+        android.widget.TextView phoneOption = new android.widget.TextView(this);
+        phoneOption.setText("📱  وضع الهاتف واللمس\n\nاستخدام باللمس المباشر، بدون مؤشر ريموت أو مربعات تركيز");
+        phoneOption.setTextColor(white);
+        phoneOption.setTextSize(16);
+        phoneOption.setGravity(Gravity.CENTER_VERTICAL);
+        phoneOption.setPadding(dp(18), dp(14), dp(18), dp(14));
+        phoneOption.setMinHeight(dp(88));
+        phoneOption.setFocusable(true);
+        phoneOption.setClickable(true);
+        android.graphics.drawable.GradientDrawable phoneBg = new android.graphics.drawable.GradientDrawable();
+        phoneBg.setColor(card);
+        phoneBg.setCornerRadius(dp(14));
+        phoneBg.setStroke(dp("phone".equals(currentMode) ? 2 : 1),
+                "phone".equals(currentMode) ? cyan : Color.rgb(75, 105, 135));
+        phoneOption.setBackground(phoneBg);
+        content.addView(phoneOption, new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        android.widget.TextView tvOption = new android.widget.TextView(this);
+        tvOption.setText("📺  وضع التلفزيون والريموت\n\nتنقّل بالأسهم وزر OK والرجوع، مناسب للشاشات الكبيرة");
+        tvOption.setTextColor(white);
+        tvOption.setTextSize(16);
+        tvOption.setGravity(Gravity.CENTER_VERTICAL);
+        tvOption.setPadding(dp(18), dp(14), dp(18), dp(14));
+        tvOption.setMinHeight(dp(88));
+        tvOption.setFocusable(true);
+        tvOption.setClickable(true);
+        android.graphics.drawable.GradientDrawable tvBg = new android.graphics.drawable.GradientDrawable();
+        tvBg.setColor(card);
+        tvBg.setCornerRadius(dp(14));
+        tvBg.setStroke(dp("tv".equals(currentMode) ? 2 : 1),
+                "tv".equals(currentMode) ? cyan : Color.rgb(75, 105, 135));
+        tvOption.setBackground(tvBg);
+        android.widget.LinearLayout.LayoutParams tvParams = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tvParams.topMargin = dp(12);
+        content.addView(tvOption, tvParams);
+
+        android.view.View.OnClickListener chooseMode = view -> {
+            String mode = view == tvOption ? "tv" : "phone";
+            prefsForDeviceMode().edit()
+                    .putString("device_presentation_mode", mode)
+                    .putBoolean("device_presentation_mode_selected", true)
+                    .apply();
+            dialog.dismiss();
+            recreate();
+        };
+        phoneOption.setOnClickListener(chooseMode);
+        tvOption.setOnClickListener(chooseMode);
+
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(navy));
+                int width = Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(440));
+                dialog.getWindow().setLayout(Math.max(dp(280), width),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            phoneOption.requestFocus();
+        });
+        if (!firstRun) {
+            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, "إغلاق",
+                    (d, which) -> dialog.dismiss());
+        }
+        dialog.show();
+        if (!firstRun) {
+            android.widget.Button close = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (close != null) close.setTextColor(muted);
+        }
     }
 
     private SharedPreferences prefsForDeviceMode() {
