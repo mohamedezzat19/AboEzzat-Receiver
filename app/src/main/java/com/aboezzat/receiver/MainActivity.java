@@ -2721,7 +2721,7 @@ public class MainActivity extends Activity {
 
         // Replace only the embedded greeting text; the original gold/navy artwork stays unchanged.
         welcomeGreetingOverlay = new TextView(this);
-        welcomeGreetingOverlay.setText("أهلاً بك يا أبو آدم");
+        welcomeGreetingOverlay.setText("أهلاً بك يا أبو عزت");
         welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -2774,7 +2774,7 @@ public class MainActivity extends Activity {
                 ));
 
         TextView heading = makeText(
-                "أهلاً بك يا أبو آدم",
+                "أهلاً بك يا أبو عزت",
                 15,
                 Color.WHITE,
                 true
@@ -10101,6 +10101,8 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         final float[] rotation = {prefs.getFloat(prefix + "rotation", 0f)};
         final float[] zoom = {prefs.getFloat(prefix + "zoom", 1f)};
+        final float[] panX = {prefs.getFloat(prefix + "pan_x", 0f)};
+        final float[] panY = {prefs.getFloat(prefix + "pan_y", 0f)};
         int size = dp(220);
         FrameLayout previewFrame = new FrameLayout(this);
         android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
@@ -10118,7 +10120,33 @@ public class MainActivity extends Activity {
             preview.setRotation(rotation[0]);
             preview.setScaleX(zoom[0]);
             preview.setScaleY(zoom[0]);
+            preview.setTranslationX(panX[0]);
+            preview.setTranslationY(panY[0]);
         };
+        // Drag the image itself to center the face inside the circular crop.
+        previewFrame.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    view.setTag(new float[]{event.getRawX(), event.getRawY(), panX[0], panY[0]});
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    Object dragState = view.getTag();
+                    if (dragState instanceof float[]) {
+                        float[] start = (float[]) dragState;
+                        float limit = dp(110);
+                        panX[0] = Math.max(-limit, Math.min(limit, start[2] + event.getRawX() - start[0]));
+                        panY[0] = Math.max(-limit, Math.min(limit, start[3] + event.getRawY() - start[1]));
+                        applyPreview.run();
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    view.performClick();
+                    return true;
+                default:
+                    return true;
+            }
+        });
         applyPreview.run();
 
         android.widget.LinearLayout content = new android.widget.LinearLayout(this);
@@ -10127,7 +10155,7 @@ public class MainActivity extends Activity {
         content.setPadding(dp(16), dp(12), dp(16), dp(12));
         content.addView(previewFrame, new android.widget.LinearLayout.LayoutParams(size, size));
         TextView hint = new TextView(this);
-        hint.setText("ظبّط اتجاه الصورة وحجمها داخل الإطار الدائري، ثم اضغط حفظ.");
+        hint.setText("اسحب الصورة بإصبعك لتوسيط الوجه، واستخدم أزرار التدوير والتكبير، ثم اضغط حفظ.");
         hint.setTextColor(Color.rgb(215, 224, 235));
         hint.setTextSize(14);
         hint.setGravity(Gravity.CENTER);
@@ -10164,7 +10192,9 @@ public class MainActivity extends Activity {
                 .setPositiveButton("حفظ", (d, which) -> {
                     prefs.edit().putString(prefix + "uri", uri.toString())
                             .putFloat(prefix + "rotation", rotation[0])
-                            .putFloat(prefix + "zoom", zoom[0]).apply();
+                            .putFloat(prefix + "zoom", zoom[0])
+                            .putFloat(prefix + "pan_x", panX[0])
+                            .putFloat(prefix + "pan_y", panY[0]).apply();
                     applySavedPortrait(welcomePortrait ? welcomePortraitImage : persistentBrandPortrait,
                             welcomePortrait);
                     if (welcomePortrait) {
@@ -10193,6 +10223,8 @@ public class MainActivity extends Activity {
             float zoom = prefs.getFloat(prefix + "zoom", 1f);
             target.setScaleX(zoom);
             target.setScaleY(zoom);
+            target.setTranslationX(prefs.getFloat(prefix + "pan_x", 0f));
+            target.setTranslationY(prefs.getFloat(prefix + "pan_y", 0f));
         } catch (Exception e) {
             Log.w(TAG, "Could not restore saved portrait", e);
         }
