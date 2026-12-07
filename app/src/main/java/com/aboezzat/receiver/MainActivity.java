@@ -4682,7 +4682,9 @@ public class MainActivity extends Activity {
                 browserBody = body;
                 body.addView(fallbackWebView, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-                ensureTvVirtualCursor();
+                // The virtual pointer is reserved for Android TV remotes.
+                // Phones and tablets use native WebView touch input directly.
+                if (isTelevisionDevice()) ensureTvVirtualCursor();
             }
             browserOverlay.setVisibility(View.VISIBLE);
             browserOverlay.bringToFront();
@@ -4691,7 +4693,11 @@ public class MainActivity extends Activity {
             browserHomePanel.setVisibility(View.GONE);
             fallbackWebView.setVisibility(View.VISIBLE);
             browserAddress.setSelection(browserAddress.getText().length());
-            browserAddress.requestFocus();
+            if (isTelevisionDevice()) browserAddress.requestFocus();
+            else {
+                browserAddress.clearFocus();
+                fallbackWebView.requestFocus(View.FOCUS_DOWN);
+            }
         }
     }
 
@@ -4778,7 +4784,7 @@ public class MainActivity extends Activity {
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
-        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255, 197, 74)));
+        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(86, 132, 255)));
         browserProgress.setVisibility(View.GONE);
         page.addView(browserProgress, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
@@ -4813,7 +4819,7 @@ public class MainActivity extends Activity {
         button.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(43, 66, 108) : Color.rgb(20, 34, 61),
-                    focused ? Color.rgb(255, 212, 0) : Color.rgb(86, 132, 255), 12, focused));
+                    focused ? Color.rgb(105, 185, 255) : Color.rgb(86, 132, 255), 12, focused));
             v.setScaleX(focused ? 1.06f : 1f);
             v.setScaleY(focused ? 1.06f : 1f);
             v.setElevation(focused ? dp(12) : dp(3));
@@ -4964,7 +4970,7 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(35, 58, 91) : Color.rgb(16, 31, 54),
-                    focused ? Color.rgb(255, 212, 0) : Color.rgb(53, 82, 126), 16, focused));
+                    focused ? Color.rgb(105, 185, 255) : Color.rgb(53, 82, 126), 16, focused));
             v.setScaleX(focused ? 1.05f : 1f);
             v.setScaleY(focused ? 1.05f : 1f);
         });
@@ -5566,6 +5572,18 @@ public class MainActivity extends Activity {
         if (fallbackWebView == null) {
             fallbackWebView = new WebView(this);
             fallbackWebView.setBackgroundColor(Color.BLACK);
+            fallbackWebView.setClickable(true);
+            fallbackWebView.setFocusable(true);
+            fallbackWebView.setFocusableInTouchMode(true);
+            // Keep native taps, scrolling, long-press, and text selection available.
+            // Returning false lets WebView handle the complete touch gesture itself.
+            fallbackWebView.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    view.requestFocus();
+                    if (browserAddress != null) browserAddress.clearFocus();
+                }
+                return false;
+            });
             WebSettings settings = fallbackWebView.getSettings();
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 settings.setSafeBrowsingEnabled(true);
@@ -5585,20 +5603,20 @@ public class MainActivity extends Activity {
             settings.setDomStorageEnabled(true);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setLoadsImagesAutomatically(true);
-            // TV-friendly layout: scale desktop-sized pages down to the screen and
-            // use a readable but compact default zoom for D-pad navigation.
-            settings.setUseWideViewPort(true);
-            settings.setLoadWithOverviewMode(true);
-            // Request the desktop website layout on TV instead of the narrow phone layout.
-            // Keep this isolated to the fallback browser; media extraction/playback is unchanged.
-            settings.setUserAgentString(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                    .getBoolean("desktop", true)
+            // Use a responsive mobile layout on phones by default. Desktop mode is
+            // retained when explicitly enabled in browser settings, and remains the
+            // default on Android TV where D-pad navigation needs desktop-sized pages.
+            boolean desktopLayout = isTelevisionDevice()
+                    || getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                            .getBoolean("desktop", false);
+            settings.setUseWideViewPort(desktopLayout);
+            settings.setLoadWithOverviewMode(isTelevisionDevice());
+            settings.setUserAgentString(desktopLayout
                     ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                     : WebSettings.getDefaultUserAgent(this));
-            // Keep the fallback browser compact on TV screens; users can still
-            // zoom in with the remote when a particular site needs it.
-            settings.setTextZoom(85);
-            fallbackWebView.setInitialScale(75);
+            settings.setTextZoom(isTelevisionDevice() ? 85 : 100);
+            if (isTelevisionDevice()) fallbackWebView.setInitialScale(75);
+            else fallbackWebView.setInitialScale(0);
             settings.setSupportZoom(true);
             settings.setBuiltInZoomControls(true);
             settings.setDisplayZoomControls(false);
@@ -5913,7 +5931,8 @@ public class MainActivity extends Activity {
         fallbackWebView.requestFocus(View.FOCUS_DOWN);
         fallbackWebView.loadUrl(pageUrl);
         keepPersistentBrandBadgeOnTop();
-        Toast.makeText(this, "تعذّر استخراج رابط مباشر؛ جارٍ تجربة تشغيل صفحة الفيديو", Toast.LENGTH_LONG).show();
+        // Opening a normal browser page is not a media-extraction failure.
+        // Avoid showing a misleading failure toast every time the browser opens.
     }
 
     private void openRequestedPopup(WebView popup) {
