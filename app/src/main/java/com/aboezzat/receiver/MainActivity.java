@@ -129,8 +129,14 @@ public class MainActivity extends Activity {
     private LinearLayout welcomeScreen;
 
     private ImageView welcomeBackground;
+    private FrameLayout welcomePortraitFrame;
+    private ImageView welcomePortraitImage;
+    private TextView welcomeGreetingOverlay;
     // Persistent circular brand portrait: uses the standalone app icon artwork.
     private FrameLayout persistentBrandBadge;
+    private ImageView persistentBrandPortrait;
+    private static final int REQUEST_WELCOME_PORTRAIT = 8810;
+    private static final int REQUEST_BRAND_PORTRAIT = 8811;
     private LinearLayout connectionCard;
     private TextView ipText;
     private TextView receiverStatusText;
@@ -766,7 +772,9 @@ public class MainActivity extends Activity {
                 "ℹ  معلومات الإصدار",
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
                 "🔐  إظهار كود الربط مع كاست",
-                "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف")
+                "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
+                "🖼️  تغيير الصورة الكبيرة",
+                "👤  تغيير الصورة الصغيرة"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -795,7 +803,9 @@ public class MainActivity extends Activity {
                 },
                 () -> configureAutoForegroundPlayback(),
                 () -> showSharePairingCode(),
-                () -> showDeviceModePicker(false)
+                () -> showDeviceModePicker(false),
+                () -> chooseCustomPortrait(true),
+                () -> chooseCustomPortrait(false)
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -2428,6 +2438,8 @@ public class MainActivity extends Activity {
         // Use the standalone app icon artwork, not the welcome image containing text.
         portrait.setImageResource(R.drawable.app_icon);
         portrait.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        persistentBrandPortrait = portrait;
+        applySavedPortrait(portrait, false);
         android.graphics.drawable.GradientDrawable circularClip =
                 new android.graphics.drawable.GradientDrawable();
         circularClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);
@@ -2654,6 +2666,34 @@ public class MainActivity extends Activity {
 
         welcomeImageParams.topMargin = dp(8);
         root.addView(welcomeBackground, welcomeImageParams);
+
+        // The portrait is a separate circular layer over the portrait aperture in
+        // welcome_background.png. This keeps the original artwork and gold frame intact.
+        welcomePortraitFrame = new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable portraitClip = new android.graphics.drawable.GradientDrawable();
+        portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        portraitClip.setColor(Color.TRANSPARENT);
+        welcomePortraitFrame.setBackground(portraitClip);
+        welcomePortraitFrame.setClipToOutline(true);
+        welcomePortraitImage = new ImageView(this);
+        welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        welcomePortraitFrame.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        welcomePortraitFrame.setVisibility(View.GONE);
+        root.addView(welcomePortraitFrame, new FrameLayout.LayoutParams(1, 1));
+        welcomeBackground.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                updateWelcomePortraitBounds());
+
+        // Replace only the embedded greeting text; the original gold/navy artwork stays unchanged.
+        welcomeGreetingOverlay = new TextView(this);
+        welcomeGreetingOverlay.setText("أهلاً بك يا أبو آدم");
+        welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
+        welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
+        welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        welcomeGreetingOverlay.setGravity(Gravity.CENTER);
+        welcomeGreetingOverlay.setBackgroundColor(Color.rgb(5, 18, 35));
+        root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
+        welcomeBackground.post(this::updateWelcomePortraitBounds);
 
         welcomeScreen = new LinearLayout(this);
         welcomeScreen.setVisibility(View.GONE);
@@ -9957,6 +9997,155 @@ public class MainActivity extends Activity {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 if (!isFinishing() && !isDestroyed()) showPlaybackHistory();
             }, 120L);
+        }
+    }
+
+    private void updateWelcomePortraitBounds() {
+        if (root == null || welcomeBackground == null) return;
+        int width = welcomeBackground.getWidth();
+        int height = welcomeBackground.getHeight();
+        if (width <= 0 || height <= 0) return;
+        int diameter = Math.round(width * 0.334f);
+        FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
+        portraitParams.leftMargin = Math.round(width * 0.317f);
+        portraitParams.topMargin = welcomeBackground.getTop() + Math.round(height * 0.135f);
+        welcomePortraitFrame.setLayoutParams(portraitParams);
+        int greetingWidth = Math.round(width * 0.50f);
+        int greetingHeight = Math.round(height * 0.105f);
+        FrameLayout.LayoutParams greetingParams = new FrameLayout.LayoutParams(greetingWidth, greetingHeight);
+        greetingParams.leftMargin = Math.round(width * 0.25f);
+        greetingParams.topMargin = welcomeBackground.getTop() + Math.round(height * 0.615f);
+        welcomeGreetingOverlay.setLayoutParams(greetingParams);
+        welcomePortraitFrame.bringToFront();
+        welcomeGreetingOverlay.bringToFront();
+        if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+    }
+
+    private void chooseCustomPortrait(boolean welcomePortrait) {
+        try {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(intent, welcomePortrait ? REQUEST_WELCOME_PORTRAIT : REQUEST_BRAND_PORTRAIT);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذّر فتح معرض الصور", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if ((requestCode != REQUEST_WELCOME_PORTRAIT && requestCode != REQUEST_BRAND_PORTRAIT)
+                || resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        Uri uri = data.getData();
+        try {
+            getContentResolver().takePersistableUriPermission(uri,
+                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (Exception ignored) { }
+        showPortraitEditor(uri, requestCode == REQUEST_WELCOME_PORTRAIT);
+    }
+
+    private void showPortraitEditor(Uri uri, boolean welcomePortrait) {
+        final String prefix = welcomePortrait ? "welcome_portrait_" : "brand_portrait_";
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        final float[] rotation = {prefs.getFloat(prefix + "rotation", 0f)};
+        final float[] zoom = {prefs.getFloat(prefix + "zoom", 1f)};
+        int size = dp(220);
+        FrameLayout previewFrame = new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(Color.rgb(8, 20, 37));
+        circle.setStroke(dp(3), Color.rgb(242, 190, 76));
+        previewFrame.setBackground(circle);
+        previewFrame.setClipToOutline(true);
+        ImageView preview = new ImageView(this);
+        preview.setImageURI(uri);
+        preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        previewFrame.addView(preview, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        Runnable applyPreview = () -> {
+            preview.setRotation(rotation[0]);
+            preview.setScaleX(zoom[0]);
+            preview.setScaleY(zoom[0]);
+        };
+        applyPreview.run();
+
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        content.addView(previewFrame, new android.widget.LinearLayout.LayoutParams(size, size));
+        TextView hint = new TextView(this);
+        hint.setText("ظبّط اتجاه الصورة وحجمها داخل الإطار الدائري، ثم اضغط حفظ.");
+        hint.setTextColor(Color.rgb(215, 224, 235));
+        hint.setTextSize(14);
+        hint.setGravity(Gravity.CENTER);
+        android.widget.LinearLayout.LayoutParams hintParams = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintParams.topMargin = dp(12);
+        content.addView(hint, hintParams);
+
+        android.widget.LinearLayout controls = new android.widget.LinearLayout(this);
+        controls.setGravity(Gravity.CENTER);
+        controls.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        String[] labels = {"↶", "−", "+", "↷"};
+        for (int i = 0; i < labels.length; i++) {
+            final int action = i;
+            Button control = new Button(this);
+            control.setText(labels[i]);
+            control.setTextSize(20);
+            control.setOnClickListener(v -> {
+                if (action == 0) rotation[0] -= 90f;
+                else if (action == 1) zoom[0] = Math.max(0.7f, zoom[0] - 0.1f);
+                else if (action == 2) zoom[0] = Math.min(2.5f, zoom[0] + 0.1f);
+                else rotation[0] += 90f;
+                applyPreview.run();
+            });
+            android.widget.LinearLayout.LayoutParams controlParams = new android.widget.LinearLayout.LayoutParams(
+                    0, dp(52), 1f);
+            controlParams.setMargins(dp(3), dp(8), dp(3), dp(4));
+            controls.addView(control, controlParams);
+        }
+        content.addView(controls);
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle(welcomePortrait ? "ضبط الصورة الكبيرة" : "ضبط الصورة الصغيرة")
+                .setView(content)
+                .setPositiveButton("حفظ", (d, which) -> {
+                    prefs.edit().putString(prefix + "uri", uri.toString())
+                            .putFloat(prefix + "rotation", rotation[0])
+                            .putFloat(prefix + "zoom", zoom[0]).apply();
+                    applySavedPortrait(welcomePortrait ? welcomePortraitImage : persistentBrandPortrait,
+                            welcomePortrait);
+                    if (welcomePortrait) {
+                        welcomePortraitFrame.setVisibility(View.VISIBLE);
+                        updateWelcomePortraitBounds();
+                    }
+                    Toast.makeText(this, "تم حفظ الصورة", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("إلغاء", null)
+                .create();
+        dialog.show();
+    }
+
+    private void applySavedPortrait(ImageView target, boolean welcomePortrait) {
+        if (target == null) return;
+        String prefix = welcomePortrait ? "welcome_portrait_" : "brand_portrait_";
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        String savedUri = prefs.getString(prefix + "uri", "");
+        if (savedUri == null || savedUri.isEmpty()) {
+            if (!welcomePortrait) target.setImageResource(R.drawable.app_icon);
+            return;
+        }
+        try {
+            target.setImageURI(Uri.parse(savedUri));
+            target.setRotation(prefs.getFloat(prefix + "rotation", 0f));
+            float zoom = prefs.getFloat(prefix + "zoom", 1f);
+            target.setScaleX(zoom);
+            target.setScaleY(zoom);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not restore saved portrait", e);
         }
     }
 
