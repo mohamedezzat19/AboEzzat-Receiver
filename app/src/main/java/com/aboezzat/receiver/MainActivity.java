@@ -2373,7 +2373,7 @@ public class MainActivity extends Activity {
         view.setText(text);
         view.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP,
-                size
+                Math.round(size * (isTelevisionDevice() ? 1.12f : 1.04f))
         );
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER);
@@ -2388,6 +2388,25 @@ public class MainActivity extends Activity {
         return view;
     }
 
+    // Apply consistent sizing and interaction affordances across the complete native UI tree.
+    // Phone mode prioritizes direct touch; TV mode retains remote focus navigation.
+    private void applyPresentationModeToViewTree(View view) {
+        if (view == null) return;
+        boolean phoneMode = !isTelevisionDevice();
+        if (view.isClickable()) {
+            int target = dp(phoneMode ? 44 : 48);
+            view.setMinimumHeight(Math.max(view.getMinimumHeight(), target));
+            view.setMinimumWidth(Math.max(view.getMinimumWidth(), target));
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) view.setDefaultFocusHighlightEnabled(false);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applyPresentationModeToViewTree(group.getChildAt(i));
+            }
+        }
+    }
+
     private void addPersistentBrandBadge() {
         if (root == null || persistentBrandBadge != null) return;
 
@@ -2396,7 +2415,7 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable();
         frame.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         frame.setColor(Color.rgb(7, 16, 34));
-        frame.setStroke(dp(3), Color.rgb(255, 197, 74));
+        frame.setStroke(dp(3), Color.rgb(38, 215, 232));
         badge.setBackground(frame);
         badge.setPadding(dp(4), dp(4), dp(4), dp(4));
         badge.setElevation(dp(14));
@@ -2420,7 +2439,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
         boolean compactPhone = !isTelevisionDevice()
-                && getResources().getConfiguration().smallestScreenWidthDp < 600;
+                ;
         int badgeSize = dp(compactPhone ? 44 : 64);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(badgeSize, badgeSize,
                 Gravity.TOP | Gravity.LEFT);
@@ -2448,7 +2467,7 @@ public class MainActivity extends Activity {
     // Android TV / Fire TV keeps its original home-button geometry.
     private void applyMobileHomeLayout() {
         if (root == null || isTelevisionDevice()
-                || getResources().getConfiguration().smallestScreenWidthDp >= 600
+                
                 || settingsHomeButton == null || browserHomeButton == null) {
             return;
         }
@@ -2574,7 +2593,7 @@ public class MainActivity extends Activity {
         TextView brand = makeText(
                 "ABO EZZAT • RECEIVER",
                 10,
-                Color.rgb(255, 207, 94),
+                Color.rgb(93, 224, 239),
                 true
         );
 
@@ -2604,7 +2623,7 @@ public class MainActivity extends Activity {
         receiverStatusText = makeText(
                 "● الاستقبال يعمل...",
                 11,
-                Color.rgb(255, 222, 151),
+                Color.rgb(151, 224, 235),
                 true
         );
 
@@ -3095,6 +3114,7 @@ public class MainActivity extends Activity {
 
         addPersistentBrandBadge();
         setContentView(root);
+        applyPresentationModeToViewTree(root);
         if (compactPlayerChrome) {
             root.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 applyMobileHomeLayout();
@@ -4606,7 +4626,7 @@ public class MainActivity extends Activity {
         if (browserBody == null || tvVirtualCursor != null) return;
         TextView cursor = new TextView(this);
         cursor.setText("⊙");
-        cursor.setTextColor(Color.rgb(255, 212, 0));
+        cursor.setTextColor(Color.rgb(105, 185, 255));
         cursor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
         cursor.setGravity(Gravity.CENTER);
         cursor.setShadowLayer(dp(5), 0f, 0f, Color.BLACK);
