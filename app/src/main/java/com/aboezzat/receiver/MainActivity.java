@@ -129,8 +129,14 @@ public class MainActivity extends Activity {
     private LinearLayout welcomeScreen;
 
     private ImageView welcomeBackground;
+    private FrameLayout welcomePortraitFrame;
+    private ImageView welcomePortraitImage;
+    private TextView welcomeGreetingOverlay;
     // Persistent circular brand portrait: uses the standalone app icon artwork.
     private FrameLayout persistentBrandBadge;
+    private ImageView persistentBrandPortrait;
+    private static final int REQUEST_WELCOME_PORTRAIT = 8810;
+    private static final int REQUEST_BRAND_PORTRAIT = 8811;
     private LinearLayout connectionCard;
     private TextView ipText;
     private TextView receiverStatusText;
@@ -766,7 +772,9 @@ public class MainActivity extends Activity {
                 "ℹ  معلومات الإصدار",
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
                 "🔐  إظهار كود الربط مع كاست",
-                "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف")
+                "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
+                "🖼️  تغيير الصورة الكبيرة",
+                "👤  تغيير الصورة الصغيرة"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -795,12 +803,14 @@ public class MainActivity extends Activity {
                 },
                 () -> configureAutoForegroundPlayback(),
                 () -> showSharePairingCode(),
-                () -> showDeviceModePicker(false)
+                () -> showDeviceModePicker(false),
+                () -> chooseCustomPortrait(true),
+                () -> chooseCustomPortrait(false)
         };
 
         final int navy = Color.rgb(13, 29, 53);
         final int card = Color.rgb(25, 49, 79);
-        final int cyan = Color.rgb(0, 205, 235);
+        final int cyan = Color.rgb(242, 190, 76);
         final int white = Color.rgb(248, 252, 255);
         final int muted = Color.rgb(151, 183, 207);
         final int pad = dp(16);
@@ -887,7 +897,7 @@ public class MainActivity extends Activity {
         gapless.setText("تحميل مسبق محدود للعنصر التالي (Gapless)");
         gapless.setTextSize(16);
         gapless.setTextColor(Color.WHITE);
-        gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
         gapless.setChecked(settings.getBoolean("gapless_preload_enabled", true));
         content.addView(gapless);
 
@@ -915,7 +925,7 @@ public class MainActivity extends Activity {
             option.setId(View.generateViewId());
             option.setText(durationLabels[i]);
             option.setTextColor(Color.WHITE);
-            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
             option.setTag(durations[i]);
             preloadGroup.addView(option);
             if (durations[i] == savedDuration) preloadCheckedId = option.getId();
@@ -928,7 +938,7 @@ public class MainActivity extends Activity {
         saver.setText("تفعيل وضع توفير البيانات");
         saver.setTextSize(17);
         saver.setTextColor(Color.WHITE);
-        saver.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        saver.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
         saver.setChecked(settings.getBoolean("data_saver_enabled", false));
         content.addView(saver);
 
@@ -956,7 +966,7 @@ public class MainActivity extends Activity {
             option.setId(View.generateViewId());
             option.setText(labels[i]);
             option.setTextColor(Color.WHITE);
-            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
             option.setTag(heights[i]);
             qualityGroup.addView(option);
             if (heights[i] == savedCap) checkedId = option.getId();
@@ -1037,7 +1047,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
         focused.setColor(focusColor);
         focused.setCornerRadius(dp(12));
-        focused.setStroke(dp(2), Color.rgb(117, 240, 255));
+        focused.setStroke(dp(2), Color.rgb(244, 198, 91));
         android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
         normal.setColor(normalColor);
         normal.setCornerRadius(dp(12));
@@ -1257,9 +1267,20 @@ public class MainActivity extends Activity {
     private void showExtractorSettings() {
         android.content.SharedPreferences settings =
                 getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        final int dialogNavy = Color.rgb(8, 15, 29);
+        final int dialogSurface = Color.rgb(17, 29, 48);
+        final int dialogWhite = Color.rgb(244, 248, 255);
+        final int dialogMuted = Color.rgb(169, 185, 204);
+        final int dialogGold = Color.rgb(242, 190, 76);
+
         EditText field = new EditText(this);
         field.setSingleLine(false);
         field.setMinLines(2);
+        field.setTextColor(dialogWhite);
+        field.setHintTextColor(dialogMuted);
+        field.setHighlightColor(Color.rgb(70, 105, 150));
+        field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(dialogGold));
+        field.setPadding(dp(10), dp(8), dp(10), dp(8));
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
@@ -1268,28 +1289,38 @@ public class MainActivity extends Activity {
 
         android.widget.CheckBox cobalt = new android.widget.CheckBox(this);
         cobalt.setText("تشغيل محركات Cobalt (كل الخوادم بالتوازي)");
-        cobalt.setChecked(settings.getBoolean("receiver_engine_cobalt", true));
         android.widget.CheckBox page = new android.widget.CheckBox(this);
         page.setText("تشغيل تحليل الصفحة ونوع المحتوى");
-        page.setChecked(settings.getBoolean("receiver_engine_page", true));
         android.widget.CheckBox social = new android.widget.CheckBox(this);
         social.setText("تشغيل المحرك المتخصص للمنصات الاجتماعية");
-        social.setChecked(settings.getBoolean("receiver_engine_social", true));
+        android.widget.CheckBox[] engineOptions = {cobalt, page, social};
+        String[] engineKeys = {"receiver_engine_cobalt", "receiver_engine_page", "receiver_engine_social"};
+        for (int i = 0; i < engineOptions.length; i++) {
+            android.widget.CheckBox option = engineOptions[i];
+            option.setTextColor(dialogWhite);
+            option.setTextSize(15);
+            option.setMinHeight(dp(48));
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(dialogGold));
+            option.setChecked(settings.getBoolean(engineKeys[i], true));
+        }
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density + 0.5f);
+        int pad = dp(16);
         panel.setPadding(pad, pad / 2, pad, 0);
+        panel.setBackgroundColor(dialogSurface);
         TextView help = new TextView(this);
         help.setText("فعّل أو أوقف كل محرك بشكل مستقل. المحركات المفعّلة تعمل بالتوازي، وتُختار أفضل نتيجة متاحة. أضف خوادم Cobalt تملكها أو لديك إذن باستخدامها، كل عنوان في سطر منفصل.");
+        help.setTextColor(dialogMuted);
         help.setTextSize(13);
+        help.setLineSpacing(dp(2), 1f);
         panel.addView(help);
         panel.addView(cobalt);
         panel.addView(page);
         panel.addView(social);
         panel.addView(field);
 
-        newReceiverDialogBuilder().setTitle("إعدادات محركات استخراج الفيديو")
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("إعدادات محركات استخراج الفيديو")
                 .setView(panel)
                 .setNeutralButton("مسح خوادم Cobalt", (d,w) ->
                         settings.edit().remove("cobalt_endpoint").apply())
@@ -1313,7 +1344,22 @@ public class MainActivity extends Activity {
                             .putBoolean("receiver_engine_social", social.isChecked())
                             .apply();
                     Toast.makeText(this, "تم حفظ إعدادات المحركات", Toast.LENGTH_SHORT).show();
-                }).show();
+                }).create();
+        dialog.setOnShowListener(ignored -> {
+            int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+            TextView title = titleId != 0 ? dialog.findViewById(titleId) : null;
+            if (title != null) title.setTextColor(dialogGold);
+            int[] buttonIds = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
+            for (int buttonId : buttonIds) {
+                Button button = dialog.getButton(buttonId);
+                if (button != null) button.setTextColor(dialogGold);
+            }
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(dialogNavy));
+            }
+        });
+        dialog.show();
     }
 
     private void showReceiverPortSettings() {
@@ -2415,7 +2461,7 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable();
         frame.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         frame.setColor(Color.rgb(7, 16, 34));
-        frame.setStroke(dp(3), Color.rgb(38, 215, 232));
+        frame.setStroke(dp(3), Color.rgb(242, 190, 76));
         badge.setBackground(frame);
         badge.setPadding(dp(4), dp(4), dp(4), dp(4));
         badge.setElevation(dp(14));
@@ -2428,6 +2474,8 @@ public class MainActivity extends Activity {
         // Use the standalone app icon artwork, not the welcome image containing text.
         portrait.setImageResource(R.drawable.app_icon);
         portrait.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        persistentBrandPortrait = portrait;
+        applySavedPortrait(portrait, false);
         android.graphics.drawable.GradientDrawable circularClip =
                 new android.graphics.drawable.GradientDrawable();
         circularClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);
@@ -2515,7 +2563,7 @@ public class MainActivity extends Activity {
 
         final int navy = Color.rgb(13, 29, 53);
         final int card = Color.rgb(25, 49, 79);
-        final int cyan = Color.rgb(0, 205, 235);
+        final int cyan = Color.rgb(242, 190, 76);
         final int white = Color.rgb(248, 252, 255);
         final int muted = Color.rgb(174, 198, 218);
 
@@ -2655,6 +2703,41 @@ public class MainActivity extends Activity {
         welcomeImageParams.topMargin = dp(8);
         root.addView(welcomeBackground, welcomeImageParams);
 
+        // The portrait is a separate circular layer over the portrait aperture in
+        // welcome_background.png. This keeps the original artwork and gold frame intact.
+        welcomePortraitFrame = new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable portraitClip = new android.graphics.drawable.GradientDrawable();
+        portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        portraitClip.setColor(Color.TRANSPARENT);
+        welcomePortraitFrame.setBackground(portraitClip);
+        welcomePortraitFrame.setClipToOutline(true);
+        welcomePortraitImage = new ImageView(this);
+        welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        welcomePortraitFrame.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        welcomePortraitFrame.setVisibility(View.GONE);
+        root.addView(welcomePortraitFrame, new FrameLayout.LayoutParams(1, 1));
+        welcomeBackground.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
+                updateWelcomePortraitBounds());
+
+        // Replace only the embedded greeting text; the original gold/navy artwork stays unchanged.
+        welcomeGreetingOverlay = new TextView(this);
+        welcomeGreetingOverlay.setText("أهلاً بك يا أبو عزت");
+        welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
+        welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
+        welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        welcomeGreetingOverlay.setGravity(Gravity.CENTER);
+        // The supplied welcome artwork already contains the exact gold Abu Ezzat greeting.
+        // Do not cover it with an opaque rectangle or a second text layer.
+        welcomeGreetingOverlay.setVisibility(View.GONE);
+        root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
+        applySavedPortrait(welcomePortraitImage, true);
+        String savedWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                .getString("welcome_portrait_uri", "");
+        welcomePortraitFrame.setVisibility(savedWelcomePortrait == null || savedWelcomePortrait.isEmpty()
+                ? View.GONE : View.VISIBLE);
+        welcomeBackground.post(this::updateWelcomePortraitBounds);
+
         welcomeScreen = new LinearLayout(this);
         welcomeScreen.setVisibility(View.GONE);
 
@@ -2673,7 +2756,7 @@ public class MainActivity extends Activity {
 
         connectionCard.setBackground(roundedBackground(
                 Color.argb(232, 5, 12, 32),
-                Color.rgb(38, 215, 232),
+                Color.rgb(242, 190, 76),
                 18
         ));
 
@@ -2682,7 +2765,7 @@ public class MainActivity extends Activity {
         TextView brand = makeText(
                 "ABO EZZAT • RECEIVER",
                 10,
-                Color.rgb(93, 224, 239),
+                Color.rgb(244, 198, 91),
                 true
         );
 
@@ -2712,7 +2795,7 @@ public class MainActivity extends Activity {
         receiverStatusText = makeText(
                 "● الاستقبال يعمل...",
                 11,
-                Color.rgb(151, 224, 235),
+                Color.rgb(225, 200, 145),
                 true
         );
 
@@ -2750,7 +2833,7 @@ public class MainActivity extends Activity {
         TextView portText = makeText(
                 "PORT: " + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081),
                 10,
-                Color.rgb(93, 224, 239),
+                Color.rgb(244, 198, 91),
                 true
         );
 
@@ -2767,7 +2850,7 @@ public class MainActivity extends Activity {
         TextView instructions = makeText(
                 "اتصل بنفس الشبكة",
                 9,
-                Color.rgb(170, 194, 220),
+                Color.rgb(211, 195, 160),
                 false
         );
 
@@ -2814,7 +2897,7 @@ public class MainActivity extends Activity {
         root.addView(connectionCard, cardParams);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
-        settingsHomeButton = makeText("⚙", 25, Color.rgb(93, 224, 239), true);
+        settingsHomeButton = makeText("⚙", 25, Color.rgb(244, 198, 91), true);
         browserHomeButton = makeText("🌐", 23, Color.WHITE, true);
         TextView settingsButton = settingsHomeButton;
         settingsButton.setId(View.generateViewId());
@@ -2830,14 +2913,14 @@ public class MainActivity extends Activity {
             homeButton.setClickable(true);
             homeButton.setPadding(dp(4), dp(3), dp(4), dp(3));
             if (android.os.Build.VERSION.SDK_INT >= 26) homeButton.setDefaultFocusHighlightEnabled(false);
-            homeButton.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(86, 132, 255), 12, false));
+            homeButton.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(184, 135, 44), 12, false));
             homeButton.setOnFocusChangeListener((v, focused) -> {
                 v.setScaleX(focused ? 1.05f : 1f);
                 v.setScaleY(focused ? 1.05f : 1f);
                 v.setElevation(focused ? dp(5) : 0);
                 v.setBackground(browserFocusBackground(
                         focused ? Color.argb(48, 105, 185, 255) : Color.rgb(20, 34, 61),
-                        focused ? Color.rgb(105, 185, 255) : Color.rgb(86, 132, 255), 12, focused));
+                        focused ? Color.rgb(244, 198, 91) : Color.rgb(184, 135, 44), 12, focused));
             });
         }
         settingsButton.setContentDescription("الإعدادات");
@@ -2959,7 +3042,7 @@ public class MainActivity extends Activity {
         playerSubtitleButton.setOnFocusChangeListener((view, focused) -> {
             view.setBackground(browserFocusBackground(
                     focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                    focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT, 12, focused));
+                    focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT, 12, focused));
             view.setElevation(focused ? dp(4) : 0);
             view.setScaleX(focused ? 1.04f : 1f);
             view.setScaleY(focused ? 1.04f : 1f);
@@ -2993,7 +3076,7 @@ public class MainActivity extends Activity {
         playerSettingsButton.setBackground(browserFocusBackground(Color.TRANSPARENT, Color.TRANSPARENT, 12, false));
         playerSettingsButton.setOnFocusChangeListener((v, focused) -> v.setBackground(browserFocusBackground(
                 focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT, 12, focused)));
+                focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT, 12, focused)));
         playerSettingsButton.setOnClickListener(v -> showPlaybackSettingsDialog());
         playerSettingsButton.setNextFocusLeftId(playerDownloadButton == null ? View.NO_ID : playerDownloadButton.getId());
         FrameLayout.LayoutParams playerSettingsParams = new FrameLayout.LayoutParams(
@@ -3015,7 +3098,7 @@ public class MainActivity extends Activity {
         playerDownloadButton.setBackground(browserFocusBackground(Color.TRANSPARENT, Color.TRANSPARENT, 12, false));
         playerDownloadButton.setOnFocusChangeListener((v, focused) -> v.setBackground(browserFocusBackground(
                 focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT, 12, focused)));
+                focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT, 12, focused)));
         playerDownloadButton.setOnClickListener(v -> showCurrentPlaybackDownloadOptions());
         playerDownloadButton.setNextFocusRightId(playerSettingsButton == null ? View.NO_ID : playerSettingsButton.getId());
         playerDownloadButton.setNextFocusLeftId(playerSubtitleButton == null ? View.NO_ID : playerSubtitleButton.getId());
@@ -3156,7 +3239,7 @@ public class MainActivity extends Activity {
         imageNextControl = makeImageControl("⏭");
         imageSettingsControl = makeImageControl("⚙");
         imagePlayPauseControl.setBackground(roundedBackground(
-                Color.argb(255, 20, 73, 87), Color.rgb(38, 215, 232), 14));
+                Color.argb(255, 20, 73, 87), Color.rgb(242, 190, 76), 14));
         LinearLayout.LayoutParams imageControlParams = new LinearLayout.LayoutParams(dp(50), dp(46));
         imageControlParams.setMargins(dp(3), 0, dp(3), 0);
         imagePlaybackControls.addView(imagePreviousControl, new LinearLayout.LayoutParams(imageControlParams));
@@ -3190,7 +3273,7 @@ public class MainActivity extends Activity {
         browserShortcut = makeText("🌐  المتصفح", 14, Color.WHITE, true);
         browserShortcut.setPadding(dp(18), dp(10), dp(18), dp(10));
         browserShortcut.setBackground(roundedBackground(
-                Color.argb(235, 17, 27, 49), Color.rgb(86, 132, 255), 24));
+                Color.argb(235, 17, 27, 49), Color.rgb(184, 135, 44), 24));
         browserShortcut.setFocusable(true);
         browserShortcut.setClickable(true);
         browserShortcut.setVisibility(View.VISIBLE);
@@ -4715,7 +4798,7 @@ public class MainActivity extends Activity {
         if (browserBody == null || tvVirtualCursor != null) return;
         TextView cursor = new TextView(this);
         cursor.setText("⊙");
-        cursor.setTextColor(Color.rgb(105, 185, 255));
+        cursor.setTextColor(Color.rgb(244, 198, 91));
         cursor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
         cursor.setGravity(Gravity.CENTER);
         cursor.setShadowLayer(dp(5), 0f, 0f, Color.BLACK);
@@ -4874,8 +4957,8 @@ public class MainActivity extends Activity {
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
         brandRow.setPadding(dp(68), 0, 0, 0);
-        TextView brandIcon = makeText("📺", 22, Color.rgb(93, 224, 239), true);
-        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(93, 224, 239), true);
+        TextView brandIcon = makeText("📺", 22, Color.rgb(244, 198, 91), true);
+        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(244, 198, 91), true);
         brand.setLetterSpacing(0.04f);
         brandRow.addView(brandIcon, new LinearLayout.LayoutParams(dp(42), dp(38)));
         brandRow.addView(brand, new LinearLayout.LayoutParams(0, dp(38), 1f));
@@ -4906,7 +4989,7 @@ public class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         browserAddress.setPadding(dp(14), dp(8), dp(14), dp(8));
         browserAddress.setBackground(roundedBackground(Color.rgb(18, 31, 54),
-                Color.rgb(86, 132, 255), 16));
+                Color.rgb(184, 135, 44), 16));
         browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         browserAddress.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO
@@ -4973,7 +5056,7 @@ public class MainActivity extends Activity {
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
-        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(86, 132, 255)));
+        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(184, 135, 44)));
         browserProgress.setVisibility(View.GONE);
         page.addView(browserProgress, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
@@ -5004,11 +5087,11 @@ public class MainActivity extends Activity {
         button.setFocusableInTouchMode(true);
         button.setClickable(true);
         button.setContentDescription(description);
-        button.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(86, 132, 255), 12, false));
+        button.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(184, 135, 44), 12, false));
         button.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(43, 66, 108) : Color.rgb(20, 34, 61),
-                    focused ? Color.rgb(105, 185, 255) : Color.rgb(86, 132, 255), 12, focused));
+                    focused ? Color.rgb(244, 198, 91) : Color.rgb(184, 135, 44), 12, focused));
             v.setScaleX(focused ? 1.06f : 1f);
             v.setScaleY(focused ? 1.06f : 1f);
             v.setElevation(focused ? dp(12) : dp(3));
@@ -5049,6 +5132,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_WELCOME_PORTRAIT || requestCode == REQUEST_BRAND_PORTRAIT) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri uri = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                showPortraitEditor(uri, requestCode == REQUEST_WELCOME_PORTRAIT);
+            }
+            return;
+        }
         if (requestCode == 9318) {
             // The authoritative check runs in onResume against PackageManager's installed version.
             return;
@@ -5082,7 +5176,7 @@ public class MainActivity extends Activity {
         content.addView(subtitle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
-        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(93, 224, 239), true);
+        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(244, 198, 91), true);
         socialTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
@@ -5111,7 +5205,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(93, 224, 239), true);
+        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(244, 198, 91), true);
         sitesTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams sitesTitleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5136,10 +5230,10 @@ public class MainActivity extends Activity {
         add.setFocusable(true);
         add.setClickable(true);
         add.setBackground(roundedBackground(Color.rgb(17, 42, 70),
-                Color.rgb(38, 215, 232), 16));
+                Color.rgb(242, 190, 76), 16));
         add.setOnFocusChangeListener((v, focused) -> v.setBackground(roundedBackground(
                 focused ? Color.rgb(43, 66, 108) : Color.rgb(17, 42, 70),
-                focused ? Color.rgb(255, 196, 87) : Color.rgb(38, 215, 232), 16)));
+                focused ? Color.rgb(255, 196, 87) : Color.rgb(242, 190, 76), 16)));
         add.setOnClickListener(v -> showAddBrowserSiteDialog());
         addRow.addView(add, new LinearLayout.LayoutParams(dp(280), dp(76)));
         browserHomePanel.addView(scroll, new FrameLayout.LayoutParams(
@@ -5159,7 +5253,7 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(35, 58, 91) : Color.rgb(16, 31, 54),
-                    focused ? Color.rgb(105, 185, 255) : Color.rgb(53, 82, 126), 16, focused));
+                    focused ? Color.rgb(244, 198, 91) : Color.rgb(53, 82, 126), 16, focused));
             v.setScaleX(focused ? 1.05f : 1f);
             v.setScaleY(focused ? 1.05f : 1f);
         });
@@ -5754,6 +5848,8 @@ public class MainActivity extends Activity {
         stopCurrentPlayer();
         hideImage();
         welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
         playerView.setVisibility(View.GONE);
@@ -7658,6 +7754,8 @@ public class MainActivity extends Activity {
         if (fallbackWebView != null) fallbackWebView.setVisibility(View.GONE);
         if (webFullscreenView != null) closeWebFullscreen();
         welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
         playerView.setVisibility(View.VISIBLE);
@@ -8556,7 +8654,7 @@ public class MainActivity extends Activity {
                 // identify only the currently focused playback control.
                 focusedView.setBackground(browserFocusBackground(
                         focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                        focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT,
+                        focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT,
                         10, focused));
                 focusedView.setElevation(focused ? dp(4) : 0);
             });
@@ -9674,6 +9772,8 @@ public class MainActivity extends Activity {
         if (fallbackWebView != null) fallbackWebView.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
 
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
@@ -9870,6 +9970,11 @@ public class MainActivity extends Activity {
         imageControlsHandler.removeCallbacks(hideImageControlsRunnable);
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.VISIBLE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.VISIBLE);
+        if (welcomePortraitFrame != null) {
+            String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
+            welcomePortraitFrame.setVisibility(savedPortrait == null || savedPortrait.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         connectionCard.setVisibility(View.VISIBLE);
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
@@ -9957,6 +10062,174 @@ public class MainActivity extends Activity {
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 if (!isFinishing() && !isDestroyed()) showPlaybackHistory();
             }, 120L);
+        }
+    }
+
+    private void updateWelcomePortraitBounds() {
+        if (root == null || welcomeBackground == null) return;
+        int width = welcomeBackground.getWidth();
+        int height = welcomeBackground.getHeight();
+        if (width <= 0 || height <= 0) return;
+        int diameter = Math.round(width * 0.334f);
+        FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
+        portraitParams.leftMargin = Math.round(width * 0.317f);
+        portraitParams.topMargin = welcomeBackground.getTop() + Math.round(height * 0.135f);
+        welcomePortraitFrame.setLayoutParams(portraitParams);
+        int greetingWidth = Math.round(width * 0.50f);
+        int greetingHeight = Math.round(height * 0.105f);
+        FrameLayout.LayoutParams greetingParams = new FrameLayout.LayoutParams(greetingWidth, greetingHeight);
+        greetingParams.leftMargin = Math.round(width * 0.25f);
+        greetingParams.topMargin = welcomeBackground.getTop() + Math.round(height * 0.615f);
+        welcomeGreetingOverlay.setLayoutParams(greetingParams);
+        welcomePortraitFrame.bringToFront();
+        welcomeGreetingOverlay.bringToFront();
+        if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+    }
+
+    private void chooseCustomPortrait(boolean welcomePortrait) {
+        try {
+            android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT);
+            intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+            intent.setType("image/*");
+            intent.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(intent, welcomePortrait ? REQUEST_WELCOME_PORTRAIT : REQUEST_BRAND_PORTRAIT);
+        } catch (Exception e) {
+            Toast.makeText(this, "تعذّر فتح معرض الصور", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showPortraitEditor(Uri uri, boolean welcomePortrait) {
+        final String prefix = welcomePortrait ? "welcome_portrait_" : "brand_portrait_";
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        final float[] rotation = {prefs.getFloat(prefix + "rotation", 0f)};
+        final float[] zoom = {prefs.getFloat(prefix + "zoom", 1f)};
+        final float[] panX = {prefs.getFloat(prefix + "pan_x", 0f)};
+        final float[] panY = {prefs.getFloat(prefix + "pan_y", 0f)};
+        int size = dp(220);
+        FrameLayout previewFrame = new FrameLayout(this);
+        android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
+        circle.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle.setColor(Color.rgb(8, 20, 37));
+        circle.setStroke(dp(3), Color.rgb(242, 190, 76));
+        previewFrame.setBackground(circle);
+        previewFrame.setClipToOutline(true);
+        ImageView preview = new ImageView(this);
+        preview.setImageURI(uri);
+        preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        previewFrame.addView(preview, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        Runnable applyPreview = () -> {
+            preview.setRotation(rotation[0]);
+            preview.setScaleX(zoom[0]);
+            preview.setScaleY(zoom[0]);
+            preview.setTranslationX(panX[0]);
+            preview.setTranslationY(panY[0]);
+        };
+        // Drag the image itself to center the face inside the circular crop.
+        previewFrame.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    view.setTag(new float[]{event.getRawX(), event.getRawY(), panX[0], panY[0]});
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    Object dragState = view.getTag();
+                    if (dragState instanceof float[]) {
+                        float[] start = (float[]) dragState;
+                        float limit = dp(110);
+                        panX[0] = Math.max(-limit, Math.min(limit, start[2] + event.getRawX() - start[0]));
+                        panY[0] = Math.max(-limit, Math.min(limit, start[3] + event.getRawY() - start[1]));
+                        applyPreview.run();
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    view.performClick();
+                    return true;
+                default:
+                    return true;
+            }
+        });
+        applyPreview.run();
+
+        android.widget.LinearLayout content = new android.widget.LinearLayout(this);
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.setPadding(dp(16), dp(12), dp(16), dp(12));
+        content.addView(previewFrame, new android.widget.LinearLayout.LayoutParams(size, size));
+        TextView hint = new TextView(this);
+        hint.setText("اسحب الصورة بإصبعك لتوسيط الوجه، واستخدم أزرار التدوير والتكبير، ثم اضغط حفظ.");
+        hint.setTextColor(Color.rgb(215, 224, 235));
+        hint.setTextSize(14);
+        hint.setGravity(Gravity.CENTER);
+        android.widget.LinearLayout.LayoutParams hintParams = new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hintParams.topMargin = dp(12);
+        content.addView(hint, hintParams);
+
+        android.widget.LinearLayout controls = new android.widget.LinearLayout(this);
+        controls.setGravity(Gravity.CENTER);
+        controls.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        String[] labels = {"↶", "−", "+", "↷"};
+        for (int i = 0; i < labels.length; i++) {
+            final int action = i;
+            Button control = new Button(this);
+            control.setText(labels[i]);
+            control.setTextSize(20);
+            control.setOnClickListener(v -> {
+                if (action == 0) rotation[0] -= 90f;
+                else if (action == 1) zoom[0] = Math.max(0.7f, zoom[0] - 0.1f);
+                else if (action == 2) zoom[0] = Math.min(2.5f, zoom[0] + 0.1f);
+                else rotation[0] += 90f;
+                applyPreview.run();
+            });
+            android.widget.LinearLayout.LayoutParams controlParams = new android.widget.LinearLayout.LayoutParams(
+                    0, dp(52), 1f);
+            controlParams.setMargins(dp(3), dp(8), dp(3), dp(4));
+            controls.addView(control, controlParams);
+        }
+        content.addView(controls);
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle(welcomePortrait ? "ضبط الصورة الكبيرة" : "ضبط الصورة الصغيرة")
+                .setView(content)
+                .setPositiveButton("حفظ", (d, which) -> {
+                    prefs.edit().putString(prefix + "uri", uri.toString())
+                            .putFloat(prefix + "rotation", rotation[0])
+                            .putFloat(prefix + "zoom", zoom[0])
+                            .putFloat(prefix + "pan_x", panX[0])
+                            .putFloat(prefix + "pan_y", panY[0]).apply();
+                    applySavedPortrait(welcomePortrait ? welcomePortraitImage : persistentBrandPortrait,
+                            welcomePortrait);
+                    if (welcomePortrait) {
+                        welcomePortraitFrame.setVisibility(View.VISIBLE);
+                        updateWelcomePortraitBounds();
+                    }
+                    Toast.makeText(this, "تم حفظ الصورة", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("إلغاء", null)
+                .create();
+        dialog.show();
+    }
+
+    private void applySavedPortrait(ImageView target, boolean welcomePortrait) {
+        if (target == null) return;
+        String prefix = welcomePortrait ? "welcome_portrait_" : "brand_portrait_";
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        String savedUri = prefs.getString(prefix + "uri", "");
+        if (savedUri == null || savedUri.isEmpty()) {
+            if (!welcomePortrait) target.setImageResource(R.drawable.app_icon);
+            return;
+        }
+        try {
+            target.setImageURI(Uri.parse(savedUri));
+            target.setRotation(prefs.getFloat(prefix + "rotation", 0f));
+            float zoom = prefs.getFloat(prefix + "zoom", 1f);
+            target.setScaleX(zoom);
+            target.setScaleY(zoom);
+            target.setTranslationX(prefs.getFloat(prefix + "pan_x", 0f));
+            target.setTranslationY(prefs.getFloat(prefix + "pan_y", 0f));
+        } catch (Exception e) {
+            Log.w(TAG, "Could not restore saved portrait", e);
         }
     }
 
