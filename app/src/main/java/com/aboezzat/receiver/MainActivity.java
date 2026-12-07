@@ -2739,7 +2739,7 @@ public class MainActivity extends Activity {
                 ));
 
         TextView heading = makeText(
-                "أهلاً بك يا أبو عزت",
+                "أهلاً بك يا أبو آدم",
                 15,
                 Color.WHITE,
                 true
@@ -5799,6 +5799,8 @@ public class MainActivity extends Activity {
         stopCurrentPlayer();
         hideImage();
         welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
         playerView.setVisibility(View.GONE);
@@ -7703,6 +7705,8 @@ public class MainActivity extends Activity {
         if (fallbackWebView != null) fallbackWebView.setVisibility(View.GONE);
         if (webFullscreenView != null) closeWebFullscreen();
         welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
         playerView.setVisibility(View.VISIBLE);
@@ -9719,6 +9723,8 @@ public class MainActivity extends Activity {
         if (fallbackWebView != null) fallbackWebView.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
 
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
@@ -9915,6 +9921,11 @@ public class MainActivity extends Activity {
         imageControlsHandler.removeCallbacks(hideImageControlsRunnable);
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.VISIBLE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.VISIBLE);
+        if (welcomePortraitFrame != null) {
+            String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
+            welcomePortraitFrame.setVisibility(savedPortrait == null || savedPortrait.isEmpty() ? View.GONE : View.VISIBLE);
+        }
         connectionCard.setVisibility(View.VISIBLE);
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
