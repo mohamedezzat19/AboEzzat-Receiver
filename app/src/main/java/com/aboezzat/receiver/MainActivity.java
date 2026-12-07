@@ -686,6 +686,10 @@ public class MainActivity extends Activity {
         buildScreen();
         startReceiverService();
         handleExternalIntent(getIntent());
+        String initialAction = getIntent() == null ? null : getIntent().getAction();
+        if (initialAction == null || android.content.Intent.ACTION_MAIN.equals(initialAction)) {
+            new Handler(Looper.getMainLooper()).postDelayed(this::showDeviceModeSetupIfNeeded, 350L);
+        }
         playbackProgressHandler.postDelayed(playbackProgressRunnable, 3000L);
 
         // Check for a newer Receiver release automatically when launched from its icon.
@@ -761,7 +765,8 @@ public class MainActivity extends Activity {
                 "🧾  سجل الروابط الفاشلة والتشخيص",
                 "ℹ  معلومات الإصدار",
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
-                "🔐  إظهار كود الربط مع كاست"
+                "🔐  إظهار كود الربط مع كاست",
+                "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف")
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -789,7 +794,8 @@ public class MainActivity extends Activity {
                     }
                 },
                 () -> configureAutoForegroundPlayback(),
-                () -> showSharePairingCode()
+                () -> showSharePairingCode(),
+                () -> showDeviceModePicker(false)
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -2462,11 +2468,55 @@ public class MainActivity extends Activity {
         browserHomeButton.setNextFocusRightId(settingsHomeButton.getId());
     }
 
-    private boolean isTelevisionDevice() {
+    private boolean isTelevisionHardware() {
         int uiMode = getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK;
         return uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
                 || getPackageManager().hasSystemFeature("android.software.leanback");
+    }
+
+    // The user-selected presentation mode is stored locally and overrides hardware detection.
+    private boolean isTelevisionDevice() {
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        if (prefs.contains("device_presentation_mode")) {
+            return "tv".equals(prefs.getString("device_presentation_mode", "phone"));
+        }
+        return isTelevisionHardware();
+    }
+
+    private void showDeviceModeSetupIfNeeded() {
+        if (isFinishing() || isDestroyed()) return;
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        if (prefs.getBoolean("device_presentation_mode_selected", false)) return;
+        showDeviceModePicker(true);
+    }
+
+    private void showDeviceModePicker(boolean firstRun) {
+        if (isFinishing() || isDestroyed()) return;
+        boolean defaultTv = prefsForDeviceMode().getString(
+                "device_presentation_mode", isTelevisionHardware() ? "tv" : "phone").equals("tv");
+        String[] modes = {"📱 الهاتف واللمس", "📺 التلفزيون والريموت"};
+        new AlertDialog.Builder(this)
+                .setTitle(firstRun ? "اختار طريقة استخدام الريسيفر" : "تغيير وضع العرض")
+                .setMessage(firstRun
+                        ? "اختار الجهاز اللي هتشغّل عليه أبو عزت ريسيفر. تقدر تغيّر الاختيار بعد كده من الإعدادات."
+                        : "اختار الواجهة وطريقة التحكم المناسبة لجهازك.")
+                .setSingleChoiceItems(modes, defaultTv ? 1 : 0, (dialog, which) -> {
+                    String mode = which == 1 ? "tv" : "phone";
+                    prefsForDeviceMode().edit()
+                            .putString("device_presentation_mode", mode)
+                            .putBoolean("device_presentation_mode_selected", true)
+                            .apply();
+                    dialog.dismiss();
+                    recreate();
+                })
+                .setCancelable(!firstRun)
+                .setNegativeButton(firstRun ? null : "إلغاء", null)
+                .show();
+    }
+
+    private SharedPreferences prefsForDeviceMode() {
+        return getSharedPreferences("receiver_settings", MODE_PRIVATE);
     }
 
     private void buildScreen() {
