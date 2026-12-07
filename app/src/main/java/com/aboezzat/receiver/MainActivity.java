@@ -2693,6 +2693,11 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
         welcomeGreetingOverlay.setBackgroundColor(Color.rgb(5, 18, 35));
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
+        applySavedPortrait(welcomePortraitImage, true);
+        String savedWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                .getString("welcome_portrait_uri", "");
+        welcomePortraitFrame.setVisibility(savedWelcomePortrait == null || savedWelcomePortrait.isEmpty()
+                ? View.GONE : View.VISIBLE);
         welcomeBackground.post(this::updateWelcomePortraitBounds);
 
         welcomeScreen = new LinearLayout(this);
