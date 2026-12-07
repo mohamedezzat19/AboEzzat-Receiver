@@ -686,6 +686,10 @@ public class MainActivity extends Activity {
         buildScreen();
         startReceiverService();
         handleExternalIntent(getIntent());
+        String initialAction = getIntent() == null ? null : getIntent().getAction();
+        if (initialAction == null || android.content.Intent.ACTION_MAIN.equals(initialAction)) {
+            new Handler(Looper.getMainLooper()).postDelayed(this::showDeviceModeSetupIfNeeded, 350L);
+        }
         playbackProgressHandler.postDelayed(playbackProgressRunnable, 3000L);
 
         // Check for a newer Receiver release automatically when launched from its icon.
@@ -761,7 +765,8 @@ public class MainActivity extends Activity {
                 "🧾  سجل الروابط الفاشلة والتشخيص",
                 "ℹ  معلومات الإصدار",
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
-                "🔐  إظهار كود الربط مع كاست"
+                "🔐  إظهار كود الربط مع كاست",
+                "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف")
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -789,7 +794,8 @@ public class MainActivity extends Activity {
                     }
                 },
                 () -> configureAutoForegroundPlayback(),
-                () -> showSharePairingCode()
+                () -> showSharePairingCode(),
+                () -> showDeviceModePicker(false)
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -2367,7 +2373,7 @@ public class MainActivity extends Activity {
         view.setText(text);
         view.setTextSize(
                 TypedValue.COMPLEX_UNIT_SP,
-                size
+                Math.round(size * (isTelevisionDevice() ? 1.12f : 1.04f))
         );
         view.setTextColor(color);
         view.setGravity(Gravity.CENTER);
@@ -2382,6 +2388,25 @@ public class MainActivity extends Activity {
         return view;
     }
 
+    // Apply consistent sizing and interaction affordances across the complete native UI tree.
+    // Phone mode prioritizes direct touch; TV mode retains remote focus navigation.
+    private void applyPresentationModeToViewTree(View view) {
+        if (view == null) return;
+        boolean phoneMode = !isTelevisionDevice();
+        if (view.isClickable()) {
+            int target = dp(phoneMode ? 44 : 48);
+            view.setMinimumHeight(Math.max(view.getMinimumHeight(), target));
+            view.setMinimumWidth(Math.max(view.getMinimumWidth(), target));
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 26) view.setDefaultFocusHighlightEnabled(false);
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                applyPresentationModeToViewTree(group.getChildAt(i));
+            }
+        }
+    }
+
     private void addPersistentBrandBadge() {
         if (root == null || persistentBrandBadge != null) return;
 
@@ -2390,7 +2415,7 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable();
         frame.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         frame.setColor(Color.rgb(7, 16, 34));
-        frame.setStroke(dp(3), Color.rgb(255, 197, 74));
+        frame.setStroke(dp(3), Color.rgb(38, 215, 232));
         badge.setBackground(frame);
         badge.setPadding(dp(4), dp(4), dp(4), dp(4));
         badge.setElevation(dp(14));
@@ -2414,7 +2439,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT));
 
         boolean compactPhone = !isTelevisionDevice()
-                && getResources().getConfiguration().smallestScreenWidthDp < 600;
+                ;
         int badgeSize = dp(compactPhone ? 44 : 64);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(badgeSize, badgeSize,
                 Gravity.TOP | Gravity.LEFT);
@@ -2442,7 +2467,7 @@ public class MainActivity extends Activity {
     // Android TV / Fire TV keeps its original home-button geometry.
     private void applyMobileHomeLayout() {
         if (root == null || isTelevisionDevice()
-                || getResources().getConfiguration().smallestScreenWidthDp >= 600
+                
                 || settingsHomeButton == null || browserHomeButton == null) {
             return;
         }
@@ -2462,11 +2487,55 @@ public class MainActivity extends Activity {
         browserHomeButton.setNextFocusRightId(settingsHomeButton.getId());
     }
 
-    private boolean isTelevisionDevice() {
+    private boolean isTelevisionHardware() {
         int uiMode = getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_TYPE_MASK;
         return uiMode == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
                 || getPackageManager().hasSystemFeature("android.software.leanback");
+    }
+
+    // The user-selected presentation mode is stored locally and overrides hardware detection.
+    private boolean isTelevisionDevice() {
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        if (prefs.contains("device_presentation_mode")) {
+            return "tv".equals(prefs.getString("device_presentation_mode", "phone"));
+        }
+        return isTelevisionHardware();
+    }
+
+    private void showDeviceModeSetupIfNeeded() {
+        if (isFinishing() || isDestroyed()) return;
+        SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        if (prefs.getBoolean("device_presentation_mode_selected", false)) return;
+        showDeviceModePicker(true);
+    }
+
+    private void showDeviceModePicker(boolean firstRun) {
+        if (isFinishing() || isDestroyed()) return;
+        boolean defaultTv = prefsForDeviceMode().getString(
+                "device_presentation_mode", isTelevisionHardware() ? "tv" : "phone").equals("tv");
+        String[] modes = {"📱 الهاتف واللمس", "📺 التلفزيون والريموت"};
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(firstRun ? "اختار طريقة استخدام الريسيفر" : "تغيير وضع العرض")
+                .setMessage(firstRun
+                        ? "اختار الجهاز اللي هتشغّل عليه أبو عزت ريسيفر. تقدر تغيّر الاختيار بعد كده من الإعدادات."
+                        : "اختار الواجهة وطريقة التحكم المناسبة لجهازك.")
+                .setSingleChoiceItems(modes, defaultTv ? 1 : 0, (dialog, which) -> {
+                    String mode = which == 1 ? "tv" : "phone";
+                    prefsForDeviceMode().edit()
+                            .putString("device_presentation_mode", mode)
+                            .putBoolean("device_presentation_mode_selected", true)
+                            .apply();
+                    dialog.dismiss();
+                    recreate();
+                })
+                .setCancelable(!firstRun);
+        if (!firstRun) builder.setNegativeButton("إلغاء", null);
+        builder.show();
+    }
+
+    private SharedPreferences prefsForDeviceMode() {
+        return getSharedPreferences("receiver_settings", MODE_PRIVATE);
     }
 
     private void buildScreen() {
@@ -2515,7 +2584,7 @@ public class MainActivity extends Activity {
 
         connectionCard.setBackground(roundedBackground(
                 Color.argb(232, 5, 12, 32),
-                Color.rgb(255, 197, 74),
+                Color.rgb(38, 215, 232),
                 18
         ));
 
@@ -2524,7 +2593,7 @@ public class MainActivity extends Activity {
         TextView brand = makeText(
                 "ABO EZZAT • RECEIVER",
                 10,
-                Color.rgb(255, 207, 94),
+                Color.rgb(93, 224, 239),
                 true
         );
 
@@ -2554,7 +2623,7 @@ public class MainActivity extends Activity {
         receiverStatusText = makeText(
                 "● الاستقبال يعمل...",
                 11,
-                Color.rgb(255, 222, 151),
+                Color.rgb(151, 224, 235),
                 true
         );
 
@@ -2592,7 +2661,7 @@ public class MainActivity extends Activity {
         TextView portText = makeText(
                 "PORT: " + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081),
                 10,
-                Color.rgb(255, 207, 94),
+                Color.rgb(93, 224, 239),
                 true
         );
 
@@ -2656,7 +2725,7 @@ public class MainActivity extends Activity {
         root.addView(connectionCard, cardParams);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
-        settingsHomeButton = makeText("⚙", 25, Color.rgb(255, 207, 94), true);
+        settingsHomeButton = makeText("⚙", 25, Color.rgb(93, 224, 239), true);
         browserHomeButton = makeText("🌐", 23, Color.WHITE, true);
         TextView settingsButton = settingsHomeButton;
         settingsButton.setId(View.generateViewId());
@@ -3045,6 +3114,7 @@ public class MainActivity extends Activity {
 
         addPersistentBrandBadge();
         setContentView(root);
+        applyPresentationModeToViewTree(root);
         if (compactPlayerChrome) {
             root.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
                 applyMobileHomeLayout();
@@ -4420,7 +4490,7 @@ public class MainActivity extends Activity {
 
     /**
      * Inject TV-friendly focus navigation into the active website.
-     * A thick yellow outline follows the currently selected link, button, input,
+     * A thick cyan outline follows the currently selected link, button, input,
      * video or other interactive element. Directional keys move spatially between
      * visible controls; OK activates the focused control.
      */
@@ -4478,7 +4548,7 @@ public class MainActivity extends Activity {
                 + "focusRing.setAttribute('aria-hidden','true');"
                 + "focusRing.style.cssText='position:fixed;display:none;pointer-events:none;z-index:2147483647;"
                 + "box-sizing:border-box;border:5px solid #FFD400;border-radius:8px;"
-                + "box-shadow:0 0 0 3px rgba(0,0,0,.95),0 0 18px rgba(255,212,0,.85);"
+                + "box-shadow:0 0 0 3px rgba(0,0,0,.95),0 0 18px rgba(38,215,232,.85);"
                 + "background:transparent;transition:top .06s linear,left .06s linear,width .06s linear,height .06s linear';"
                 + "document.documentElement.appendChild(focusRing);}"
                 + "function drawFocus(el){if(!focusRing)return;if(!el||!document.contains(el)){focusRing.style.display='none';return;}"
@@ -4556,7 +4626,7 @@ public class MainActivity extends Activity {
         if (browserBody == null || tvVirtualCursor != null) return;
         TextView cursor = new TextView(this);
         cursor.setText("⊙");
-        cursor.setTextColor(Color.rgb(255, 212, 0));
+        cursor.setTextColor(Color.rgb(105, 185, 255));
         cursor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
         cursor.setGravity(Gravity.CENTER);
         cursor.setShadowLayer(dp(5), 0f, 0f, Color.BLACK);
@@ -4682,7 +4752,9 @@ public class MainActivity extends Activity {
                 browserBody = body;
                 body.addView(fallbackWebView, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-                ensureTvVirtualCursor();
+                // The virtual pointer is reserved for Android TV remotes.
+                // Phones and tablets use native WebView touch input directly.
+                if (isTelevisionDevice()) ensureTvVirtualCursor();
             }
             browserOverlay.setVisibility(View.VISIBLE);
             browserOverlay.bringToFront();
@@ -4691,7 +4763,11 @@ public class MainActivity extends Activity {
             browserHomePanel.setVisibility(View.GONE);
             fallbackWebView.setVisibility(View.VISIBLE);
             browserAddress.setSelection(browserAddress.getText().length());
-            browserAddress.requestFocus();
+            if (isTelevisionDevice()) browserAddress.requestFocus();
+            else {
+                browserAddress.clearFocus();
+                fallbackWebView.requestFocus(View.FOCUS_DOWN);
+            }
         }
     }
 
@@ -4709,8 +4785,8 @@ public class MainActivity extends Activity {
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
         brandRow.setPadding(dp(68), 0, 0, 0);
-        TextView brandIcon = makeText("📺", 22, Color.rgb(255, 207, 94), true);
-        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(255, 207, 94), true);
+        TextView brandIcon = makeText("📺", 22, Color.rgb(93, 224, 239), true);
+        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(93, 224, 239), true);
         brand.setLetterSpacing(0.04f);
         brandRow.addView(brandIcon, new LinearLayout.LayoutParams(dp(42), dp(38)));
         brandRow.addView(brand, new LinearLayout.LayoutParams(0, dp(38), 1f));
@@ -4778,7 +4854,7 @@ public class MainActivity extends Activity {
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
-        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(255, 197, 74)));
+        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(86, 132, 255)));
         browserProgress.setVisibility(View.GONE);
         page.addView(browserProgress, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
@@ -4813,7 +4889,7 @@ public class MainActivity extends Activity {
         button.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(43, 66, 108) : Color.rgb(20, 34, 61),
-                    focused ? Color.rgb(255, 212, 0) : Color.rgb(86, 132, 255), 12, focused));
+                    focused ? Color.rgb(105, 185, 255) : Color.rgb(86, 132, 255), 12, focused));
             v.setScaleX(focused ? 1.06f : 1f);
             v.setScaleY(focused ? 1.06f : 1f);
             v.setElevation(focused ? dp(12) : dp(3));
@@ -4887,7 +4963,7 @@ public class MainActivity extends Activity {
         content.addView(subtitle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
-        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(255, 207, 94), true);
+        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(93, 224, 239), true);
         socialTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
@@ -4916,7 +4992,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(255, 207, 94), true);
+        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(93, 224, 239), true);
         sitesTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams sitesTitleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -4941,10 +5017,10 @@ public class MainActivity extends Activity {
         add.setFocusable(true);
         add.setClickable(true);
         add.setBackground(roundedBackground(Color.rgb(17, 42, 70),
-                Color.rgb(255, 197, 74), 16));
+                Color.rgb(38, 215, 232), 16));
         add.setOnFocusChangeListener((v, focused) -> v.setBackground(roundedBackground(
                 focused ? Color.rgb(43, 66, 108) : Color.rgb(17, 42, 70),
-                focused ? Color.rgb(255, 196, 87) : Color.rgb(255, 197, 74), 16)));
+                focused ? Color.rgb(255, 196, 87) : Color.rgb(38, 215, 232), 16)));
         add.setOnClickListener(v -> showAddBrowserSiteDialog());
         addRow.addView(add, new LinearLayout.LayoutParams(dp(280), dp(76)));
         browserHomePanel.addView(scroll, new FrameLayout.LayoutParams(
@@ -4964,7 +5040,7 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(35, 58, 91) : Color.rgb(16, 31, 54),
-                    focused ? Color.rgb(255, 212, 0) : Color.rgb(53, 82, 126), 16, focused));
+                    focused ? Color.rgb(105, 185, 255) : Color.rgb(53, 82, 126), 16, focused));
             v.setScaleX(focused ? 1.05f : 1f);
             v.setScaleY(focused ? 1.05f : 1f);
         });
@@ -5566,6 +5642,18 @@ public class MainActivity extends Activity {
         if (fallbackWebView == null) {
             fallbackWebView = new WebView(this);
             fallbackWebView.setBackgroundColor(Color.BLACK);
+            fallbackWebView.setClickable(true);
+            fallbackWebView.setFocusable(true);
+            fallbackWebView.setFocusableInTouchMode(true);
+            // Keep native taps, scrolling, long-press, and text selection available.
+            // Returning false lets WebView handle the complete touch gesture itself.
+            fallbackWebView.setOnTouchListener((view, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) {
+                    view.requestFocus();
+                    if (browserAddress != null) browserAddress.clearFocus();
+                }
+                return false;
+            });
             WebSettings settings = fallbackWebView.getSettings();
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 settings.setSafeBrowsingEnabled(true);
@@ -5585,20 +5673,20 @@ public class MainActivity extends Activity {
             settings.setDomStorageEnabled(true);
             settings.setMediaPlaybackRequiresUserGesture(false);
             settings.setLoadsImagesAutomatically(true);
-            // TV-friendly layout: scale desktop-sized pages down to the screen and
-            // use a readable but compact default zoom for D-pad navigation.
-            settings.setUseWideViewPort(true);
-            settings.setLoadWithOverviewMode(true);
-            // Request the desktop website layout on TV instead of the narrow phone layout.
-            // Keep this isolated to the fallback browser; media extraction/playback is unchanged.
-            settings.setUserAgentString(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                    .getBoolean("desktop", true)
+            // Use a responsive mobile layout on phones by default. Desktop mode is
+            // retained when explicitly enabled in browser settings, and remains the
+            // default on Android TV where D-pad navigation needs desktop-sized pages.
+            boolean desktopLayout = isTelevisionDevice()
+                    || getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                            .getBoolean("desktop", false);
+            settings.setUseWideViewPort(desktopLayout);
+            settings.setLoadWithOverviewMode(isTelevisionDevice());
+            settings.setUserAgentString(desktopLayout
                     ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                     : WebSettings.getDefaultUserAgent(this));
-            // Keep the fallback browser compact on TV screens; users can still
-            // zoom in with the remote when a particular site needs it.
-            settings.setTextZoom(85);
-            fallbackWebView.setInitialScale(75);
+            settings.setTextZoom(isTelevisionDevice() ? 85 : 100);
+            if (isTelevisionDevice()) fallbackWebView.setInitialScale(75);
+            else fallbackWebView.setInitialScale(0);
             settings.setSupportZoom(true);
             settings.setBuiltInZoomControls(true);
             settings.setDisplayZoomControls(false);
@@ -5913,7 +6001,8 @@ public class MainActivity extends Activity {
         fallbackWebView.requestFocus(View.FOCUS_DOWN);
         fallbackWebView.loadUrl(pageUrl);
         keepPersistentBrandBadgeOnTop();
-        Toast.makeText(this, "تعذّر استخراج رابط مباشر؛ جارٍ تجربة تشغيل صفحة الفيديو", Toast.LENGTH_LONG).show();
+        // Opening a normal browser page is not a media-extraction failure.
+        // Avoid showing a misleading failure toast every time the browser opens.
     }
 
     private void openRequestedPopup(WebView popup) {
