@@ -2726,7 +2726,9 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
-        welcomeGreetingOverlay.setBackgroundColor(Color.rgb(5, 18, 35));
+        // The supplied welcome artwork already contains the exact gold Abu Ezzat greeting.
+        // Do not cover it with an opaque rectangle or a second text layer.
+        welcomeGreetingOverlay.setVisibility(View.GONE);
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
         applySavedPortrait(welcomePortraitImage, true);
         String savedWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
