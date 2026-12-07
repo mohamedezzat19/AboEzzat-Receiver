@@ -4918,20 +4918,50 @@ public class MainActivity extends Activity {
         clear.setOnClickListener(v -> { browserAddress.setText(""); browserAddress.requestFocus(); });
         go.setOnClickListener(v -> navigateBrowserAddress());
 
-        toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        toolbar.addView(forward, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        toolbar.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        toolbar.addView(home, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        toolbar.addView(tabs, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
-        addressParams.setMargins(dp(8), 0, dp(8), 0);
-        toolbar.addView(browserAddress, addressParams);
-        toolbar.addView(mic, new LinearLayout.LayoutParams(dp(48), dp(46)));
-        toolbar.addView(clear, new LinearLayout.LayoutParams(dp(42), dp(46)));
-        toolbar.addView(go, new LinearLayout.LayoutParams(dp(58), dp(46)));
-        page.addView(toolbar, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        if (isTelevisionDevice()) {
+            toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(forward, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(home, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(tabs, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            addressParams.setMargins(dp(8), 0, dp(8), 0);
+            toolbar.addView(browserAddress, addressParams);
+            toolbar.addView(mic, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(clear, new LinearLayout.LayoutParams(dp(42), dp(46)));
+            toolbar.addView(go, new LinearLayout.LayoutParams(dp(58), dp(46)));
+            page.addView(toolbar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+        } else {
+            // Phone layout: keep the address field visible and put navigation actions
+            // on a separate compact row instead of squeezing everything into one line.
+            toolbar.setPadding(0, dp(3), 0, dp(3));
+            LinearLayout addressRow = new LinearLayout(this);
+            addressRow.setOrientation(LinearLayout.HORIZONTAL);
+            addressRow.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
+            addressParams.setMargins(0, 0, dp(6), 0);
+            addressRow.addView(browserAddress, addressParams);
+            addressRow.addView(mic, new LinearLayout.LayoutParams(dp(42), dp(46)));
+            addressRow.addView(go, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            page.addView(addressRow, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
+
+            LinearLayout phoneActions = new LinearLayout(this);
+            phoneActions.setOrientation(LinearLayout.HORIZONTAL);
+            phoneActions.setGravity(Gravity.CENTER);
+            TextView[] actions = {back, forward, refresh, home, tabs, menu};
+            for (TextView action : actions) {
+                LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+                actionParams.setMargins(dp(2), 0, dp(2), 0);
+                phoneActions.addView(action, actionParams);
+            }
+            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
+            actionsParams.topMargin = dp(3);
+            page.addView(phoneActions, actionsParams);
+        }
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
@@ -5901,13 +5931,23 @@ public class MainActivity extends Activity {
                         view.evaluateJavascript(fitScript, null);
                     }
                     if (tvBrowserMode && view == fallbackWebView) {
-                        view.evaluateJavascript(getTvRemoteNavigationScript(), null);
-                        // Once a page is loaded, hand the D-pad from the address field
-                        // to the web content so spatial remote navigation can receive it.
-                        if (browserAddress != null) browserAddress.clearFocus();
-                        view.setFocusable(true);
-                        view.setFocusableInTouchMode(true);
-                        view.requestFocus();
+                        if (isTelevisionDevice()) {
+                            view.evaluateJavascript(getTvRemoteNavigationScript(), null);
+                            // TV pages receive D-pad focus navigation only in TV mode.
+                            if (browserAddress != null) browserAddress.clearFocus();
+                            view.setFocusable(true);
+                            view.setFocusableInTouchMode(true);
+                            view.requestFocus();
+                        } else {
+                            // Phone mode must never inherit the TV's yellow focus frame.
+                            view.evaluateJavascript("(function(){"
+                                    + "var s=document.getElementById('abo-ezzat-tv-focus-style');if(s)s.remove();"
+                                    + "var r=document.getElementById('abo-ezzat-tv-focus-ring');if(r)r.remove();"
+                                    + "document.querySelectorAll('.abo-ezzat-remote-focus').forEach(function(e){e.classList.remove('abo-ezzat-remote-focus');});"
+                                    + "})();", null);
+                            view.setFocusable(true);
+                            view.setFocusableInTouchMode(true);
+                        }
                     }
                 }
             });
