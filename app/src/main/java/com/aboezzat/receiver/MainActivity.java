@@ -1284,7 +1284,7 @@ public class MainActivity extends Activity {
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        field.setHint("https://cobalt-one.example/\\nhttps://cobalt-two.example/");
+        field.setHint("https://cobalt-one.example/\nhttps://cobalt-two.example/");
         field.setText(settings.getString("cobalt_endpoint", ""));
 
         android.widget.CheckBox cobalt = new android.widget.CheckBox(this);
@@ -1327,7 +1327,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حفظ", (d,w) -> {
                     String endpoint = field.getText().toString().trim();
-                    String[] endpoints = endpoint.isEmpty() ? new String[0] : endpoint.split("[,;\\\\s]+");
+                    String[] endpoints = endpoint.isEmpty() ? new String[0] : endpoint.split("[,;\\s]+");
                     for (String candidate : endpoints) {
                         Uri u = Uri.parse(candidate);
                         String scheme = u.getScheme();
@@ -1338,7 +1338,7 @@ public class MainActivity extends Activity {
                         }
                     }
                     settings.edit()
-                            .putString("cobalt_endpoint", String.join("\\n", endpoints))
+                            .putString("cobalt_endpoint", String.join("\n", endpoints))
                             .putBoolean("receiver_engine_cobalt", cobalt.isChecked())
                             .putBoolean("receiver_engine_page", page.isChecked())
                             .putBoolean("receiver_engine_social", social.isChecked())
