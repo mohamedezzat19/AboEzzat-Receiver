@@ -2584,7 +2584,7 @@ public class MainActivity extends Activity {
 
         connectionCard.setBackground(roundedBackground(
                 Color.argb(232, 5, 12, 32),
-                Color.rgb(255, 197, 74),
+                Color.rgb(38, 215, 232),
                 18
         ));
 
@@ -2661,7 +2661,7 @@ public class MainActivity extends Activity {
         TextView portText = makeText(
                 "PORT: " + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081),
                 10,
-                Color.rgb(255, 207, 94),
+                Color.rgb(93, 224, 239),
                 true
         );
 
@@ -2725,7 +2725,7 @@ public class MainActivity extends Activity {
         root.addView(connectionCard, cardParams);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
-        settingsHomeButton = makeText("⚙", 25, Color.rgb(255, 207, 94), true);
+        settingsHomeButton = makeText("⚙", 25, Color.rgb(93, 224, 239), true);
         browserHomeButton = makeText("🌐", 23, Color.WHITE, true);
         TextView settingsButton = settingsHomeButton;
         settingsButton.setId(View.generateViewId());
@@ -4490,7 +4490,7 @@ public class MainActivity extends Activity {
 
     /**
      * Inject TV-friendly focus navigation into the active website.
-     * A thick yellow outline follows the currently selected link, button, input,
+     * A thick cyan outline follows the currently selected link, button, input,
      * video or other interactive element. Directional keys move spatially between
      * visible controls; OK activates the focused control.
      */
@@ -4548,7 +4548,7 @@ public class MainActivity extends Activity {
                 + "focusRing.setAttribute('aria-hidden','true');"
                 + "focusRing.style.cssText='position:fixed;display:none;pointer-events:none;z-index:2147483647;"
                 + "box-sizing:border-box;border:5px solid #FFD400;border-radius:8px;"
-                + "box-shadow:0 0 0 3px rgba(0,0,0,.95),0 0 18px rgba(255,212,0,.85);"
+                + "box-shadow:0 0 0 3px rgba(0,0,0,.95),0 0 18px rgba(38,215,232,.85);"
                 + "background:transparent;transition:top .06s linear,left .06s linear,width .06s linear,height .06s linear';"
                 + "document.documentElement.appendChild(focusRing);}"
                 + "function drawFocus(el){if(!focusRing)return;if(!el||!document.contains(el)){focusRing.style.display='none';return;}"
@@ -4785,8 +4785,8 @@ public class MainActivity extends Activity {
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
         brandRow.setPadding(dp(68), 0, 0, 0);
-        TextView brandIcon = makeText("📺", 22, Color.rgb(255, 207, 94), true);
-        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(255, 207, 94), true);
+        TextView brandIcon = makeText("📺", 22, Color.rgb(93, 224, 239), true);
+        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(93, 224, 239), true);
         brand.setLetterSpacing(0.04f);
         brandRow.addView(brandIcon, new LinearLayout.LayoutParams(dp(42), dp(38)));
         brandRow.addView(brand, new LinearLayout.LayoutParams(0, dp(38), 1f));
@@ -4963,7 +4963,7 @@ public class MainActivity extends Activity {
         content.addView(subtitle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
-        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(255, 207, 94), true);
+        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(93, 224, 239), true);
         socialTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
@@ -4992,7 +4992,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(255, 207, 94), true);
+        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(93, 224, 239), true);
         sitesTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams sitesTitleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5017,10 +5017,10 @@ public class MainActivity extends Activity {
         add.setFocusable(true);
         add.setClickable(true);
         add.setBackground(roundedBackground(Color.rgb(17, 42, 70),
-                Color.rgb(255, 197, 74), 16));
+                Color.rgb(38, 215, 232), 16));
         add.setOnFocusChangeListener((v, focused) -> v.setBackground(roundedBackground(
                 focused ? Color.rgb(43, 66, 108) : Color.rgb(17, 42, 70),
-                focused ? Color.rgb(255, 196, 87) : Color.rgb(255, 197, 74), 16)));
+                focused ? Color.rgb(255, 196, 87) : Color.rgb(38, 215, 232), 16)));
         add.setOnClickListener(v -> showAddBrowserSiteDialog());
         addRow.addView(add, new LinearLayout.LayoutParams(dp(280), dp(76)));
         browserHomePanel.addView(scroll, new FrameLayout.LayoutParams(
