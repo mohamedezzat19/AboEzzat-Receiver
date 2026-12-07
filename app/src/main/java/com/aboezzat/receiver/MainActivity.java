@@ -2496,7 +2496,7 @@ public class MainActivity extends Activity {
         boolean defaultTv = prefsForDeviceMode().getString(
                 "device_presentation_mode", isTelevisionHardware() ? "tv" : "phone").equals("tv");
         String[] modes = {"📱 الهاتف واللمس", "📺 التلفزيون والريموت"};
-        new AlertDialog.Builder(this)
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
                 .setTitle(firstRun ? "اختار طريقة استخدام الريسيفر" : "تغيير وضع العرض")
                 .setMessage(firstRun
                         ? "اختار الجهاز اللي هتشغّل عليه أبو عزت ريسيفر. تقدر تغيّر الاختيار بعد كده من الإعدادات."
@@ -2510,9 +2510,9 @@ public class MainActivity extends Activity {
                     dialog.dismiss();
                     recreate();
                 })
-                .setCancelable(!firstRun)
-                .setNegativeButton(firstRun ? null : "إلغاء", null)
-                .show();
+                .setCancelable(!firstRun);
+        if (!firstRun) builder.setNegativeButton("إلغاء", null);
+        builder.show();
     }
 
     private SharedPreferences prefsForDeviceMode() {
