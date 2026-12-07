@@ -810,7 +810,7 @@ public class MainActivity extends Activity {
 
         final int navy = Color.rgb(13, 29, 53);
         final int card = Color.rgb(25, 49, 79);
-        final int cyan = Color.rgb(0, 205, 235);
+        final int cyan = Color.rgb(242, 190, 76);
         final int white = Color.rgb(248, 252, 255);
         final int muted = Color.rgb(151, 183, 207);
         final int pad = dp(16);
@@ -897,7 +897,7 @@ public class MainActivity extends Activity {
         gapless.setText("تحميل مسبق محدود للعنصر التالي (Gapless)");
         gapless.setTextSize(16);
         gapless.setTextColor(Color.WHITE);
-        gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        gapless.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
         gapless.setChecked(settings.getBoolean("gapless_preload_enabled", true));
         content.addView(gapless);
 
@@ -925,7 +925,7 @@ public class MainActivity extends Activity {
             option.setId(View.generateViewId());
             option.setText(durationLabels[i]);
             option.setTextColor(Color.WHITE);
-            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
             option.setTag(durations[i]);
             preloadGroup.addView(option);
             if (durations[i] == savedDuration) preloadCheckedId = option.getId();
@@ -938,7 +938,7 @@ public class MainActivity extends Activity {
         saver.setText("تفعيل وضع توفير البيانات");
         saver.setTextSize(17);
         saver.setTextColor(Color.WHITE);
-        saver.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+        saver.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
         saver.setChecked(settings.getBoolean("data_saver_enabled", false));
         content.addView(saver);
 
@@ -966,7 +966,7 @@ public class MainActivity extends Activity {
             option.setId(View.generateViewId());
             option.setText(labels[i]);
             option.setTextColor(Color.WHITE);
-            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(0, 205, 235)));
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
             option.setTag(heights[i]);
             qualityGroup.addView(option);
             if (heights[i] == savedCap) checkedId = option.getId();
@@ -1047,7 +1047,7 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable();
         focused.setColor(focusColor);
         focused.setCornerRadius(dp(12));
-        focused.setStroke(dp(2), Color.rgb(117, 240, 255));
+        focused.setStroke(dp(2), Color.rgb(244, 198, 91));
         android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
         normal.setColor(normalColor);
         normal.setCornerRadius(dp(12));
@@ -2425,7 +2425,7 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.GradientDrawable();
         frame.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         frame.setColor(Color.rgb(7, 16, 34));
-        frame.setStroke(dp(3), Color.rgb(38, 215, 232));
+        frame.setStroke(dp(3), Color.rgb(242, 190, 76));
         badge.setBackground(frame);
         badge.setPadding(dp(4), dp(4), dp(4), dp(4));
         badge.setElevation(dp(14));
@@ -2527,7 +2527,7 @@ public class MainActivity extends Activity {
 
         final int navy = Color.rgb(13, 29, 53);
         final int card = Color.rgb(25, 49, 79);
-        final int cyan = Color.rgb(0, 205, 235);
+        final int cyan = Color.rgb(242, 190, 76);
         final int white = Color.rgb(248, 252, 255);
         final int muted = Color.rgb(174, 198, 218);
 
@@ -2718,7 +2718,7 @@ public class MainActivity extends Activity {
 
         connectionCard.setBackground(roundedBackground(
                 Color.argb(232, 5, 12, 32),
-                Color.rgb(38, 215, 232),
+                Color.rgb(242, 190, 76),
                 18
         ));
 
@@ -2727,7 +2727,7 @@ public class MainActivity extends Activity {
         TextView brand = makeText(
                 "ABO EZZAT • RECEIVER",
                 10,
-                Color.rgb(93, 224, 239),
+                Color.rgb(244, 198, 91),
                 true
         );
 
@@ -2757,7 +2757,7 @@ public class MainActivity extends Activity {
         receiverStatusText = makeText(
                 "● الاستقبال يعمل...",
                 11,
-                Color.rgb(151, 224, 235),
+                Color.rgb(225, 200, 145),
                 true
         );
 
@@ -2795,7 +2795,7 @@ public class MainActivity extends Activity {
         TextView portText = makeText(
                 "PORT: " + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081),
                 10,
-                Color.rgb(93, 224, 239),
+                Color.rgb(244, 198, 91),
                 true
         );
 
@@ -2812,7 +2812,7 @@ public class MainActivity extends Activity {
         TextView instructions = makeText(
                 "اتصل بنفس الشبكة",
                 9,
-                Color.rgb(170, 194, 220),
+                Color.rgb(211, 195, 160),
                 false
         );
 
@@ -2859,7 +2859,7 @@ public class MainActivity extends Activity {
         root.addView(connectionCard, cardParams);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
-        settingsHomeButton = makeText("⚙", 25, Color.rgb(93, 224, 239), true);
+        settingsHomeButton = makeText("⚙", 25, Color.rgb(244, 198, 91), true);
         browserHomeButton = makeText("🌐", 23, Color.WHITE, true);
         TextView settingsButton = settingsHomeButton;
         settingsButton.setId(View.generateViewId());
@@ -2875,14 +2875,14 @@ public class MainActivity extends Activity {
             homeButton.setClickable(true);
             homeButton.setPadding(dp(4), dp(3), dp(4), dp(3));
             if (android.os.Build.VERSION.SDK_INT >= 26) homeButton.setDefaultFocusHighlightEnabled(false);
-            homeButton.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(86, 132, 255), 12, false));
+            homeButton.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(184, 135, 44), 12, false));
             homeButton.setOnFocusChangeListener((v, focused) -> {
                 v.setScaleX(focused ? 1.05f : 1f);
                 v.setScaleY(focused ? 1.05f : 1f);
                 v.setElevation(focused ? dp(5) : 0);
                 v.setBackground(browserFocusBackground(
                         focused ? Color.argb(48, 105, 185, 255) : Color.rgb(20, 34, 61),
-                        focused ? Color.rgb(105, 185, 255) : Color.rgb(86, 132, 255), 12, focused));
+                        focused ? Color.rgb(244, 198, 91) : Color.rgb(184, 135, 44), 12, focused));
             });
         }
         settingsButton.setContentDescription("الإعدادات");
@@ -3004,7 +3004,7 @@ public class MainActivity extends Activity {
         playerSubtitleButton.setOnFocusChangeListener((view, focused) -> {
             view.setBackground(browserFocusBackground(
                     focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                    focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT, 12, focused));
+                    focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT, 12, focused));
             view.setElevation(focused ? dp(4) : 0);
             view.setScaleX(focused ? 1.04f : 1f);
             view.setScaleY(focused ? 1.04f : 1f);
@@ -3038,7 +3038,7 @@ public class MainActivity extends Activity {
         playerSettingsButton.setBackground(browserFocusBackground(Color.TRANSPARENT, Color.TRANSPARENT, 12, false));
         playerSettingsButton.setOnFocusChangeListener((v, focused) -> v.setBackground(browserFocusBackground(
                 focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT, 12, focused)));
+                focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT, 12, focused)));
         playerSettingsButton.setOnClickListener(v -> showPlaybackSettingsDialog());
         playerSettingsButton.setNextFocusLeftId(playerDownloadButton == null ? View.NO_ID : playerDownloadButton.getId());
         FrameLayout.LayoutParams playerSettingsParams = new FrameLayout.LayoutParams(
@@ -3060,7 +3060,7 @@ public class MainActivity extends Activity {
         playerDownloadButton.setBackground(browserFocusBackground(Color.TRANSPARENT, Color.TRANSPARENT, 12, false));
         playerDownloadButton.setOnFocusChangeListener((v, focused) -> v.setBackground(browserFocusBackground(
                 focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT, 12, focused)));
+                focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT, 12, focused)));
         playerDownloadButton.setOnClickListener(v -> showCurrentPlaybackDownloadOptions());
         playerDownloadButton.setNextFocusRightId(playerSettingsButton == null ? View.NO_ID : playerSettingsButton.getId());
         playerDownloadButton.setNextFocusLeftId(playerSubtitleButton == null ? View.NO_ID : playerSubtitleButton.getId());
@@ -3201,7 +3201,7 @@ public class MainActivity extends Activity {
         imageNextControl = makeImageControl("⏭");
         imageSettingsControl = makeImageControl("⚙");
         imagePlayPauseControl.setBackground(roundedBackground(
-                Color.argb(255, 20, 73, 87), Color.rgb(38, 215, 232), 14));
+                Color.argb(255, 20, 73, 87), Color.rgb(242, 190, 76), 14));
         LinearLayout.LayoutParams imageControlParams = new LinearLayout.LayoutParams(dp(50), dp(46));
         imageControlParams.setMargins(dp(3), 0, dp(3), 0);
         imagePlaybackControls.addView(imagePreviousControl, new LinearLayout.LayoutParams(imageControlParams));
@@ -3235,7 +3235,7 @@ public class MainActivity extends Activity {
         browserShortcut = makeText("🌐  المتصفح", 14, Color.WHITE, true);
         browserShortcut.setPadding(dp(18), dp(10), dp(18), dp(10));
         browserShortcut.setBackground(roundedBackground(
-                Color.argb(235, 17, 27, 49), Color.rgb(86, 132, 255), 24));
+                Color.argb(235, 17, 27, 49), Color.rgb(184, 135, 44), 24));
         browserShortcut.setFocusable(true);
         browserShortcut.setClickable(true);
         browserShortcut.setVisibility(View.VISIBLE);
@@ -4760,7 +4760,7 @@ public class MainActivity extends Activity {
         if (browserBody == null || tvVirtualCursor != null) return;
         TextView cursor = new TextView(this);
         cursor.setText("⊙");
-        cursor.setTextColor(Color.rgb(105, 185, 255));
+        cursor.setTextColor(Color.rgb(244, 198, 91));
         cursor.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
         cursor.setGravity(Gravity.CENTER);
         cursor.setShadowLayer(dp(5), 0f, 0f, Color.BLACK);
@@ -4919,8 +4919,8 @@ public class MainActivity extends Activity {
         brandRow.setOrientation(LinearLayout.HORIZONTAL);
         brandRow.setGravity(Gravity.CENTER_VERTICAL);
         brandRow.setPadding(dp(68), 0, 0, 0);
-        TextView brandIcon = makeText("📺", 22, Color.rgb(93, 224, 239), true);
-        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(93, 224, 239), true);
+        TextView brandIcon = makeText("📺", 22, Color.rgb(244, 198, 91), true);
+        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(244, 198, 91), true);
         brand.setLetterSpacing(0.04f);
         brandRow.addView(brandIcon, new LinearLayout.LayoutParams(dp(42), dp(38)));
         brandRow.addView(brand, new LinearLayout.LayoutParams(0, dp(38), 1f));
@@ -4951,7 +4951,7 @@ public class MainActivity extends Activity {
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         browserAddress.setPadding(dp(14), dp(8), dp(14), dp(8));
         browserAddress.setBackground(roundedBackground(Color.rgb(18, 31, 54),
-                Color.rgb(86, 132, 255), 16));
+                Color.rgb(184, 135, 44), 16));
         browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         browserAddress.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO
@@ -5018,7 +5018,7 @@ public class MainActivity extends Activity {
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
-        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(86, 132, 255)));
+        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(184, 135, 44)));
         browserProgress.setVisibility(View.GONE);
         page.addView(browserProgress, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
@@ -5049,11 +5049,11 @@ public class MainActivity extends Activity {
         button.setFocusableInTouchMode(true);
         button.setClickable(true);
         button.setContentDescription(description);
-        button.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(86, 132, 255), 12, false));
+        button.setBackground(browserFocusBackground(Color.rgb(20, 34, 61), Color.rgb(184, 135, 44), 12, false));
         button.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(43, 66, 108) : Color.rgb(20, 34, 61),
-                    focused ? Color.rgb(105, 185, 255) : Color.rgb(86, 132, 255), 12, focused));
+                    focused ? Color.rgb(244, 198, 91) : Color.rgb(184, 135, 44), 12, focused));
             v.setScaleX(focused ? 1.06f : 1f);
             v.setScaleY(focused ? 1.06f : 1f);
             v.setElevation(focused ? dp(12) : dp(3));
@@ -5127,7 +5127,7 @@ public class MainActivity extends Activity {
         content.addView(subtitle, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
 
-        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(93, 224, 239), true);
+        TextView socialTitle = makeText("مواقع التواصل الاجتماعي", 17, Color.rgb(244, 198, 91), true);
         socialTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38));
@@ -5156,7 +5156,7 @@ public class MainActivity extends Activity {
             }
         }
 
-        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(93, 224, 239), true);
+        TextView sitesTitle = makeText("مواقعك المضافة", 17, Color.rgb(244, 198, 91), true);
         sitesTitle.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams sitesTitleParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(42));
@@ -5181,10 +5181,10 @@ public class MainActivity extends Activity {
         add.setFocusable(true);
         add.setClickable(true);
         add.setBackground(roundedBackground(Color.rgb(17, 42, 70),
-                Color.rgb(38, 215, 232), 16));
+                Color.rgb(242, 190, 76), 16));
         add.setOnFocusChangeListener((v, focused) -> v.setBackground(roundedBackground(
                 focused ? Color.rgb(43, 66, 108) : Color.rgb(17, 42, 70),
-                focused ? Color.rgb(255, 196, 87) : Color.rgb(38, 215, 232), 16)));
+                focused ? Color.rgb(255, 196, 87) : Color.rgb(242, 190, 76), 16)));
         add.setOnClickListener(v -> showAddBrowserSiteDialog());
         addRow.addView(add, new LinearLayout.LayoutParams(dp(280), dp(76)));
         browserHomePanel.addView(scroll, new FrameLayout.LayoutParams(
@@ -5204,7 +5204,7 @@ public class MainActivity extends Activity {
         tile.setOnFocusChangeListener((v, focused) -> {
             v.setBackground(browserFocusBackground(
                     focused ? Color.rgb(35, 58, 91) : Color.rgb(16, 31, 54),
-                    focused ? Color.rgb(105, 185, 255) : Color.rgb(53, 82, 126), 16, focused));
+                    focused ? Color.rgb(244, 198, 91) : Color.rgb(53, 82, 126), 16, focused));
             v.setScaleX(focused ? 1.05f : 1f);
             v.setScaleY(focused ? 1.05f : 1f);
         });
@@ -8601,7 +8601,7 @@ public class MainActivity extends Activity {
                 // identify only the currently focused playback control.
                 focusedView.setBackground(browserFocusBackground(
                         focused ? Color.argb(48, 105, 185, 255) : Color.TRANSPARENT,
-                        focused ? Color.rgb(105, 185, 255) : Color.TRANSPARENT,
+                        focused ? Color.rgb(244, 198, 91) : Color.TRANSPARENT,
                         10, focused));
                 focusedView.setElevation(focused ? dp(4) : 0);
             });
