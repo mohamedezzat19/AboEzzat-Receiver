@@ -28,6 +28,9 @@
         <item name="colorAccent">@color/primary</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="android:editTextColor">@color/text_primary</item>
+        <item name="colorOnSurface">@color/text_primary</item>
     </style>
 
     <!-- TV dialogs stay compact enough for remote navigation on large screens. -->
@@ -39,5 +42,8 @@
         <item name="colorAccent">@color/primary</item>
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="android:editTextColor">@color/text_primary</item>
+        <item name="colorOnSurface">@color/text_primary</item>
     </style>
 </resources>
