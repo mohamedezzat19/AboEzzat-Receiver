@@ -1346,7 +1346,8 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "تم حفظ إعدادات المحركات", Toast.LENGTH_SHORT).show();
                 }).create();
         dialog.setOnShowListener(ignored -> {
-            TextView title = dialog.findViewById(android.R.id.alertTitle);
+            int titleId = getResources().getIdentifier("alertTitle", "id", "android");
+            TextView title = titleId != 0 ? dialog.findViewById(titleId) : null;
             if (title != null) title.setTextColor(dialogGold);
             int[] buttonIds = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
             for (int buttonId : buttonIds) {
