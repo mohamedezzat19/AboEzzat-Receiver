@@ -1267,46 +1267,67 @@ public class MainActivity extends Activity {
     private void showExtractorSettings() {
         android.content.SharedPreferences settings =
                 getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        final int dialogNavy = Color.rgb(8, 15, 29);
+        final int dialogSurface = Color.rgb(17, 29, 48);
+        final int dialogWhite = Color.rgb(244, 248, 255);
+        final int dialogMuted = Color.rgb(169, 185, 204);
+        final int dialogGold = Color.rgb(242, 190, 76);
+
         EditText field = new EditText(this);
         field.setSingleLine(false);
         field.setMinLines(2);
+        field.setTextColor(dialogWhite);
+        field.setHintTextColor(dialogMuted);
+        field.setHighlightColor(Color.rgb(70, 105, 150));
+        field.setBackgroundTintList(android.content.res.ColorStateList.valueOf(dialogGold));
+        field.setPadding(dp(10), dp(8), dp(10), dp(8));
         field.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        field.setHint("https://cobalt-one.example/\nhttps://cobalt-two.example/");
+        field.setHint("https://cobalt-one.example/\\nhttps://cobalt-two.example/");
         field.setText(settings.getString("cobalt_endpoint", ""));
 
         android.widget.CheckBox cobalt = new android.widget.CheckBox(this);
         cobalt.setText("تشغيل محركات Cobalt (كل الخوادم بالتوازي)");
-        cobalt.setChecked(settings.getBoolean("receiver_engine_cobalt", true));
         android.widget.CheckBox page = new android.widget.CheckBox(this);
         page.setText("تشغيل تحليل الصفحة ونوع المحتوى");
-        page.setChecked(settings.getBoolean("receiver_engine_page", true));
         android.widget.CheckBox social = new android.widget.CheckBox(this);
         social.setText("تشغيل المحرك المتخصص للمنصات الاجتماعية");
-        social.setChecked(settings.getBoolean("receiver_engine_social", true));
+        android.widget.CheckBox[] engineOptions = {cobalt, page, social};
+        String[] engineKeys = {"receiver_engine_cobalt", "receiver_engine_page", "receiver_engine_social"};
+        for (int i = 0; i < engineOptions.length; i++) {
+            android.widget.CheckBox option = engineOptions[i];
+            option.setTextColor(dialogWhite);
+            option.setTextSize(15);
+            option.setMinHeight(dp(48));
+            option.setButtonTintList(android.content.res.ColorStateList.valueOf(dialogGold));
+            option.setChecked(settings.getBoolean(engineKeys[i], true));
+        }
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        int pad = (int) (16 * getResources().getDisplayMetrics().density + 0.5f);
+        int pad = dp(16);
         panel.setPadding(pad, pad / 2, pad, 0);
+        panel.setBackgroundColor(dialogSurface);
         TextView help = new TextView(this);
         help.setText("فعّل أو أوقف كل محرك بشكل مستقل. المحركات المفعّلة تعمل بالتوازي، وتُختار أفضل نتيجة متاحة. أضف خوادم Cobalt تملكها أو لديك إذن باستخدامها، كل عنوان في سطر منفصل.");
+        help.setTextColor(dialogMuted);
         help.setTextSize(13);
+        help.setLineSpacing(dp(2), 1f);
         panel.addView(help);
         panel.addView(cobalt);
         panel.addView(page);
         panel.addView(social);
         panel.addView(field);
 
-        newReceiverDialogBuilder().setTitle("إعدادات محركات استخراج الفيديو")
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("إعدادات محركات استخراج الفيديو")
                 .setView(panel)
                 .setNeutralButton("مسح خوادم Cobalt", (d,w) ->
                         settings.edit().remove("cobalt_endpoint").apply())
                 .setNegativeButton("إلغاء", null)
                 .setPositiveButton("حفظ", (d,w) -> {
                     String endpoint = field.getText().toString().trim();
-                    String[] endpoints = endpoint.isEmpty() ? new String[0] : endpoint.split("[,;\\s]+");
+                    String[] endpoints = endpoint.isEmpty() ? new String[0] : endpoint.split("[,;\\\\s]+");
                     for (String candidate : endpoints) {
                         Uri u = Uri.parse(candidate);
                         String scheme = u.getScheme();
@@ -1317,13 +1338,27 @@ public class MainActivity extends Activity {
                         }
                     }
                     settings.edit()
-                            .putString("cobalt_endpoint", String.join("\n", endpoints))
+                            .putString("cobalt_endpoint", String.join("\\n", endpoints))
                             .putBoolean("receiver_engine_cobalt", cobalt.isChecked())
                             .putBoolean("receiver_engine_page", page.isChecked())
                             .putBoolean("receiver_engine_social", social.isChecked())
                             .apply();
                     Toast.makeText(this, "تم حفظ إعدادات المحركات", Toast.LENGTH_SHORT).show();
-                }).show();
+                }).create();
+        dialog.setOnShowListener(ignored -> {
+            TextView title = dialog.findViewById(android.R.id.alertTitle);
+            if (title != null) title.setTextColor(dialogGold);
+            int[] buttonIds = {AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL};
+            for (int buttonId : buttonIds) {
+                Button button = dialog.getButton(buttonId);
+                if (button != null) button.setTextColor(dialogGold);
+            }
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(dialogNavy));
+            }
+        });
+        dialog.show();
     }
 
     private void showReceiverPortSettings() {
