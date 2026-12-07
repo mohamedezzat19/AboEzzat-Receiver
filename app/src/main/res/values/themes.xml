@@ -11,4 +11,26 @@
         <item name="android:windowBackground">@color/background</item>
         <item name="android:fontFamily">sans</item>
     </style>
+
+    <!-- Phone dialogs use near-full-width layouts suited to touch interaction. -->
+    <style name="ReceiverDialogTheme.Phone" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
+        <item name="android:windowMinWidthMinor">94%</item>
+        <item name="android:windowMinWidthMajor">96%</item>
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="colorAccent">@color/primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
+
+    <!-- TV dialogs stay compact enough for remote navigation on large screens. -->
+    <style name="ReceiverDialogTheme.Tv" parent="Theme.MaterialComponents.DayNight.Dialog.Alert">
+        <item name="android:windowMinWidthMinor">62%</item>
+        <item name="android:windowMinWidthMajor">68%</item>
+        <item name="android:windowBackground">@color/surface</item>
+        <item name="android:colorAccent">@color/primary</item>
+        <item name="colorAccent">@color/primary</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
 </resources>
