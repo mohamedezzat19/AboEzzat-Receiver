@@ -9,6 +9,13 @@
         <item name="android:navigationBarColor">@color/background</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowBackground">@color/background</item>
+        <!-- Programmatic widgets are created with the Activity context, including inside dialogs.
+             Keep their default text and input colors readable on the navy surfaces. -->
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="android:textColorHint">@color/text_secondary</item>
+        <item name="android:editTextColor">@color/text_primary</item>
+        <item name="colorOnSurface">@color/text_primary</item>
         <item name="android:fontFamily">sans</item>
     </style>
 
