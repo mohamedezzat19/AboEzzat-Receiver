@@ -342,7 +342,7 @@ public class MainActivity extends Activity {
                 && playbackState != Player.STATE_BUFFERING) return;
         String details = buildDashTrackDiagnostic();
         Log.i(TAG, "DASH playback diagnostic: " + details.replace('\n', ' '));
-        new AlertDialog.Builder(this).setTitle("تشخيص بث DASH")
+        newReceiverDialogBuilder().setTitle("تشخيص بث DASH")
                 .setMessage(details + "\n\nانسخ التشخيص وأرسله لتحديد سبب الشاشة السوداء.")
                 .setPositiveButton("نسخ التشخيص", (dialog, which) -> {
                     android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -529,7 +529,7 @@ public class MainActivity extends Activity {
     private void showFailedMediaLog() {
         org.json.JSONArray entries = readFailedMediaLog();
         if (entries.length() == 0) {
-            new AlertDialog.Builder(this).setTitle("سجل الروابط الفاشلة")
+            newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة")
                     .setMessage("لسه مفيش محاولات فاشلة مسجلة. أي رابط يفشل استخراجه أو تشغيله هيتسجل هنا تلقائيًا.")
                     .setPositiveButton("حسنًا", null).show();
             return;
@@ -544,10 +544,10 @@ public class MainActivity extends Activity {
                     + item.optString("phase", "فشل") + " — "
                     + redactSensitiveUrl(item.optString("requested_url", ""));
         }
-        new AlertDialog.Builder(this).setTitle("سجل الروابط الفاشلة (" + entries.length() + ")")
+        newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة (" + entries.length() + ")")
                 .setItems(labels, (dialog, which) -> showFailedMediaEntry(entries.optJSONObject(which)))
                 .setNeutralButton("مسح السجل", (dialog, which) ->
-                        new AlertDialog.Builder(this).setTitle("مسح سجل الفشل؟")
+                        newReceiverDialogBuilder().setTitle("مسح سجل الفشل؟")
                                 .setMessage("سيتم حذف السجلات المحفوظة على هذا الجهاز.")
                                 .setPositiveButton("مسح", (d, w) -> {
                                     getSharedPreferences("receiver_settings", MODE_PRIVATE).edit()
@@ -561,12 +561,12 @@ public class MainActivity extends Activity {
         if (entry == null) return;
         String safeReport = buildFailedMediaReport(entry, false);
         String fullReport = buildFailedMediaReport(entry, true);
-        new AlertDialog.Builder(this).setTitle("تفاصيل محاولة الفشل")
+        newReceiverDialogBuilder().setTitle("تفاصيل محاولة الفشل")
                 .setMessage(safeReport + "\n\nالرابط الكامل محفوظ محليًا. التقرير العادي يخفي القيم الحساسة مثل token.")
                 .setPositiveButton("عرض التقرير كرمز QR", (dialog, which) -> showDiagnosticReportQr(buildCompactQrDiagnostic(entry)))
                 .setNeutralButton("مشاركة تقرير آمن", (dialog, which) -> shareFailedMediaReport(safeReport))
                 .setNegativeButton("خيارات الرابط", (dialog, which) ->
-                        new AlertDialog.Builder(this).setTitle("الرابط الكامل")
+                        newReceiverDialogBuilder().setTitle("الرابط الكامل")
                                 .setMessage("الرابط قد يحتوي على token أو بيانات وصول مؤقتة. لا تشاركه إلا مع جهة تثق بها.")
                                 .setPositiveButton("مشاركة بالرابط الكامل", (d, w) -> shareFailedMediaReport(fullReport))
                                 .setNeutralButton("نسخ الرابط الكامل", (d, w) -> {
@@ -635,7 +635,7 @@ public class MainActivity extends Activity {
             hint.setPadding(8, 12, 8, 4);
             content.addView(hint, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            AlertDialog dialog = new AlertDialog.Builder(this)
+            AlertDialog dialog = newReceiverDialogBuilder()
                     .setTitle("تقرير التشخيص — امسح الرمز بالموبايل")
                     .setView(content)
                     .setPositiveButton("إغلاق", null)
@@ -721,7 +721,7 @@ public class MainActivity extends Activity {
         }
 
         if (android.provider.Settings.canDrawOverlays(this)) {
-            new AlertDialog.Builder(this)
+            newReceiverDialogBuilder()
                     .setTitle("التشغيل التلقائي")
                     .setMessage("الإذن مفعّل. سيحاول Receiver فتح الفيديو تلقائيًا عند وصول رابط وهو في الخلفية. قد يظل Fire OS يمنع ذلك في بعض الحالات.")
                     .setPositiveButton("حسنًا", null)
@@ -729,7 +729,7 @@ public class MainActivity extends Activity {
             return;
         }
 
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("السماح بالتشغيل التلقائي")
                 .setMessage("Fire OS قد يمنع Receiver من فتح الفيديو فوق التطبيق الحالي. افتح إعدادات النظام واسمح لـ AboEzzat Receiver بخيار «الظهور فوق التطبيقات الأخرى». هذا إذن اختياري، ولا يضمنه كل إصدار من Fire OS.")
                 .setPositiveButton("فتح إعدادات الإذن", (dialog, which) -> {
@@ -786,7 +786,7 @@ public class MainActivity extends Activity {
                         android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
                         String version = info.versionName == null ? "غير معروف" : info.versionName;
                         long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-                        new AlertDialog.Builder(this).setTitle("معلومات الريسيفر")
+                        newReceiverDialogBuilder().setTitle("معلومات الريسيفر")
                                 .setMessage("AboEzzat Receiver\\nالإصدار: " + version + "\\nرقم البناء: " + code)
                                 .setPositiveButton("حسنًا", null).show();
                     } catch (Exception e) {
@@ -854,7 +854,7 @@ public class MainActivity extends Activity {
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                 Math.min(getResources().getDisplayMetrics().heightPixels * 3 / 4, dp(570))));
 
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = newReceiverDialogBuilder()
                 .setTitle("⚙ إعدادات الريسيفر")
                 .setView(content)
                 .setNegativeButton("إغلاق", null)
@@ -965,7 +965,7 @@ public class MainActivity extends Activity {
         qualityGroup.check(checkedId);
         content.addView(qualityGroup);
 
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("إدارة الإنترنت والبيانات")
                 .setView(content)
                 .setPositiveButton("حفظ", (dialog, which) -> {
@@ -1191,7 +1191,7 @@ public class MainActivity extends Activity {
 
         android.widget.ScrollView pairingScroll = new android.widget.ScrollView(this);
         pairingScroll.addView(panel);
-        new AlertDialog.Builder(this).setTitle("ربط أبو عزت كاست بالريسيفر")
+        newReceiverDialogBuilder().setTitle("ربط أبو عزت كاست بالريسيفر")
                 .setView(pairingScroll)
                 .setPositiveButton("إغلاق", null)
                 .setNeutralButton("توليد كود جديد", (d, w) -> {
@@ -1241,7 +1241,7 @@ public class MainActivity extends Activity {
                 + "\nالجهاز: " + android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
                 + "\n\nآخر نتيجة لاتصال TLS (" + tlsTime + "):\n" + lastTlsResult
                 + "\n\nلو أبو عزت كاست مش بيتصل، انسخ التشخيص بعد محاولة الربط وأرسله للمطور.";
-        new AlertDialog.Builder(this).setTitle("تشخيص الاتصال")
+        newReceiverDialogBuilder().setTitle("تشخيص الاتصال")
                 .setMessage(details)
                 .setPositiveButton("نسخ المعلومات", (d,w) -> {
                     android.content.ClipboardManager clipboard =
@@ -1289,7 +1289,7 @@ public class MainActivity extends Activity {
         panel.addView(social);
         panel.addView(field);
 
-        new AlertDialog.Builder(this).setTitle("إعدادات محركات استخراج الفيديو")
+        newReceiverDialogBuilder().setTitle("إعدادات محركات استخراج الفيديو")
                 .setView(panel)
                 .setNeutralButton("مسح خوادم Cobalt", (d,w) ->
                         settings.edit().remove("cobalt_endpoint").apply())
@@ -1321,7 +1321,7 @@ public class MainActivity extends Activity {
         field.setSingleLine(true);
         field.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
         field.setText(String.valueOf(getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081)));
-        new AlertDialog.Builder(this).setTitle("إعدادات الاستقبال")
+        newReceiverDialogBuilder().setTitle("إعدادات الاستقبال")
                 .setMessage("غيّر البورت عند الحاجة فقط. يجب أن يكون نفس الرقم مضبوطًا في تطبيق أبو عزت كاست.")
                 .setView(field).setNegativeButton("إلغاء", null)
                 .setPositiveButton("حفظ وإعادة التشغيل", (d,w) -> {
@@ -2535,7 +2535,7 @@ public class MainActivity extends Activity {
         content.addView(intro, new android.widget.LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        final AlertDialog dialog = new AlertDialog.Builder(this)
+        final AlertDialog dialog = newReceiverDialogBuilder()
                 .setTitle(firstRun ? "اختار طريقة استخدام الريسيفر" : "تغيير وضع العرض")
                 .setView(content)
                 .setCancelable(!firstRun)
@@ -2613,6 +2613,14 @@ public class MainActivity extends Activity {
             android.widget.Button close = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
             if (close != null) close.setTextColor(muted);
         }
+    }
+
+    // Keep every native dialog aligned with the user's selected phone or TV presentation mode.
+    private AlertDialog.Builder newReceiverDialogBuilder() {
+        int dialogTheme = isTelevisionDevice()
+                ? R.style.ReceiverDialogTheme_Tv
+                : R.style.ReceiverDialogTheme_Phone;
+        return new AlertDialog.Builder(this, dialogTheme);
     }
 
     private SharedPreferences prefsForDeviceMode() {
@@ -5171,7 +5179,7 @@ public class MainActivity extends Activity {
         });
         if (!social) {
             tile.setOnLongClickListener(v -> {
-                new AlertDialog.Builder(this).setTitle(title)
+                newReceiverDialogBuilder().setTitle(title)
                         .setMessage("حذف الموقع من المفضلة؟")
                         .setPositiveButton("حذف", (d, w) -> removeBrowserBookmark(url))
                         .setNegativeButton("إلغاء", null).show();
@@ -5226,7 +5234,7 @@ public class MainActivity extends Activity {
         address.setHint("https://example.com");
         panel.addView(name);
         panel.addView(address);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("إضافة موقع للمفضلة")
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("إضافة موقع للمفضلة")
                 .setView(panel).setNegativeButton("إلغاء", null)
                 .setPositiveButton("إضافة", null).create();
         dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
@@ -5345,7 +5353,7 @@ public class MainActivity extends Activity {
         }
         choices[choices.length - 2] = "＋ فتح تبويب جديد";
         choices[choices.length - 1] = "× إغلاق التبويب الحالي";
-        new AlertDialog.Builder(this).setTitle("علامات التبويب")
+        newReceiverDialogBuilder().setTitle("علامات التبويب")
                 .setItems(choices, (dialog, which) -> {
                     if (which == browserTabUrls.size()) {
                         String home = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
@@ -5415,7 +5423,7 @@ public class MainActivity extends Activity {
                 .getString("history", "[]")); }
         catch (Exception e) { history = new org.json.JSONArray(); }
         if (history.length() == 0) {
-            new AlertDialog.Builder(this).setTitle("سجل التصفح").setMessage("السجل فارغ")
+            newReceiverDialogBuilder().setTitle("سجل التصفح").setMessage("السجل فارغ")
                     .setPositiveButton("إغلاق", null).show();
             return;
         }
@@ -5426,7 +5434,7 @@ public class MainActivity extends Activity {
             urls[i] = item == null ? "" : item.optString("url", "");
             labels[i] = item == null ? urls[i] : item.optString("title", urls[i]) + "\n" + urls[i];
         }
-        new AlertDialog.Builder(this).setTitle("سجل التصفح")
+        newReceiverDialogBuilder().setTitle("سجل التصفح")
                 .setItems(labels, (d, which) -> {
                     if (browserAddress != null) {
                         browserAddress.setText(urls[which]);
@@ -5491,7 +5499,7 @@ public class MainActivity extends Activity {
         panel.addView(javascript); panel.addView(cookies); panel.addView(desktop); panel.addView(ads);
         panel.addView(makeText("الصفحة الرئيسية", 14, Color.WHITE, true));
         panel.addView(home);
-        new AlertDialog.Builder(this).setTitle("إعدادات المتصفح").setView(panel)
+        newReceiverDialogBuilder().setTitle("إعدادات المتصفح").setView(panel)
                 .setNegativeButton("إلغاء", null).setPositiveButton("حفظ", (d, w) -> {
                     String homepage = home.getText().toString().trim();
                     if (!isHttpUrl(homepage)) homepage = "https://www.google.com";
@@ -5572,12 +5580,12 @@ public class MainActivity extends Activity {
             if (cursor != null) cursor.close();
         }
         if (labels.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("تنزيلات متصفح أبو عزت")
+            newReceiverDialogBuilder().setTitle("تنزيلات متصفح أبو عزت")
                     .setMessage("لا توجد تنزيلات حتى الآن")
                     .setPositiveButton("إغلاق", null).show();
             return;
         }
-        new AlertDialog.Builder(this).setTitle("تنزيلات متصفح أبو عزت")
+        newReceiverDialogBuilder().setTitle("تنزيلات متصفح أبو عزت")
                 .setItems(labels.toArray(new String[0]), (dialog, which) -> {
                     long id = ids.get(which);
                     if (statuses.get(which) != android.app.DownloadManager.STATUS_SUCCESSFUL) {
@@ -5643,7 +5651,7 @@ public class MainActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(34)));
         panel.addView(actions, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = newReceiverDialogBuilder()
                 .setTitle("بحث داخل الصفحة").setView(panel)
                 .setNegativeButton("إغلاق", null).create();
         Runnable runSearch = () -> {
@@ -5682,7 +5690,7 @@ public class MainActivity extends Activity {
         // Tab management has one entry point in the toolbar; keep it out of this menu.
         String[] options = {"🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
                 "🕘 سجل التصفح", "⬇ تنزيلات أندرويد", "🧹 مسح بيانات التصفح"};
-        new AlertDialog.Builder(this).setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
+        newReceiverDialogBuilder().setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
                 case 0: showBrowserFindInPage(); break;
                 case 1: showBrowserSettings(); break;
@@ -5690,7 +5698,7 @@ public class MainActivity extends Activity {
                 case 3: showBrowserHistory(); break;
                 case 4: showBrowserDownloads(); break;
                 case 5:
-                    new AlertDialog.Builder(this).setTitle("مسح بيانات التصفح")
+                    newReceiverDialogBuilder().setTitle("مسح بيانات التصفح")
                             .setMessage("سيتم مسح السجل وذاكرة التخزين المؤقت وملفات تعريف الارتباط. قد تحتاج إلى تسجيل الدخول مرة أخرى.")
                             .setPositiveButton("مسح", (dialog, w) -> {
                                 getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("history", "[]").apply();
@@ -7234,7 +7242,7 @@ public class MainActivity extends Activity {
 
     private void showPlaybackHistory() {
         if (playbackHistoryItems.isEmpty()) {
-            new AlertDialog.Builder(this).setTitle("سجل المشاهدة")
+            newReceiverDialogBuilder().setTitle("سجل المشاهدة")
                     .setMessage("لسه مفيش فيديوهات محفوظة. الفيديوهات اللي تشغّلها هتظهر هنا.")
                     .setPositiveButton("حسنًا", null).show();
             return;
@@ -7346,10 +7354,10 @@ public class MainActivity extends Activity {
             historyScrollPosition = y;
         });
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
-        AlertDialog dialog = new AlertDialog.Builder(this).setView(root)
+        AlertDialog dialog = newReceiverDialogBuilder().setView(root)
                 .setNegativeButton("إغلاق", null).create();
         historyDialog = dialog;
-        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+        clear.setOnClickListener(v -> newReceiverDialogBuilder()
                 .setTitle("مسح سجل المشاهدة؟")
                 .setMessage("سيتم حذف الفيديوهات المحفوظة من هذا الجهاز.")
                 .setNegativeButton("إلغاء", null)
@@ -8312,7 +8320,7 @@ public class MainActivity extends Activity {
                 "⏪  مدة التقديم والترجيع",
                 "⏰  مؤقت النوم"
         };
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("إعدادات المشغل")
                 .setItems(options, (dialog, which) -> {
                     switch (which) {
@@ -8343,7 +8351,7 @@ public class MainActivity extends Activity {
         java.util.ArrayList<String> options = new java.util.ArrayList<>();
         if (hasVideo) options.add("تنزيل فيديو MP4 بأعلى جودة");
         if (hasAudio) options.add("تنزيل صوت MP3 بأعلى جودة");
-        new AlertDialog.Builder(this).setTitle("تنزيل الوسائط الحالية")
+        newReceiverDialogBuilder().setTitle("تنزيل الوسائط الحالية")
                 .setItems(options.toArray(new String[0]), (dialog, which) -> {
                     boolean asMp3 = hasVideo ? which == 1 : true;
                     String video = hasVideo ? currentPlaybackUrl : "";
@@ -8364,7 +8372,7 @@ public class MainActivity extends Activity {
         long current = getImageSlideshowIntervalMs() / 1000L;
         int selected = 1;
         for (int i = 0; i < seconds.length; i++) if (seconds[i] == current) selected = i;
-        new AlertDialog.Builder(this).setTitle("مدة عرض كل صورة")
+        newReceiverDialogBuilder().setTitle("مدة عرض كل صورة")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     getPlayerSettingsPrefs().edit()
                             .putLong("image_slideshow_interval_ms", seconds[which] * 1000L).apply();
@@ -8379,7 +8387,7 @@ public class MainActivity extends Activity {
 
     private void showImageSettingsDialog() {
         String[] options = {"ملاءمة الصورة للشاشة", "ملء الشاشة مع قص الأطراف", "تكبير الصورة", "إعادة ضبط التكبير والتحريك", "مدة عرض الشرائح"};
-        new AlertDialog.Builder(this).setTitle("إعدادات عرض الصورة")
+        newReceiverDialogBuilder().setTitle("إعدادات عرض الصورة")
                 .setItems(options, (dialog, which) -> {
                     if (imageView == null || imageView.getVisibility() != View.VISIBLE) return;
                     switch (which) {
@@ -8464,7 +8472,7 @@ public class MainActivity extends Activity {
         int current = getPlayerSettingsPrefs().getInt("max_video_height", 0);
         int selected = 0;
         for (int i = 0; i < heights.length; i++) if (heights[i] == current) selected = i;
-        new AlertDialog.Builder(this).setTitle("جودة الفيديو والبث المباشر")
+        newReceiverDialogBuilder().setTitle("جودة الفيديو والبث المباشر")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     int height = heights[which];
                     if (player != null) {
@@ -8513,7 +8521,7 @@ public class MainActivity extends Activity {
         }
         if (trackType == C.TRACK_TYPE_TEXT && selected < 0) selected = 0;
         final int initial = Math.max(0, selected);
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle(trackType == C.TRACK_TYPE_AUDIO ? "اختيار مسار الصوت" : "اختيار الترجمة")
                 .setSingleChoiceItems(labels.toArray(new String[0]), initial, (dialog, which) -> {
                     TrackSelectionParameters.Builder builder = player.getTrackSelectionParameters().buildUpon()
@@ -8640,7 +8648,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < values.length; i++) {
             if (Math.abs(values[i] - current) < 0.01f) selected = i;
         }
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("سرعة التشغيل")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     if (player != null) {
@@ -8666,7 +8674,7 @@ public class MainActivity extends Activity {
                 : getPlayerSettingsPrefs().getInt("resize_mode", androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
         int selected = 0;
         for (int i = 0; i < modes.length; i++) if (modes[i] == current) selected = i;
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("أبعاد الصورة")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     if (playerView != null) playerView.setResizeMode(modes[which]);
@@ -8683,7 +8691,7 @@ public class MainActivity extends Activity {
                 "15 دقيقة", "30 دقيقة", "45 دقيقة", "ساعة واحدة",
                 "ساعة ونصف", "ساعتان", "إلغاء مؤقت النوم"
         };
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("مؤقت النوم")
                 .setItems(labels, (dialog, which) -> {
                     sleepTimerHandler.removeCallbacks(sleepTimerRunnable == null
@@ -8720,7 +8728,7 @@ public class MainActivity extends Activity {
         for (int i = 0; i < seconds.length; i++) {
             if (seconds[i] * 1000L == currentMs) selected = i;
         }
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("مدة التقديم والترجيع")
                 .setSingleChoiceItems(labels, selected, (dialog, which) -> {
                     long value = seconds[which] * 1000L;
@@ -8747,7 +8755,7 @@ public class MainActivity extends Activity {
                 "البحث عن ترجمة عربية",
                 "إيقاف الترجمة"
         };
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("الترجمة")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
@@ -8812,7 +8820,7 @@ public class MainActivity extends Activity {
         titleInput.setSingleLine(true);
         titleInput.setHint("اسم الفيلم أو المسلسل بالإنجليزي");
         titleInput.setText(guessSubtitleTitle(currentPlaybackUrl));
-        new AlertDialog.Builder(this)
+        newReceiverDialogBuilder()
                 .setTitle("البحث عن ترجمة عربية")
                 .setMessage("اكتب اسم الفيلم أو الحلقة لو اسم الرابط غير واضح.")
                 .setView(titleInput)
