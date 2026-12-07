@@ -5094,6 +5094,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_WELCOME_PORTRAIT || requestCode == REQUEST_BRAND_PORTRAIT) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                Uri uri = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(uri,
+                            android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                showPortraitEditor(uri, requestCode == REQUEST_WELCOME_PORTRAIT);
+            }
+            return;
+        }
         if (requestCode == 9318) {
             // The authoritative check runs in onResume against PackageManager's installed version.
             return;
@@ -10048,19 +10059,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Toast.makeText(this, "تعذّر فتح معرض الصور", Toast.LENGTH_LONG).show();
         }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if ((requestCode != REQUEST_WELCOME_PORTRAIT && requestCode != REQUEST_BRAND_PORTRAIT)
-                || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        Uri uri = data.getData();
-        try {
-            getContentResolver().takePersistableUriPermission(uri,
-                    android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        } catch (Exception ignored) { }
-        showPortraitEditor(uri, requestCode == REQUEST_WELCOME_PORTRAIT);
     }
 
     private void showPortraitEditor(Uri uri, boolean welcomePortrait) {
