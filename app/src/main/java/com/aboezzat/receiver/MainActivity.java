@@ -10183,6 +10183,17 @@ public class MainActivity extends Activity {
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
     }
 
+    private boolean isPrimaryWelcomePortraitSlot(JSONObject item) {
+        if (!"frame".equals(item.optString("type"))) return false;
+        float x = (float) item.optDouble("x", .2);
+        float y = (float) item.optDouble("y", .2);
+        float w = (float) item.optDouble("w", .3);
+        float h = (float) item.optDouble("h", .2);
+        return Math.abs(x + w / 2f - .484f) < .17f
+                && Math.abs(y + h / 2f - .302f) < .17f
+                && w >= .20f && w <= .50f && h >= .20f && h <= .50f;
+    }
+
     private void applySavedWelcomeElements() {
         if (root == null || welcomeBackground == null) return;
         for (View old : customWelcomeElements) root.removeView(old);
@@ -10196,6 +10207,7 @@ public class MainActivity extends Activity {
                     .getString("elements", "[]"));
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
+                if (isPrimaryWelcomePortraitSlot(item)) continue;
                 boolean frame = "frame".equals(item.optString("type"));
                 int w = Math.max(dp(48), Math.round(image.width() * (float) item.optDouble("w", .3)));
                 int h = Math.max(dp(40), Math.round(image.height() * (float) item.optDouble("h", .2)));
