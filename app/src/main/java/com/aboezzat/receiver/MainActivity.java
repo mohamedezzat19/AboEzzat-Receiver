@@ -10168,8 +10168,8 @@ public class MainActivity extends Activity {
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
-        welcomePortraitFrame.setX(left + image.width() * 0.317f);
-        welcomePortraitFrame.setY(top + image.height() * 0.135f);
+        welcomePortraitFrame.setX(left + image.width() * 0.319f);
+        welcomePortraitFrame.setY(top + image.height() * 0.108f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
@@ -10190,7 +10190,7 @@ public class MainActivity extends Activity {
         float w = (float) item.optDouble("w", .3);
         float h = (float) item.optDouble("h", .2);
         return Math.abs(x + w / 2f - .484f) < .17f
-                && Math.abs(y + h / 2f - .302f) < .17f
+                && Math.abs(y + h / 2f - .275f) < .17f
                 && w >= .20f && w <= .50f && h >= .20f && h <= .50f;
     }
 
