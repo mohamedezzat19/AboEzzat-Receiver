@@ -2592,11 +2592,14 @@ public class MainActivity extends Activity {
 
     // The user-selected presentation mode is stored locally and overrides hardware detection.
     private boolean isTelevisionDevice() {
+        // A real phone must always use the phone presentation, even if a TV
+        // mode was selected previously on another device or during testing.
+        if (!isTelevisionHardware()) return false;
         SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         if (prefs.contains("device_presentation_mode")) {
-            return "tv".equals(prefs.getString("device_presentation_mode", "phone"));
+            return "tv".equals(prefs.getString("device_presentation_mode", "tv"));
         }
-        return isTelevisionHardware();
+        return true;
     }
 
     private void showDeviceModeSetupIfNeeded() {
