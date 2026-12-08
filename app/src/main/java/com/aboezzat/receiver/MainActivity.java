@@ -10158,6 +10158,12 @@ public class MainActivity extends Activity {
                 int w = Math.max(dp(48), Math.round(image.width() * (float) item.optDouble("w", .3)));
                 int h = Math.max(dp(40), Math.round(image.height() * (float) item.optDouble("h", .2)));
                 int style = item.optInt("style", 0);
+                // Keep circular frame geometry square in the receiver too, not only in the editor.
+                if (frame && (style == 0 || style == 3)) {
+                    int diameter = Math.min(w, h);
+                    w = diameter;
+                    h = diameter;
+                }
                 float radius = (style == 0 || style == 3) ? Math.min(w, h) / 2f
                         : style == 2 ? dp(18) : style == 1 ? dp(3) : 0f;
                 FrameLayout element = new FrameLayout(this);
