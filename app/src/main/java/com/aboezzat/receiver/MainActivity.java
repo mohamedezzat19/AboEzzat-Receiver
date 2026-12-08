@@ -2737,8 +2737,11 @@ public class MainActivity extends Activity {
 
         // Replace only the embedded greeting text; the original gold/navy artwork stays unchanged.
         welcomeGreetingOverlay = new TextView(this);
-        welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
+        String welcomeGreetingOverride = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                .getString("welcome_greeting_override", "");
+        welcomeGreetingOverlay.setText(welcomeGreetingOverride.isEmpty()
+                ? "أهلاً بك يا أبو عزت" : welcomeGreetingOverride);
+        welcomeGreetingOverlay.setVisibility(welcomeGreetingOverride.isEmpty() ? View.GONE : View.VISIBLE);
         welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
