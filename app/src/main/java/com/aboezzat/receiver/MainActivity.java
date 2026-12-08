@@ -143,6 +143,9 @@ public class MainActivity extends Activity {
     private TextView ipText;
     private TextView receiverStatusText;
     private TextView connectionHeadingText;
+    private TextView connectionBrandText;
+    private TextView connectionPortText;
+    private TextView connectionInstructionsText;
 
     private PlayerView playerView;
     private View audioNowPlayingPanel;
@@ -2320,6 +2323,11 @@ public class MainActivity extends Activity {
             connectionHeadingText.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
         }
+        android.content.SharedPreferences cardPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
+        if (connectionBrandText != null) connectionBrandText.setText(cardPrefs.getString("card_brand", "ABO EZZAT • RECEIVER"));
+        if (receiverStatusText != null) receiverStatusText.setText(cardPrefs.getString("card_status", "● الاستقبال يعمل..."));
+        if (connectionInstructionsText != null) connectionInstructionsText.setText(cardPrefs.getString("card_hint", "اتصل بنفس الشبكة"));
+        updateConnectionInfo();
         // The welcome designer saves directly to SharedPreferences. Re-read its state
         // whenever it returns to the foreground so edits appear without force-closing.
         if (welcomeBackground != null && root != null) {
@@ -2809,15 +2817,13 @@ public class MainActivity extends Activity {
 
         connectionCard.setElevation(dp(8));
 
-        TextView brand = makeText(
-                "ABO EZZAT • RECEIVER",
-                10,
-                Color.rgb(244, 198, 91),
-                true
+        connectionBrandText = makeText(
+                getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_brand", "ABO EZZAT • RECEIVER"),
+                10, Color.rgb(244, 198, 91), true
         );
 
-        brand.setLetterSpacing(0.12f);
-        connectionCard.addView(brand,
+        connectionBrandText.setLetterSpacing(0.12f);
+        connectionCard.addView(connectionBrandText,
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2841,10 +2847,8 @@ public class MainActivity extends Activity {
         connectionCard.addView(connectionHeadingText, headingParams);
 
         receiverStatusText = makeText(
-                "● الاستقبال يعمل...",
-                11,
-                Color.rgb(225, 200, 145),
-                true
+                getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_status", "● الاستقبال يعمل..."),
+                11, Color.rgb(225, 200, 145), true
         );
 
         LinearLayout.LayoutParams statusParams =
@@ -2878,14 +2882,13 @@ public class MainActivity extends Activity {
         ipParams.topMargin = dp(4);
         connectionCard.addView(ipText, ipParams);
 
-        TextView portText = makeText(
-                "PORT: " + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081),
-                10,
-                Color.rgb(244, 198, 91),
-                true
+        connectionPortText = makeText(
+                getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_port_label", "PORT:")
+                        + " " + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081),
+                10, Color.rgb(244, 198, 91), true
         );
 
-        portText.setTextIsSelectable(false);
+        connectionPortText.setTextIsSelectable(false);
         LinearLayout.LayoutParams portParams =
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
@@ -2893,13 +2896,11 @@ public class MainActivity extends Activity {
                 );
 
         portParams.topMargin = dp(2);
-        connectionCard.addView(portText, portParams);
+        connectionCard.addView(connectionPortText, portParams);
 
-        TextView instructions = makeText(
-                "اتصل بنفس الشبكة",
-                9,
-                Color.rgb(211, 195, 160),
-                false
+        connectionInstructionsText = makeText(
+                getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_hint", "اتصل بنفس الشبكة"),
+                9, Color.rgb(211, 195, 160), false
         );
 
         LinearLayout.LayoutParams instructionParams =
@@ -2909,7 +2910,7 @@ public class MainActivity extends Activity {
                 );
 
         instructionParams.topMargin = dp(3);
-        connectionCard.addView(instructions, instructionParams);
+        connectionCard.addView(connectionInstructionsText, instructionParams);
 
         // بطاقة صغيرة في أقصى أسفل اليمين، دون تغيير صورة الخلفية.
         boolean compactPhoneLayout = !isTelevisionDevice()
@@ -3457,14 +3458,16 @@ public class MainActivity extends Activity {
 
         String ip = getCurrentIpAddress();
 
+        String ipLabel = getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_ip_label", "IP الحالي:");
         if (ip == null || ip.trim().isEmpty()) {
-            ipText.setText(
-                    "IP الحالي: غير متاح — اتصل بالشبكة"
-            );
+            ipText.setText(ipLabel + " غير متاح — اتصل بالشبكة");
         } else {
-            ipText.setText(
-                    "IP الحالي: " + ip + ":" + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081)
-            );
+            ipText.setText(ipLabel + " " + ip + ":" + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081));
+        }
+        if (connectionPortText != null) {
+            connectionPortText.setText(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                    .getString("card_port_label", "PORT:") + " "
+                    + getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081));
         }
     }
 
