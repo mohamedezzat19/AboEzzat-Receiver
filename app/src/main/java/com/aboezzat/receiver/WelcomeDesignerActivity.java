@@ -19,7 +19,7 @@ public class WelcomeDesignerActivity extends Activity {
  @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("welcome_designer",0);
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.rgb(7,17,35));
   LinearLayout tools=new LinearLayout(this);tools.setOrientation(0);tools.setGravity(Gravity.CENTER);
-  button(tools,"إطار +",v->add("frame"));button(tools,"نص +",v->add("text"));button(tools,"الخلفية",v->pick(BG));button(tools,"الترحيب",v->editGreeting());button(tools,"بطاقة الاتصال",v->editConnectionCard());button(tools,"حذف",v->remove());button(tools,"قوالبي",v->showTemplates());button(tools,"حفظ",v->save());
+  button(tools,"إطار +",v->add("frame"));button(tools,"نص +",v->add("text"));button(tools,"الخلفية",v->pick(BG));button(tools,"الترحيب",v->editGreeting());button(tools,"بطاقة الاتصال",v->editConnectionCard());button(tools,"تنسيق البطاقة",v->editCardStyle());button(tools,"حذف",v->remove());button(tools,"قوالبي",v->showTemplates());button(tools,"حفظ",v->save());
   page.addView(tools,new LinearLayout.LayoutParams(-1,dp(54)));
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
@@ -43,6 +43,16 @@ public class WelcomeDesignerActivity extends Activity {
     .setPositiveButton("حفظ",(d,w)->{prefs.edit().putString(keys[which],field.getText().toString()).apply();toast("تم حفظ التعديل — سيظهر فور الرجوع للشاشة");})
     .setNegativeButton("إلغاء",null).show();
   }).show();
+ }
+ private void editCardStyle(){
+  LinearLayout panel=new LinearLayout(this);panel.setPadding(dp(18),dp(8),dp(18),dp(8));panel.setOrientation(1);
+  TextView sizeLabel=new TextView(this);sizeLabel.setText("حجم كتابة البطاقة");panel.addView(sizeLabel);
+  SeekBar size=new SeekBar(this);size.setMax(150);size.setProgress(Math.round((prefs.getFloat("card_text_scale",1f)-.7f)/.01f));panel.addView(size);
+  TextView colorLabel=new TextView(this);colorLabel.setText("لون الكتابة");panel.addView(colorLabel);
+  Spinner colors=new Spinner(this);String[] names={"ذهبي وأبيض (الأصلي)","أبيض","ذهبي","أزرق فاتح"};colors.setAdapter(new ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,names));colors.setSelection(prefs.getInt("card_text_palette",0));panel.addView(colors);
+  new AlertDialog.Builder(this).setTitle("تنسيق بطاقة الاتصال").setView(panel)
+   .setPositiveButton("تطبيق وحفظ",(dialog,which)->{float scale=.7f+size.getProgress()*.01f;prefs.edit().putFloat("card_text_scale",scale).putInt("card_text_palette",colors.getSelectedItemPosition()).apply();toast("تم حفظ تنسيق البطاقة");})
+   .setNegativeButton("إلغاء",null).show();
  }
  private void editGreeting(){EditText e=new EditText(this);e.setText(getSharedPreferences("receiver_settings",0).getString("welcome_greeting_override","أهلاً بك يا أبو عزت"));new AlertDialog.Builder(this).setTitle("نص الترحيب").setView(e).setPositiveButton("حفظ",(d,w)->{getSharedPreferences("receiver_settings",0).edit().putString("welcome_greeting_override",e.getText().toString()).apply();Toast.makeText(this,"تم حفظ نص الترحيب",0).show();}).setNegativeButton("إلغاء",null).show();}
  private void editText(){if(selected<0||selected>=items.size()||!"text".equals(items.get(selected).optString("type"))){toast("اختار إطار نص أولاً");return;}EditText e=new EditText(this);e.setText(items.get(selected).optString("text"));new AlertDialog.Builder(this).setTitle("تعديل النص").setView(e).setPositiveButton("حفظ",(d,w)->{try{items.get(selected).put("text",e.getText().toString());render();save();}catch(Exception ignored){}}).setNegativeButton("إلغاء",null).show();}
