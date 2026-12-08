@@ -10166,16 +10166,18 @@ public class MainActivity extends Activity {
         int diameter = Math.round(image.width() * 0.334f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
-        portraitParams.leftMargin = left + Math.round(image.width() * 0.317f);
-        portraitParams.topMargin = top + Math.round(image.height() * 0.135f);
+        // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
+        welcomePortraitFrame.setX(left + image.width() * 0.317f);
+        welcomePortraitFrame.setY(top + image.height() * 0.135f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
         FrameLayout.LayoutParams greetingParams = new FrameLayout.LayoutParams(greetingWidth, greetingHeight);
-        greetingParams.leftMargin = left + Math.round(image.width() * 0.25f);
-        greetingParams.topMargin = top + Math.round(image.height() * 0.615f);
+        greetingParams.gravity = Gravity.TOP | Gravity.LEFT;
         welcomeGreetingOverlay.setLayoutParams(greetingParams);
+        welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
+        welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
@@ -10246,9 +10248,10 @@ public class MainActivity extends Activity {
                 }
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(w, h);
                 params.gravity = Gravity.TOP | Gravity.LEFT;
-                params.leftMargin = baseLeft + Math.round(image.width() * (float) item.optDouble("x", .2));
-                params.topMargin = baseTop + Math.round(image.height() * (float) item.optDouble("y", .2));
+                // Restore normalized X/Y as physical root coordinates, independent of RTL margins.
                 root.addView(element, params);
+                element.setX(baseLeft + image.width() * (float) item.optDouble("x", .2));
+                element.setY(baseTop + image.height() * (float) item.optDouble("y", .2));
                 customWelcomeElements.add(element);
             }
         } catch (Exception e) {
