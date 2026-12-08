@@ -103,7 +103,7 @@ public class WelcomeDesignerActivity extends Activity {
     int w=Math.max(dp(60),Math.round(area.width()*(float)o.optDouble("w",.3))),h=Math.max(dp(45),Math.round(area.height()*(float)o.optDouble("h",.2)));
     // Circular styles must remain true circles even when the saved box was resized unevenly.
     if(frame&&(style==0||style==3)){int diameter=Math.min(w,h);w=diameter;h=diameter;}
-    FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(w,h);p.leftMargin=Math.round(area.left+area.width()*(float)o.optDouble("x",.2));p.topMargin=Math.round(area.top+area.height()*(float)o.optDouble("y",.2));stage.addView(box,p);box.setAlpha(ix==selected?.82f:1f);drag(box,ix);
+    FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(w,h);p.gravity=Gravity.TOP|Gravity.LEFT;p.leftMargin=Math.round(area.left+area.width()*(float)o.optDouble("x",.2));p.topMargin=Math.round(area.top+area.height()*(float)o.optDouble("y",.2));stage.addView(box,p);box.setAlpha(ix==selected?.82f:1f);drag(box,ix);
     if(frame){TextView resize=new TextView(this);resize.setText("◢");resize.setTextColor(Color.BLACK);resize.setBackgroundColor(0xffe8b64c);resize.setGravity(Gravity.CENTER);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.RIGHT|Gravity.BOTTOM);box.addView(resize,rp);resize.setOnTouchListener((v,e)->resize(e,box,ix));}
    }
    saveQuietly();
