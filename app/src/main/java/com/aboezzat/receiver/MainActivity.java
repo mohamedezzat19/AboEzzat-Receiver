@@ -2314,6 +2314,28 @@ public class MainActivity extends Activity {
         super.onResume();
         registerNetworkCallback();
         updateConnectionInfo();
+        // The welcome designer saves directly to SharedPreferences. Re-read its state
+        // whenever it returns to the foreground so edits appear without force-closing.
+        if (welcomeBackground != null && root != null) {
+            String customBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                    .getString("background", "");
+            if (customBackground == null || customBackground.isEmpty()) {
+                welcomeBackground.setImageResource(R.drawable.welcome_background);
+            } else {
+                try {
+                    welcomeBackground.setImageURI(Uri.parse(customBackground));
+                    if (welcomeBackground.getDrawable() == null) {
+                        welcomeBackground.setImageResource(R.drawable.welcome_background);
+                    }
+                } catch (Exception ignored) {
+                    welcomeBackground.setImageResource(R.drawable.welcome_background);
+                }
+            }
+            welcomeBackground.post(() -> {
+                updateWelcomePortraitBounds();
+                applySavedWelcomeElements();
+            });
+        }
         new AppUpdater(this).verifyPendingInstallAfterResume();
     }
 
