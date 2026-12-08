@@ -19,7 +19,7 @@ public class WelcomeDesignerActivity extends Activity {
  @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("welcome_designer",0);
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.rgb(7,17,35));
   LinearLayout tools=new LinearLayout(this);tools.setOrientation(0);tools.setGravity(Gravity.CENTER);
-  button(tools,"إطار +",v->add("frame"));button(tools,"نص +",v->add("text"));button(tools,"الخلفية",v->pick(BG));button(tools,"الترحيب",v->editGreeting());button(tools,"حذف",v->remove());button(tools,"قوالبي",v->showTemplates());button(tools,"حفظ",v->save());
+  button(tools,"إطار +",v->add("frame"));button(tools,"نص +",v->add("text"));button(tools,"الخلفية",v->pick(BG));button(tools,"الترحيب",v->editGreeting());button(tools,"بطاقة الاتصال",v->editConnectionCard());button(tools,"حذف",v->remove());button(tools,"قوالبي",v->showTemplates());button(tools,"حفظ",v->save());
   page.addView(tools,new LinearLayout.LayoutParams(-1,dp(54)));
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
@@ -33,6 +33,17 @@ public class WelcomeDesignerActivity extends Activity {
   if(r==PHOTO&&selected>=0){try{items.get(selected).put("uri",u.toString());render();save();}catch(Exception ignored){}}
  }
  private void add(String type){items.add(make(type,.30f,.32f,.34f,.25f));selected=items.size()-1;render();}
+ private void editConnectionCard(){
+  final String[] labels={"اسم التطبيق","حالة الاستقبال","عنوان IP","اسم المنفذ","النص السفلي"};
+  final String[] keys={"card_brand","card_status","card_ip_label","card_port_label","card_hint"};
+  final String[] defaults={"ABO EZZAT • RECEIVER","● الاستقبال يعمل...","IP الحالي:","PORT:","اتصل بنفس الشبكة"};
+  new AlertDialog.Builder(this).setTitle("تحرير بطاقة الاتصال").setItems(labels,(dialog,which)->{
+   EditText field=new EditText(this);field.setText(prefs.getString(keys[which],defaults[which]));
+   new AlertDialog.Builder(this).setTitle(labels[which]).setView(field)
+    .setPositiveButton("حفظ",(d,w)->{prefs.edit().putString(keys[which],field.getText().toString()).apply();toast("تم حفظ التعديل — سيظهر فور الرجوع للشاشة");})
+    .setNegativeButton("إلغاء",null).show();
+  }).show();
+ }
  private void editGreeting(){EditText e=new EditText(this);e.setText(getSharedPreferences("receiver_settings",0).getString("welcome_greeting_override","أهلاً بك يا أبو عزت"));new AlertDialog.Builder(this).setTitle("نص الترحيب").setView(e).setPositiveButton("حفظ",(d,w)->{getSharedPreferences("receiver_settings",0).edit().putString("welcome_greeting_override",e.getText().toString()).apply();Toast.makeText(this,"تم حفظ نص الترحيب",0).show();}).setNegativeButton("إلغاء",null).show();}
  private void editText(){if(selected<0||selected>=items.size()||!"text".equals(items.get(selected).optString("type"))){toast("اختار إطار نص أولاً");return;}EditText e=new EditText(this);e.setText(items.get(selected).optString("text"));new AlertDialog.Builder(this).setTitle("تعديل النص").setView(e).setPositiveButton("حفظ",(d,w)->{try{items.get(selected).put("text",e.getText().toString());render();save();}catch(Exception ignored){}}).setNegativeButton("إلغاء",null).show();}
  private void changeStyle(){if(selected<0||selected>=items.size()||!"frame".equals(items.get(selected).optString("type"))){toast("اختار إطار صورة أولاً");return;}String[] names={"ذهبي دائري","ذهبي مربع","ذهبي بحواف دائرية","فضي دائري","بسيط بدون زخرفة"};new AlertDialog.Builder(this).setTitle("شكل الإطار").setItems(names,(d,n)->{try{items.get(selected).put("style",n);render();save();}catch(Exception ignored){}}).show();}
