@@ -2683,9 +2683,20 @@ public class MainActivity extends Activity {
 
         // صورة الترحيب في أعلى الشاشة، كاملة بلا قص أو تمديد.
         welcomeBackground = new ImageView(this);
-        welcomeBackground.setImageResource(
-                R.drawable.welcome_background
-        );
+        String customWelcomeBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                .getString("background", "");
+        if (customWelcomeBackground == null || customWelcomeBackground.isEmpty()) {
+            welcomeBackground.setImageResource(R.drawable.welcome_background);
+        } else {
+            try {
+                welcomeBackground.setImageURI(Uri.parse(customWelcomeBackground));
+                if (welcomeBackground.getDrawable() == null) {
+                    welcomeBackground.setImageResource(R.drawable.welcome_background);
+                }
+            } catch (Exception ignored) {
+                welcomeBackground.setImageResource(R.drawable.welcome_background);
+            }
+        }
         welcomeBackground.setScaleType(
                 ImageView.ScaleType.FIT_CENTER
         );
@@ -2724,7 +2735,8 @@ public class MainActivity extends Activity {
 
         // Replace only the embedded greeting text; the original gold/navy artwork stays unchanged.
         welcomeGreetingOverlay = new TextView(this);
-        welcomeGreetingOverlay.setText("أهلاً بك يا أبو عزت");
+        welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
         welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
