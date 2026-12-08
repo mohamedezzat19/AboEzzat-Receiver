@@ -10202,10 +10202,13 @@ public class MainActivity extends Activity {
     private void showPortraitEditor(Uri uri, boolean welcomePortrait) {
         final String prefix = welcomePortrait ? "welcome_portrait_" : "brand_portrait_";
         SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
-        final float[] rotation = {prefs.getFloat(prefix + "rotation", 0f)};
-        final float[] zoom = {prefs.getFloat(prefix + "zoom", 1f)};
-        final float[] panX = {prefs.getFloat(prefix + "pan_x", 0f)};
-        final float[] panY = {prefs.getFloat(prefix + "pan_y", 0f)};
+        // A newly selected photo must start centered; never inherit the previous photo's crop.
+        String previousUri = prefs.getString(prefix + "uri", "");
+        boolean samePhoto = uri.toString().equals(previousUri);
+        final float[] rotation = {samePhoto ? prefs.getFloat(prefix + "rotation", 0f) : 0f};
+        final float[] zoom = {samePhoto ? prefs.getFloat(prefix + "zoom", 1f) : 1f};
+        final float[] panX = {samePhoto ? prefs.getFloat(prefix + "pan_x", 0f) : 0f};
+        final float[] panY = {samePhoto ? prefs.getFloat(prefix + "pan_y", 0f) : 0f};
         int size = dp(220);
         FrameLayout previewFrame = new FrameLayout(this);
         android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
