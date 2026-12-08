@@ -10141,7 +10141,8 @@ public class MainActivity extends Activity {
                 FrameLayout element = new FrameLayout(this);
                 GradientDrawable outline = new GradientDrawable();
                 outline.setColor(Color.TRANSPARENT);
-                outline.setCornerRadius(radius);
+                if (style == 0 || style == 3) outline.setShape(GradientDrawable.OVAL);
+                else outline.setCornerRadius(radius);
                 outline.setStroke(frame ? dp(style == 4 ? 2 : 5) : dp(1),
                         style == 3 ? Color.LTGRAY : Color.rgb(238, 177, 55));
                 element.setBackground(outline);
@@ -10150,7 +10151,8 @@ public class MainActivity extends Activity {
                     FrameLayout photoClip = new FrameLayout(this);
                     GradientDrawable clip = new GradientDrawable();
                     clip.setColor(Color.TRANSPARENT);
-                    clip.setCornerRadius(Math.max(0f, radius - dp(style == 4 ? 0 : 7)));
+                    if (style == 0 || style == 3) clip.setShape(GradientDrawable.OVAL);
+                    else clip.setCornerRadius(Math.max(0f, radius - dp(style == 4 ? 0 : 7)));
                     photoClip.setBackground(clip);
                     photoClip.setClipToOutline(true);
                     int inset = style == 4 ? 0 : dp(7);
