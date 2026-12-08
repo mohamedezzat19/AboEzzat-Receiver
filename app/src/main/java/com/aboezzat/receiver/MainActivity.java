@@ -2324,6 +2324,13 @@ public class MainActivity extends Activity {
             connectionHeadingText.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
         }
+        android.content.SharedPreferences visibilityPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
+        if (connectionBrandText != null) connectionBrandText.setVisibility(visibilityPrefs.getBoolean("hide_card_brand", false) ? View.GONE : View.VISIBLE);
+        if (connectionHeadingText != null) connectionHeadingText.setVisibility(visibilityPrefs.getBoolean("hide_card_greeting", false) ? View.GONE : View.VISIBLE);
+        if (receiverStatusText != null) receiverStatusText.setVisibility(visibilityPrefs.getBoolean("hide_card_status", false) ? View.GONE : View.VISIBLE);
+        if (ipText != null) ipText.setVisibility(visibilityPrefs.getBoolean("hide_card_ip", false) ? View.GONE : View.VISIBLE);
+        if (connectionPortText != null) connectionPortText.setVisibility(visibilityPrefs.getBoolean("hide_card_port", false) ? View.GONE : View.VISIBLE);
+        if (connectionInstructionsText != null) connectionInstructionsText.setVisibility(visibilityPrefs.getBoolean("hide_card_hint", false) ? View.GONE : View.VISIBLE);
         android.content.SharedPreferences cardPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
         if (connectionBrandText != null) connectionBrandText.setText(cardPrefs.getString("card_brand", "ABO EZZAT • RECEIVER"));
         if (receiverStatusText != null) receiverStatusText.setText(cardPrefs.getString("card_status", "● الاستقبال يعمل..."));
@@ -2825,6 +2832,7 @@ public class MainActivity extends Activity {
 
         connectionBrandText.setLetterSpacing(0.12f);
         connectionCard.addView(connectionBrandText,
+        if (getSharedPreferences("welcome_designer", MODE_PRIVATE).getBoolean("hide_card_brand", false)) connectionBrandText.setVisibility(View.GONE);
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
@@ -2846,6 +2854,7 @@ public class MainActivity extends Activity {
 
         headingParams.topMargin = dp(2);
         connectionCard.addView(connectionHeadingText, headingParams);
+        if (getSharedPreferences("welcome_designer", MODE_PRIVATE).getBoolean("hide_card_greeting", false)) connectionHeadingText.setVisibility(View.GONE);
 
         receiverStatusText = makeText(
                 getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_status", "● الاستقبال يعمل..."),
@@ -2860,6 +2869,7 @@ public class MainActivity extends Activity {
 
         statusParams.topMargin = dp(6);
         connectionCard.addView(receiverStatusText, statusParams);
+        if (getSharedPreferences("welcome_designer", MODE_PRIVATE).getBoolean("hide_card_status", false)) receiverStatusText.setVisibility(View.GONE);
 
         ipText = makeText(
                 "IP: جارٍ التحديد...",
@@ -2882,6 +2892,7 @@ public class MainActivity extends Activity {
 
         ipParams.topMargin = dp(4);
         connectionCard.addView(ipText, ipParams);
+        if (getSharedPreferences("welcome_designer", MODE_PRIVATE).getBoolean("hide_card_ip", false)) ipText.setVisibility(View.GONE);
 
         connectionPortText = makeText(
                 getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_port_label", "PORT:")
@@ -2898,6 +2909,7 @@ public class MainActivity extends Activity {
 
         portParams.topMargin = dp(2);
         connectionCard.addView(connectionPortText, portParams);
+        if (getSharedPreferences("welcome_designer", MODE_PRIVATE).getBoolean("hide_card_port", false)) connectionPortText.setVisibility(View.GONE);
 
         connectionInstructionsText = makeText(
                 getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("card_hint", "اتصل بنفس الشبكة"),
@@ -2912,6 +2924,7 @@ public class MainActivity extends Activity {
 
         instructionParams.topMargin = dp(3);
         connectionCard.addView(connectionInstructionsText, instructionParams);
+        if (getSharedPreferences("welcome_designer", MODE_PRIVATE).getBoolean("hide_card_hint", false)) connectionInstructionsText.setVisibility(View.GONE);
         applyConnectionCardTextStyle();
 
         // بطاقة صغيرة في أقصى أسفل اليمين، دون تغيير صورة الخلفية.
