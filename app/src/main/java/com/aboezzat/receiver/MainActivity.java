@@ -2318,11 +2318,19 @@ public class MainActivity extends Activity {
         super.onResume();
         registerNetworkCallback();
         updateConnectionInfo();
+        applyConnectionCardTextStyle();
         // Apply the greeting edited in the welcome designer immediately on return.
         if (connectionHeadingText != null) {
             connectionHeadingText.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
         }
+        android.content.SharedPreferences visibilityPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
+        if (connectionBrandText != null) connectionBrandText.setVisibility(visibilityPrefs.getBoolean("hide_card_brand", false) ? View.GONE : View.VISIBLE);
+        if (connectionHeadingText != null) connectionHeadingText.setVisibility(visibilityPrefs.getBoolean("hide_card_greeting", false) ? View.GONE : View.VISIBLE);
+        if (receiverStatusText != null) receiverStatusText.setVisibility(visibilityPrefs.getBoolean("hide_card_status", false) ? View.GONE : View.VISIBLE);
+        if (ipText != null) ipText.setVisibility(visibilityPrefs.getBoolean("hide_card_ip", false) ? View.GONE : View.VISIBLE);
+        if (connectionPortText != null) connectionPortText.setVisibility(visibilityPrefs.getBoolean("hide_card_port", false) ? View.GONE : View.VISIBLE);
+        if (connectionInstructionsText != null) connectionInstructionsText.setVisibility(visibilityPrefs.getBoolean("hide_card_hint", false) ? View.GONE : View.VISIBLE);
         android.content.SharedPreferences cardPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
         if (connectionBrandText != null) connectionBrandText.setText(cardPrefs.getString("card_brand", "ABO EZZAT • RECEIVER"));
         if (receiverStatusText != null) receiverStatusText.setText(cardPrefs.getString("card_status", "● الاستقبال يعمل..."));
@@ -2911,6 +2919,7 @@ public class MainActivity extends Activity {
 
         instructionParams.topMargin = dp(3);
         connectionCard.addView(connectionInstructionsText, instructionParams);
+        applyConnectionCardTextStyle();
 
         // بطاقة صغيرة في أقصى أسفل اليمين، دون تغيير صورة الخلفية.
         boolean compactPhoneLayout = !isTelevisionDevice()
@@ -3451,6 +3460,23 @@ public class MainActivity extends Activity {
                 || n.startsWith("vpn")
                 || n.startsWith("v4-")
                 || n.startsWith("clat");
+    }
+
+    private void applyConnectionCardTextStyle() {
+        if (connectionCard == null) return;
+        android.content.SharedPreferences p = getSharedPreferences("welcome_designer", MODE_PRIVATE);
+        float scale = Math.max(0.7f, Math.min(2.2f, p.getFloat("card_text_scale", 1f)));
+        int palette = p.getInt("card_text_palette", 0);
+        int gold = Color.rgb(244, 198, 91), white = Color.WHITE;
+        TextView[] views = {connectionBrandText, connectionHeadingText, receiverStatusText, ipText, connectionPortText, connectionInstructionsText};
+        float[] base = {10f, 15f, 11f, 11f, 10f, 9f};
+        for (int i=0;i<views.length;i++) if (views[i]!=null) {
+            views[i].setTextSize(base[i]*scale);
+            if (palette==1) views[i].setTextColor(white);
+            else if (palette==2) views[i].setTextColor(gold);
+            else if (palette==3) views[i].setTextColor(Color.rgb(135,210,255));
+            else views[i].setTextColor((i==0||i==4)?gold:(i==1||i==3)?white:(i==2?Color.rgb(225,200,145):Color.rgb(211,195,160)));
+        }
     }
 
     private void updateConnectionInfo() {
