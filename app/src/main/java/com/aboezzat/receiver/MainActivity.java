@@ -779,8 +779,8 @@ public class MainActivity extends Activity {
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
                 "🔐  إظهار كود الربط مع كاست",
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
-                "🖼️  تغيير الصورة الكبيرة",
-                "👤  تغيير الصورة الصغيرة",
+                "🖼️  تغيير صورة الجدة (وسط الشاشة)",
+                "👤  تغيير صورة الشعار الصغيرة",
                 "🎨  محرر شاشة الترحيب"
         };
         final Runnable[] actions = new Runnable[] {
@@ -10160,10 +10160,12 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
+        // Match the circular opening already present in welcome_background.png.
+        // Center horizontally in the artwork instead of relying on a guessed left offset.
         int diameter = Math.round(image.width() * 0.334f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
-        portraitParams.leftMargin = left + Math.round(image.width() * 0.317f);
-        portraitParams.topMargin = top + Math.round(image.height() * 0.135f);
+        portraitParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        portraitParams.topMargin = top + Math.round(image.height() * 0.107f);
         welcomePortraitFrame.setLayoutParams(portraitParams);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
