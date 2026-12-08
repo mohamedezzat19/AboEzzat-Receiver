@@ -10165,6 +10165,7 @@ public class MainActivity extends Activity {
         int top = welcomeBackground.getTop() + Math.round(image.top);
         int diameter = Math.round(image.width() * 0.334f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
+        portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         portraitParams.leftMargin = left + Math.round(image.width() * 0.317f);
         portraitParams.topMargin = top + Math.round(image.height() * 0.135f);
         welcomePortraitFrame.setLayoutParams(portraitParams);
@@ -10244,6 +10245,7 @@ public class MainActivity extends Activity {
                     element.addView(text, new FrameLayout.LayoutParams(-1, -1));
                 }
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(w, h);
+                params.gravity = Gravity.TOP | Gravity.LEFT;
                 params.leftMargin = baseLeft + Math.round(image.width() * (float) item.optDouble("x", .2));
                 params.topMargin = baseTop + Math.round(image.height() * (float) item.optDouble("y", .2));
                 root.addView(element, params);
