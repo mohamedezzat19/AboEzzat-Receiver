@@ -142,6 +142,7 @@ public class MainActivity extends Activity {
     private LinearLayout connectionCard;
     private TextView ipText;
     private TextView receiverStatusText;
+    private TextView connectionHeadingText;
 
     private PlayerView playerView;
     private View audioNowPlayingPanel;
@@ -2314,6 +2315,11 @@ public class MainActivity extends Activity {
         super.onResume();
         registerNetworkCallback();
         updateConnectionInfo();
+        // Apply the greeting edited in the welcome designer immediately on return.
+        if (connectionHeadingText != null) {
+            connectionHeadingText.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                    .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
+        }
         // The welcome designer saves directly to SharedPreferences. Re-read its state
         // whenever it returns to the foreground so edits appear without force-closing.
         if (welcomeBackground != null && root != null) {
@@ -2817,8 +2823,9 @@ public class MainActivity extends Activity {
                         LinearLayout.LayoutParams.WRAP_CONTENT
                 ));
 
-        TextView heading = makeText(
-                "أهلاً بك يا أبو عزت",
+        connectionHeadingText = makeText(
+                getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                        .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"),
                 15,
                 Color.WHITE,
                 true
@@ -2831,7 +2838,7 @@ public class MainActivity extends Activity {
                 );
 
         headingParams.topMargin = dp(2);
-        connectionCard.addView(heading, headingParams);
+        connectionCard.addView(connectionHeadingText, headingParams);
 
         receiverStatusText = makeText(
                 "● الاستقبال يعمل...",
