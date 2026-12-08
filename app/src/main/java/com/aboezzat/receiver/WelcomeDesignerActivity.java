@@ -17,16 +17,23 @@ public class WelcomeDesignerActivity extends Activity {
  private int selected=-1; private SharedPreferences prefs; private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private JSONObject make(String type,float x,float y,float w,float h){JSONObject o=new JSONObject();try{o.put("type",type);o.put("x",x);o.put("y",y);o.put("w",w);o.put("h",h);o.put("style",0);o.put("coordSpace",1);o.put("text",type.equals("text")?"اكتب النص هنا":"");}catch(Exception ignored){}return o;}
  @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("welcome_designer",0);
+  boolean phoneUi=getResources().getConfiguration().smallestScreenWidthDp<600;
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.rgb(7,17,35));
-  LinearLayout tools=new LinearLayout(this);tools.setOrientation(0);tools.setGravity(Gravity.CENTER);
+  HorizontalScrollView topScroll=new HorizontalScrollView(this);topScroll.setHorizontalScrollBarEnabled(false);topScroll.setFillViewport(false);
+  LinearLayout tools=new LinearLayout(this);tools.setOrientation(0);tools.setGravity(Gravity.CENTER_VERTICAL);
   button(tools,"إطار +",v->add("frame"));button(tools,"نص +",v->add("text"));button(tools,"الخلفية",v->pick(BG));button(tools,"الترحيب",v->editGreeting());button(tools,"بطاقة الاتصال",v->editConnectionCard());button(tools,"تنسيق البطاقة",v->editCardStyle());button(tools,"حذف",v->showDeleteOptions());button(tools,"قوالبي",v->showTemplates());button(tools,"حفظ",v->save());
-  page.addView(tools,new LinearLayout.LayoutParams(-1,dp(54)));
+  topScroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-1));
+  page.addView(topScroll,new LinearLayout.LayoutParams(-1,dp(phoneUi?58:54)));
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-  LinearLayout bottom=new LinearLayout(this);button(bottom,"شكل الإطار",v->changeStyle());button(bottom,"تغيير الصورة",v->pick(PHOTO));button(bottom,"تعديل النص",v->editText());button(bottom,"حجم النص",v->changeTextSize());button(bottom,"استعادة الأصل",v->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);});page.addView(bottom,new LinearLayout.LayoutParams(-1,dp(52)));
+  HorizontalScrollView bottomScroll=new HorizontalScrollView(this);bottomScroll.setHorizontalScrollBarEnabled(false);
+  LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(0);bottom.setGravity(Gravity.CENTER_VERTICAL);
+  button(bottom,"شكل الإطار",v->changeStyle());button(bottom,"تغيير الصورة",v->pick(PHOTO));button(bottom,"تعديل النص",v->editText());button(bottom,"حجم النص",v->changeTextSize());button(bottom,"استعادة الأصل",v->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);});
+  bottomScroll.addView(bottom,new HorizontalScrollView.LayoutParams(-2,-1));
+  page.addView(bottomScroll,new LinearLayout.LayoutParams(-1,dp(phoneUi?58:52)));
   setContentView(page);load();
  }
- private interface Act{void go(View v);} private void button(LinearLayout row,String t,Act a){Button b=new Button(this);b.setText(t);b.setTextSize(11);b.setOnClickListener(a::go);row.addView(b,new LinearLayout.LayoutParams(0,dp(48),1));}
+ private interface Act{void go(View v);} private void button(LinearLayout row,String t,Act a){Button b=new Button(this);b.setText(t);b.setTextSize(11);b.setSingleLine(true);b.setOnClickListener(a::go);row.addView(b,new LinearLayout.LayoutParams(dp(94),dp(48)));}
  private void pick(int r){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,r);}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
   if(r==BG){prefs.edit().putString("background",u.toString()).apply();background.setImageURI(u);}
