@@ -779,8 +779,8 @@ public class MainActivity extends Activity {
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
                 "🔐  إظهار كود الربط مع كاست",
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
-                "🖼️  تغيير الصورة الكبيرة",
-                "👤  تغيير الصورة الصغيرة",
+                "🖼️  تغيير صورة الجدة (وسط الشاشة)",
+                "👤  تغيير صورة الشعار الصغيرة",
                 "🎨  محرر شاشة الترحيب"
         };
         final Runnable[] actions = new Runnable[] {
@@ -10160,10 +10160,12 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
+        // Match the circular opening already present in welcome_background.png.
+        // Center horizontally in the artwork instead of relying on a guessed left offset.
         int diameter = Math.round(image.width() * 0.334f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
-        portraitParams.leftMargin = left + Math.round(image.width() * 0.317f);
-        portraitParams.topMargin = top + Math.round(image.height() * 0.135f);
+        portraitParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        portraitParams.topMargin = top + Math.round(image.height() * 0.107f);
         welcomePortraitFrame.setLayoutParams(portraitParams);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
@@ -10336,15 +10338,22 @@ public class MainActivity extends Activity {
         hintParams.topMargin = dp(12);
         content.addView(hint, hintParams);
 
+        android.widget.HorizontalScrollView controlScroll = new android.widget.HorizontalScrollView(this);
+        controlScroll.setHorizontalScrollBarEnabled(false);
+        controlScroll.setFillViewport(false);
         android.widget.LinearLayout controls = new android.widget.LinearLayout(this);
-        controls.setGravity(Gravity.CENTER);
+        controls.setGravity(Gravity.CENTER_VERTICAL);
         controls.setOrientation(android.widget.LinearLayout.HORIZONTAL);
-        String[] labels = {"↶", "−", "+", "↷"};
+        String[] labels = {"تدوير يسار", "تصغير", "تكبير", "تدوير يمين"};
         for (int i = 0; i < labels.length; i++) {
             final int action = i;
             Button control = new Button(this);
             control.setText(labels[i]);
-            control.setTextSize(20);
+            control.setTextSize(13);
+            control.setAllCaps(false);
+            control.setSingleLine(true);
+            control.setMinWidth(dp(92));
+            control.setPadding(dp(10), 0, dp(10), 0);
             control.setOnClickListener(v -> {
                 if (action == 0) rotation[0] -= 90f;
                 else if (action == 1) zoom[0] = Math.max(0.7f, zoom[0] - 0.1f);
@@ -10352,14 +10361,17 @@ public class MainActivity extends Activity {
                 else rotation[0] += 90f;
                 applyPreview.run();
             });
-            android.widget.LinearLayout.LayoutParams controlParams = new android.widget.LinearLayout.LayoutParams(
-                    0, dp(52), 1f);
+            android.widget.LinearLayout.LayoutParams controlParams =
+                    new android.widget.LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52));
             controlParams.setMargins(dp(3), dp(8), dp(3), dp(4));
             controls.addView(control, controlParams);
         }
-        content.addView(controls);
+        controlScroll.addView(controls, new android.widget.HorizontalScrollView.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(controlScroll, new android.widget.LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
         AlertDialog dialog = newReceiverDialogBuilder()
-                .setTitle(welcomePortrait ? "ضبط الصورة الكبيرة" : "ضبط الصورة الصغيرة")
+                .setTitle(welcomePortrait ? "تعديل صورة الجدة في المنتصف" : "تعديل صورة الشعار الصغيرة")
                 .setView(content)
                 .setPositiveButton("حفظ", (d, which) -> {
                     prefs.edit().putString(prefix + "uri", uri.toString())
