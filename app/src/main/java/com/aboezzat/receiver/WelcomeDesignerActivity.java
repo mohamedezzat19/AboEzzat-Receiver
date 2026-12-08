@@ -15,7 +15,7 @@ public class WelcomeDesignerActivity extends Activity {
  private static final int BG=4101, PHOTO=4102;
  private FrameLayout stage; private ImageView background; private final ArrayList<JSONObject> items=new ArrayList<>();
  private int selected=-1; private SharedPreferences prefs; private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
- private JSONObject make(String type,float x,float y,float w,float h){JSONObject o=new JSONObject();try{o.put("type",type);o.put("x",x);o.put("y",y);o.put("w",w);o.put("h",h);o.put("style",0);o.put("text",type.equals("text")?"اكتب النص هنا":"");}catch(Exception ignored){}return o;}
+ private JSONObject make(String type,float x,float y,float w,float h){JSONObject o=new JSONObject();try{o.put("type",type);o.put("x",x);o.put("y",y);o.put("w",w);o.put("h",h);o.put("style",0);o.put("coordSpace",1);o.put("text",type.equals("text")?"اكتب النص هنا":"");}catch(Exception ignored){}return o;}
  @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("welcome_designer",0);
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.rgb(7,17,35));
   LinearLayout tools=new LinearLayout(this);tools.setOrientation(0);tools.setGravity(Gravity.CENTER);
@@ -44,15 +44,39 @@ public class WelcomeDesignerActivity extends Activity {
  private void save(){JSONArray a=new JSONArray();for(JSONObject o:items)a.put(o);prefs.edit().putString("elements",a.toString()).apply();toast("تم حفظ التصميم");}
  private void load(){String u=prefs.getString("background","");if(u.isEmpty())background.setImageResource(R.drawable.welcome_background);else try{background.setImageURI(Uri.parse(u));}catch(Exception e){background.setImageResource(R.drawable.welcome_background);}
   try{JSONArray a=new JSONArray(prefs.getString("elements","[]"));for(int i=0;i<a.length();i++)items.add(a.getJSONObject(i));}catch(Exception ignored){}render();}
+ private android.graphics.RectF imageRect(){if(background==null||background.getDrawable()==null)return new android.graphics.RectF();int iw=background.getDrawable().getIntrinsicWidth(),ih=background.getDrawable().getIntrinsicHeight(),vw=stage.getWidth(),vh=stage.getHeight();if(iw<=0||ih<=0||vw<=0||vh<=0)return new android.graphics.RectF();float s=Math.min(vw/(float)iw,vh/(float)ih),w=iw*s,h=ih*s;return new android.graphics.RectF((vw-w)/2f,(vh-h)/2f,(vw+w)/2f,(vh+h)/2f);}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
- private void render(){while(stage.getChildCount()>1)stage.removeViewAt(1);stage.post(()->{int sw=stage.getWidth(),sh=stage.getHeight();for(int n=0;n<items.size();n++){final int ix=n;JSONObject o=items.get(n);int style=o.optInt("style",0);boolean frame="frame".equals(o.optString("type"));FrameLayout box=new FrameLayout(this);
-   GradientDrawable shape=new GradientDrawable();shape.setColor(frame?Color.WHITE:0x88301805);shape.setCornerRadius(style==1?dp(3):style==2?dp(18):style==4?dp(0):dp(500));
-   int stroke=style==3?Color.LTGRAY:style==4?Color.WHITE:Color.rgb(238,177,55);shape.setStroke(frame?(style==4?dp(1):dp(5)):dp(1),stroke);box.setBackground(shape);
-   if(frame){box.setClipToOutline(true);ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);String u=o.optString("uri","");if(!u.isEmpty())try{img.setImageURI(Uri.parse(u));}catch(Exception ignored){}FrameLayout.LayoutParams ip=new FrameLayout.LayoutParams(-1,-1);int inset=style==4?0:dp(7);ip.setMargins(inset,inset,inset,inset);box.addView(img,ip);}
-   else{TextView t=new TextView(this);t.setText(o.optString("text"));t.setTextColor(Color.WHITE);t.setTextSize((float)o.optDouble("textSize",21));t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER);box.addView(t,new FrameLayout.LayoutParams(-1,-1));}
-   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(Math.max(dp(60),(int)(sw*(float)o.optDouble("w",.3))),Math.max(dp(45),(int)(sh*(float)o.optDouble("h",.2))));p.leftMargin=(int)(sw*(float)o.optDouble("x",.2));p.topMargin=(int)(sh*(float)o.optDouble("y",.2));stage.addView(box,p);box.setAlpha(ix==selected?.82f:1f);drag(box,ix);
-   if(frame){TextView resize=new TextView(this);resize.setText("◢");resize.setTextColor(Color.BLACK);resize.setBackgroundColor(0xffe8b64c);resize.setGravity(Gravity.CENTER);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.RIGHT|Gravity.BOTTOM);box.addView(resize,rp);resize.setOnTouchListener((v,e)->resize(e,box,ix));}
-  }});}
- private void drag(View view,int ix){view.setOnTouchListener((v,e)->{if(e.getAction()==0){selected=ix;v.setAlpha(.82f);v.setTag(new float[]{e.getRawX(),e.getRawY(),v.getX(),v.getY()});return true;}if(e.getAction()==2){float[] a=(float[])v.getTag();float x=Math.max(0,Math.min(stage.getWidth()-v.getWidth(),a[2]+e.getRawX()-a[0]));float y=Math.max(0,Math.min(stage.getHeight()-v.getHeight(),a[3]+e.getRawY()-a[1]));v.setX(x);v.setY(y);return true;}if(e.getAction()==1){try{JSONObject o=items.get(ix);o.put("x",v.getX()/stage.getWidth());o.put("y",v.getY()/stage.getHeight());save();}catch(Exception ignored){}return true;}return true;});}
- private boolean resize(MotionEvent e,View box,int ix){if(e.getAction()==0){box.setTag(new float[]{e.getRawX(),e.getRawY(),box.getWidth(),box.getHeight()});selected=ix;return true;}if(e.getAction()==2){float[] a=(float[])box.getTag();int w=Math.max(dp(60),(int)(a[2]+e.getRawX()-a[0])),h=Math.max(dp(45),(int)(a[3]+e.getRawY()-a[1]));FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)box.getLayoutParams();p.width=w;p.height=h;box.setLayoutParams(p);return true;}if(e.getAction()==1){try{JSONObject o=items.get(ix);o.put("w",box.getWidth()/(float)stage.getWidth());o.put("h",box.getHeight()/(float)stage.getHeight());save();}catch(Exception ignored){}return true;}return true;}
+ private void render(){
+  while(stage.getChildCount()>1)stage.removeViewAt(1);
+  stage.post(()->{
+   android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return;
+   int sw=stage.getWidth(),sh=stage.getHeight();
+   // Convert older full-canvas coordinates once into coordinates relative to the actual fitted artwork.
+   for(JSONObject old:items){if(old.optInt("coordSpace",0)==1)continue;float ox=(float)old.optDouble("x",.2)*sw,oy=(float)old.optDouble("y",.2)*sh,ow=(float)old.optDouble("w",.3)*sw,oh=(float)old.optDouble("h",.2)*sh;try{old.put("x",Math.max(0,(ox-area.left)/area.width()));old.put("y",Math.max(0,(oy-area.top)/area.height()));old.put("w",Math.min(1,ow/area.width()));old.put("h",Math.min(1,oh/area.height()));old.put("coordSpace",1);}catch(Exception ignored){}}
+   for(int n=0;n<items.size();n++){
+    final int ix=n;JSONObject o=items.get(n);int style=o.optInt("style",0);boolean frame="frame".equals(o.optString("type"));FrameLayout box=new FrameLayout(this);
+    float radius=(style==0||style==3)?Math.min(area.width()*(float)o.optDouble("w",.3),area.height()*(float)o.optDouble("h",.2))/2f:style==2?dp(18):style==1?dp(3):0f;
+    GradientDrawable border=new GradientDrawable();border.setColor(Color.TRANSPARENT);if(style==0||style==3)border.setShape(GradientDrawable.OVAL);else border.setCornerRadius(radius);int stroke=style==3?Color.LTGRAY:style==4?Color.WHITE:Color.rgb(238,177,55);border.setStroke(frame?(style==4?dp(2):dp(5)):dp(1),stroke);box.setBackground(border);box.setClipToOutline(true);
+    if(frame){
+     FrameLayout photoClip=new FrameLayout(this);GradientDrawable clip=new GradientDrawable();clip.setColor(Color.TRANSPARENT);if(style==0||style==3)clip.setShape(GradientDrawable.OVAL);else clip.setCornerRadius(Math.max(0,radius-dp(style==4?0:7)));photoClip.setBackground(clip);photoClip.setClipToOutline(true);
+     int inset=style==4?0:dp(7);FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-1);cp.setMargins(inset,inset,inset,inset);box.addView(photoClip,cp);
+     ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);String u=o.optString("uri","");if(!u.isEmpty())try{img.setImageURI(Uri.parse(u));}catch(Exception ignored){}photoClip.addView(img,new FrameLayout.LayoutParams(-1,-1));
+    }else{TextView t=new TextView(this);t.setText(o.optString("text"));t.setTextColor(Color.WHITE);t.setTextSize((float)o.optDouble("textSize",21));t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER);box.addView(t,new FrameLayout.LayoutParams(-1,-1));}
+    int w=Math.max(dp(60),Math.round(area.width()*(float)o.optDouble("w",.3))),h=Math.max(dp(45),Math.round(area.height()*(float)o.optDouble("h",.2)));
+    FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(w,h);p.leftMargin=Math.round(area.left+area.width()*(float)o.optDouble("x",.2));p.topMargin=Math.round(area.top+area.height()*(float)o.optDouble("y",.2));stage.addView(box,p);box.setAlpha(ix==selected?.82f:1f);drag(box,ix);
+    if(frame){TextView resize=new TextView(this);resize.setText("◢");resize.setTextColor(Color.BLACK);resize.setBackgroundColor(0xffe8b64c);resize.setGravity(Gravity.CENTER);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.RIGHT|Gravity.BOTTOM);box.addView(resize,rp);resize.setOnTouchListener((v,e)->resize(e,box,ix));}
+   }
+   saveQuietly();
+  });
+ }
+ private void saveQuietly(){JSONArray a=new JSONArray();for(JSONObject o:items)a.put(o);prefs.edit().putString("elements",a.toString()).apply();}
+ private void drag(View view,int ix){view.setOnTouchListener((v,e)->{android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return true;if(e.getAction()==0){selected=ix;v.setAlpha(.82f);v.setTag(new float[]{e.getRawX(),e.getRawY(),v.getX(),v.getY()});return true;}if(e.getAction()==2){float[] a=(float[])v.getTag();float x=Math.max(area.left,Math.min(area.right-v.getWidth(),a[2]+e.getRawX()-a[0]));float y=Math.max(area.top,Math.min(area.bottom-v.getHeight(),a[3]+e.getRawY()-a[1]));v.setX(x);v.setY(y);return true;}if(e.getAction()==1){try{JSONObject o=items.get(ix);o.put("x",(v.getX()-area.left)/area.width());o.put("y",(v.getY()-area.top)/area.height());o.put("coordSpace",1);save();}catch(Exception ignored){}return true;}return true;});}
+ private boolean resize(MotionEvent e,View box,int ix){
+  android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return true;
+  if(e.getAction()==0){box.setTag(new float[]{e.getRawX(),e.getRawY(),box.getWidth(),box.getHeight()});selected=ix;return true;}
+  if(e.getAction()==2){float[] a=(float[])box.getTag();int maxW=Math.max(dp(60),(int)(area.right-box.getX())),maxH=Math.max(dp(45),(int)(area.bottom-box.getY()));int w=Math.max(dp(60),Math.min(maxW,(int)(a[2]+e.getRawX()-a[0]))),h=Math.max(dp(45),Math.min(maxH,(int)(a[3]+e.getRawY()-a[1])));FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)box.getLayoutParams();p.width=w;p.height=h;box.setLayoutParams(p);return true;}
+  if(e.getAction()==1){try{JSONObject o=items.get(ix);o.put("w",box.getWidth()/area.width());o.put("h",box.getHeight()/area.height());o.put("coordSpace",1);save();}catch(Exception ignored){}return true;}
+  return true;
+ }
+
 }

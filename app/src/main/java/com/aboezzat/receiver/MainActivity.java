@@ -10084,21 +10084,35 @@ public class MainActivity extends Activity {
         }
     }
 
+    private android.graphics.RectF getWelcomeImageContentRect() {
+        if (welcomeBackground == null || welcomeBackground.getDrawable() == null) return new android.graphics.RectF();
+        android.graphics.drawable.Drawable drawable = welcomeBackground.getDrawable();
+        int iw = drawable.getIntrinsicWidth(), ih = drawable.getIntrinsicHeight();
+        int vw = welcomeBackground.getWidth(), vh = welcomeBackground.getHeight();
+        if (iw <= 0 || ih <= 0 || vw <= 0 || vh <= 0) return new android.graphics.RectF();
+        float scale = Math.min(vw / (float) iw, vh / (float) ih);
+        float dw = iw * scale, dh = ih * scale;
+        return new android.graphics.RectF((vw - dw) / 2f, (vh - dh) / 2f,
+                (vw + dw) / 2f, (vh + dh) / 2f);
+    }
+
     private void updateWelcomePortraitBounds() {
-        if (root == null || welcomeBackground == null) return;
-        int width = welcomeBackground.getWidth();
-        int height = welcomeBackground.getHeight();
-        if (width <= 0 || height <= 0) return;
-        int diameter = Math.round(width * 0.334f);
+        if (root == null || welcomeBackground == null || welcomePortraitFrame == null) return;
+        android.graphics.RectF image = getWelcomeImageContentRect();
+        if (image.width() <= 0 || image.height() <= 0) return;
+        int left = welcomeBackground.getLeft() + Math.round(image.left);
+        int top = welcomeBackground.getTop() + Math.round(image.top);
+        int diameter = Math.round(image.width() * 0.334f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
-        portraitParams.leftMargin = Math.round(width * 0.317f);
-        portraitParams.topMargin = welcomeBackground.getTop() + Math.round(height * 0.135f);
+        portraitParams.leftMargin = left + Math.round(image.width() * 0.317f);
+        portraitParams.topMargin = top + Math.round(image.height() * 0.135f);
         welcomePortraitFrame.setLayoutParams(portraitParams);
-        int greetingWidth = Math.round(width * 0.50f);
-        int greetingHeight = Math.round(height * 0.105f);
+
+        int greetingWidth = Math.round(image.width() * 0.50f);
+        int greetingHeight = Math.round(image.height() * 0.105f);
         FrameLayout.LayoutParams greetingParams = new FrameLayout.LayoutParams(greetingWidth, greetingHeight);
-        greetingParams.leftMargin = Math.round(width * 0.25f);
-        greetingParams.topMargin = welcomeBackground.getTop() + Math.round(height * 0.615f);
+        greetingParams.leftMargin = left + Math.round(image.width() * 0.25f);
+        greetingParams.topMargin = top + Math.round(image.height() * 0.615f);
         welcomeGreetingOverlay.setLayoutParams(greetingParams);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
@@ -10109,48 +10123,68 @@ public class MainActivity extends Activity {
         if (root == null || welcomeBackground == null) return;
         for (View old : customWelcomeElements) root.removeView(old);
         customWelcomeElements.clear();
-        int width = welcomeBackground.getWidth(), height = welcomeBackground.getHeight();
-        if (width <= 0 || height <= 0) return;
+        android.graphics.RectF image = getWelcomeImageContentRect();
+        if (image.width() <= 0 || image.height() <= 0) return;
+        int baseLeft = welcomeBackground.getLeft() + Math.round(image.left);
+        int baseTop = welcomeBackground.getTop() + Math.round(image.top);
         try {
             JSONArray array = new JSONArray(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                     .getString("elements", "[]"));
             for (int i = 0; i < array.length(); i++) {
                 JSONObject item = array.getJSONObject(i);
                 boolean frame = "frame".equals(item.optString("type"));
-                int w = Math.max(dp(48), Math.round(width * (float)item.optDouble("w", .3)));
-                int h = Math.max(dp(40), Math.round(height * (float)item.optDouble("h", .2)));
-                FrameLayout element = new FrameLayout(this);
+                int w = Math.max(dp(48), Math.round(image.width() * (float) item.optDouble("w", .3)));
+                int h = Math.max(dp(40), Math.round(image.height() * (float) item.optDouble("h", .2)));
                 int style = item.optInt("style", 0);
+                float radius = (style == 0 || style == 3) ? Math.min(w, h) / 2f
+                        : style == 2 ? dp(18) : style == 1 ? dp(3) : 0f;
+                FrameLayout element = new FrameLayout(this);
                 GradientDrawable outline = new GradientDrawable();
-                outline.setColor(frame ? Color.WHITE : Color.argb(150, 30, 18, 8));
-                outline.setCornerRadius(style == 1 || style == 4 ? dp(3) :
-                        style == 2 ? dp(18) : Math.min(w, h) / 2f);
-                outline.setStroke(frame ? dp(style == 4 ? 1 : 5) : dp(1),
+                outline.setColor(Color.TRANSPARENT);
+                if (style == 0 || style == 3) outline.setShape(GradientDrawable.OVAL);
+                else outline.setCornerRadius(radius);
+                outline.setStroke(frame ? dp(style == 4 ? 2 : 5) : dp(1),
                         style == 3 ? Color.LTGRAY : Color.rgb(238, 177, 55));
                 element.setBackground(outline);
+                element.setClipToOutline(true);
                 if (frame) {
-                    element.setClipToOutline(true);
+                    FrameLayout photoClip = new FrameLayout(this);
+                    GradientDrawable clip = new GradientDrawable();
+                    clip.setColor(Color.TRANSPARENT);
+                    if (style == 0 || style == 3) clip.setShape(GradientDrawable.OVAL);
+                    else clip.setCornerRadius(Math.max(0f, radius - dp(style == 4 ? 0 : 7)));
+                    photoClip.setBackground(clip);
+                    photoClip.setClipToOutline(true);
+                    int inset = style == 4 ? 0 : dp(7);
+                    FrameLayout.LayoutParams clipParams = new FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+                    clipParams.setMargins(inset, inset, inset, inset);
+                    element.addView(photoClip, clipParams);
                     ImageView photo = new ImageView(this);
                     photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
                     String uri = item.optString("uri", "");
-                    if (!uri.isEmpty()) { try { photo.setImageURI(Uri.parse(uri)); } catch (Exception ignored) { } }
-                    int inset = style == 4 ? 0 : dp(7);
-                    FrameLayout.LayoutParams photoParams = new FrameLayout.LayoutParams(-1, -1);
-                    photoParams.setMargins(inset, inset, inset, inset);
-                    element.addView(photo, photoParams);
+                    if (!uri.isEmpty()) {
+                        try { photo.setImageURI(Uri.parse(uri)); } catch (Exception ignored) { }
+                    }
+                    photoClip.addView(photo, new FrameLayout.LayoutParams(-1, -1));
                 } else {
                     TextView text = new TextView(this);
                     text.setText(item.optString("text", ""));
-                    text.setTextColor(Color.WHITE); text.setTextSize((float)item.optDouble("textSize", 21));
-                    text.setTypeface(Typeface.DEFAULT, Typeface.BOLD); text.setGravity(Gravity.CENTER);
+                    text.setTextColor(Color.WHITE);
+                    text.setTextSize((float) item.optDouble("textSize", 21));
+                    text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+                    text.setGravity(Gravity.CENTER);
                     element.addView(text, new FrameLayout.LayoutParams(-1, -1));
                 }
                 FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(w, h);
-                params.leftMargin = welcomeBackground.getLeft() + Math.round(width * (float)item.optDouble("x", .2));
-                params.topMargin = welcomeBackground.getTop() + Math.round(height * (float)item.optDouble("y", .2));
-                root.addView(element, params); customWelcomeElements.add(element);
+                params.leftMargin = baseLeft + Math.round(image.width() * (float) item.optDouble("x", .2));
+                params.topMargin = baseTop + Math.round(image.height() * (float) item.optDouble("y", .2));
+                root.addView(element, params);
+                customWelcomeElements.add(element);
             }
-        } catch (Exception e) { Log.w(TAG, "Could not restore custom welcome elements", e); }
+        } catch (Exception e) {
+            Log.w(TAG, "Could not restore custom welcome elements", e);
+        }
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
     }
 
@@ -10170,10 +10204,13 @@ public class MainActivity extends Activity {
     private void showPortraitEditor(Uri uri, boolean welcomePortrait) {
         final String prefix = welcomePortrait ? "welcome_portrait_" : "brand_portrait_";
         SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
-        final float[] rotation = {prefs.getFloat(prefix + "rotation", 0f)};
-        final float[] zoom = {prefs.getFloat(prefix + "zoom", 1f)};
-        final float[] panX = {prefs.getFloat(prefix + "pan_x", 0f)};
-        final float[] panY = {prefs.getFloat(prefix + "pan_y", 0f)};
+        // A newly selected photo must start centered; never inherit the previous photo's crop.
+        String previousUri = prefs.getString(prefix + "uri", "");
+        boolean samePhoto = uri.toString().equals(previousUri);
+        final float[] rotation = {samePhoto ? prefs.getFloat(prefix + "rotation", 0f) : 0f};
+        final float[] zoom = {samePhoto ? prefs.getFloat(prefix + "zoom", 1f) : 1f};
+        final float[] panX = {samePhoto ? prefs.getFloat(prefix + "pan_x", 0f) : 0f};
+        final float[] panY = {samePhoto ? prefs.getFloat(prefix + "pan_y", 0f) : 0f};
         int size = dp(220);
         FrameLayout previewFrame = new FrameLayout(this);
         android.graphics.drawable.GradientDrawable circle = new android.graphics.drawable.GradientDrawable();
@@ -10294,8 +10331,15 @@ public class MainActivity extends Activity {
             float zoom = prefs.getFloat(prefix + "zoom", 1f);
             target.setScaleX(zoom);
             target.setScaleY(zoom);
-            target.setTranslationX(prefs.getFloat(prefix + "pan_x", 0f));
-            target.setTranslationY(prefs.getFloat(prefix + "pan_y", 0f));
+            float previewPanX = prefs.getFloat(prefix + "pan_x", 0f);
+            float previewPanY = prefs.getFloat(prefix + "pan_y", 0f);
+            // Pan values are authored in the 220dp editor preview; scale them to the actual
+            // portrait aperture so a small 44/64dp badge cannot be pushed off-center.
+            target.post(() -> {
+                float scale = target.getWidth() > 0 ? target.getWidth() / (float) dp(220) : 1f;
+                target.setTranslationX(previewPanX * scale);
+                target.setTranslationY(previewPanY * scale);
+            });
         } catch (Exception e) {
             Log.w(TAG, "Could not restore saved portrait", e);
         }
