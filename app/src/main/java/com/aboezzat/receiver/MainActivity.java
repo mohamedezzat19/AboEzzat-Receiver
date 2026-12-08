@@ -2939,10 +2939,10 @@ public class MainActivity extends Activity {
         ipText.setLongClickable(false);
         ipText.setTextIsSelectable(false);
         ipText.setContentDescription("عنوان IP الخاص بالريسيفر للعرض فقط");
-        portText.setFocusable(false);
-        portText.setClickable(false);
-        portText.setLongClickable(false);
-        portText.setTextIsSelectable(false);
+        connectionPortText.setFocusable(false);
+        connectionPortText.setClickable(false);
+        connectionPortText.setLongClickable(false);
+        connectionPortText.setTextIsSelectable(false);
         root.addView(connectionCard, cardParams);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
