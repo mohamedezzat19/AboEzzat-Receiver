@@ -63,6 +63,8 @@ public class WelcomeDesignerActivity extends Activity {
      ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);String u=o.optString("uri","");if(!u.isEmpty())try{img.setImageURI(Uri.parse(u));}catch(Exception ignored){}photoClip.addView(img,new FrameLayout.LayoutParams(-1,-1));
     }else{TextView t=new TextView(this);t.setText(o.optString("text"));t.setTextColor(Color.WHITE);t.setTextSize((float)o.optDouble("textSize",21));t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER);box.addView(t,new FrameLayout.LayoutParams(-1,-1));}
     int w=Math.max(dp(60),Math.round(area.width()*(float)o.optDouble("w",.3))),h=Math.max(dp(45),Math.round(area.height()*(float)o.optDouble("h",.2)));
+    // Circular styles must remain true circles even when the saved box was resized unevenly.
+    if(frame&&(style==0||style==3)){int diameter=Math.min(w,h);w=diameter;h=diameter;}
     FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(w,h);p.leftMargin=Math.round(area.left+area.width()*(float)o.optDouble("x",.2));p.topMargin=Math.round(area.top+area.height()*(float)o.optDouble("y",.2));stage.addView(box,p);box.setAlpha(ix==selected?.82f:1f);drag(box,ix);
     if(frame){TextView resize=new TextView(this);resize.setText("◢");resize.setTextColor(Color.BLACK);resize.setBackgroundColor(0xffe8b64c);resize.setGravity(Gravity.CENTER);FrameLayout.LayoutParams rp=new FrameLayout.LayoutParams(dp(28),dp(28),Gravity.RIGHT|Gravity.BOTTOM);box.addView(resize,rp);resize.setOnTouchListener((v,e)->resize(e,box,ix));}
    }
@@ -75,7 +77,7 @@ public class WelcomeDesignerActivity extends Activity {
   android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return true;
   if(e.getAction()==0){box.setTag(new float[]{e.getRawX(),e.getRawY(),box.getWidth(),box.getHeight()});selected=ix;return true;}
   if(e.getAction()==2){float[] a=(float[])box.getTag();int maxW=Math.max(dp(60),(int)(area.right-box.getX())),maxH=Math.max(dp(45),(int)(area.bottom-box.getY()));int w=Math.max(dp(60),Math.min(maxW,(int)(a[2]+e.getRawX()-a[0]))),h=Math.max(dp(45),Math.min(maxH,(int)(a[3]+e.getRawY()-a[1])));FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)box.getLayoutParams();p.width=w;p.height=h;box.setLayoutParams(p);return true;}
-  if(e.getAction()==1){try{JSONObject o=items.get(ix);o.put("w",box.getWidth()/area.width());o.put("h",box.getHeight()/area.height());o.put("coordSpace",1);save();}catch(Exception ignored){}return true;}
+  if(e.getAction()==1){try{JSONObject o=items.get(ix);int finalW=box.getWidth(),finalH=box.getHeight();if(o.optInt("style",0)==0||o.optInt("style",0)==3){int diameter=Math.min(finalW,finalH);finalW=diameter;finalH=diameter;FrameLayout.LayoutParams p=(FrameLayout.LayoutParams)box.getLayoutParams();p.width=diameter;p.height=diameter;box.setLayoutParams(p);}o.put("w",finalW/area.width());o.put("h",finalH/area.height());o.put("coordSpace",1);save();}catch(Exception ignored){}return true;}
   return true;
  }
 
