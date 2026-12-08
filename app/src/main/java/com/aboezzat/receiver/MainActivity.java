@@ -2353,6 +2353,15 @@ public class MainActivity extends Activity {
                     welcomeBackground.setImageResource(R.drawable.welcome_background);
                 }
             }
+            // Refresh the chosen large photo from the designer while keeping the
+            // original gold floral frame embedded in the welcome artwork unchanged.
+            applySavedPortrait(welcomePortraitImage, true);
+            String currentWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                    .getString("welcome_portrait_uri", "");
+            if (welcomePortraitFrame != null) {
+                welcomePortraitFrame.setVisibility(currentWelcomePortrait == null || currentWelcomePortrait.isEmpty()
+                        ? View.GONE : View.VISIBLE);
+            }
             welcomeBackground.post(() -> {
                 updateWelcomePortraitBounds();
                 applySavedWelcomeElements();
