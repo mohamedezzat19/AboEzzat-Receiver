@@ -41,6 +41,7 @@ import android.widget.ProgressBar;
 import android.widget.EditText;
 import android.widget.Button;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import okhttp3.OkHttpClient;
 
 import androidx.media3.common.MediaItem;
@@ -132,6 +133,7 @@ public class MainActivity extends Activity {
     private FrameLayout welcomePortraitFrame;
     private ImageView welcomePortraitImage;
     private TextView welcomeGreetingOverlay;
+    private final java.util.ArrayList<View> customWelcomeElements = new java.util.ArrayList<>();
     // Persistent circular brand portrait: uses the standalone app icon artwork.
     private FrameLayout persistentBrandBadge;
     private ImageView persistentBrandPortrait;
@@ -2750,7 +2752,7 @@ public class MainActivity extends Activity {
                 .getString("welcome_portrait_uri", "");
         welcomePortraitFrame.setVisibility(savedWelcomePortrait == null || savedWelcomePortrait.isEmpty()
                 ? View.GONE : View.VISIBLE);
-        welcomeBackground.post(this::updateWelcomePortraitBounds);
+        welcomeBackground.post(() -> { updateWelcomePortraitBounds(); applySavedWelcomeElements(); });
 
         welcomeScreen = new LinearLayout(this);
         welcomeScreen.setVisibility(View.GONE);
@@ -10097,6 +10099,55 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setLayoutParams(greetingParams);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
+        if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+    }
+
+    private void applySavedWelcomeElements() {
+        if (root == null || welcomeBackground == null) return;
+        for (View old : customWelcomeElements) root.removeView(old);
+        customWelcomeElements.clear();
+        int width = welcomeBackground.getWidth(), height = welcomeBackground.getHeight();
+        if (width <= 0 || height <= 0) return;
+        try {
+            JSONArray array = new JSONArray(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                    .getString("elements", "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject item = array.getJSONObject(i);
+                boolean frame = "frame".equals(item.optString("type"));
+                int w = Math.max(dp(48), Math.round(width * (float)item.optDouble("w", .3)));
+                int h = Math.max(dp(40), Math.round(height * (float)item.optDouble("h", .2)));
+                FrameLayout element = new FrameLayout(this);
+                int style = item.optInt("style", 0);
+                GradientDrawable outline = new GradientDrawable();
+                outline.setColor(frame ? Color.WHITE : Color.argb(150, 30, 18, 8));
+                outline.setCornerRadius(style == 1 || style == 4 ? dp(3) :
+                        style == 2 ? dp(18) : Math.min(w, h) / 2f);
+                outline.setStroke(frame ? dp(style == 4 ? 1 : 5) : dp(1),
+                        style == 3 ? Color.LTGRAY : Color.rgb(238, 177, 55));
+                element.setBackground(outline);
+                if (frame) {
+                    element.setClipToOutline(true);
+                    ImageView photo = new ImageView(this);
+                    photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    String uri = item.optString("uri", "");
+                    if (!uri.isEmpty()) { try { photo.setImageURI(Uri.parse(uri)); } catch (Exception ignored) { } }
+                    int inset = style == 4 ? 0 : dp(7);
+                    FrameLayout.LayoutParams photoParams = new FrameLayout.LayoutParams(-1, -1);
+                    photoParams.setMargins(inset, inset, inset, inset);
+                    element.addView(photo, photoParams);
+                } else {
+                    TextView text = new TextView(this);
+                    text.setText(item.optString("text", ""));
+                    text.setTextColor(Color.WHITE); text.setTextSize(21);
+                    text.setTypeface(Typeface.DEFAULT, Typeface.BOLD); text.setGravity(Gravity.CENTER);
+                    element.addView(text, new FrameLayout.LayoutParams(-1, -1));
+                }
+                FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(w, h);
+                params.leftMargin = welcomeBackground.getLeft() + Math.round(width * (float)item.optDouble("x", .2));
+                params.topMargin = welcomeBackground.getTop() + Math.round(height * (float)item.optDouble("y", .2));
+                root.addView(element, params); customWelcomeElements.add(element);
+            }
+        } catch (Exception e) { Log.w(TAG, "Could not restore custom welcome elements", e); }
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
     }
 
