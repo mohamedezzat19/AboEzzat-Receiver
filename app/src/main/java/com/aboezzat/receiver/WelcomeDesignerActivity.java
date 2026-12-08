@@ -12,31 +12,36 @@ import org.json.*;
 import java.util.*;
 
 public class WelcomeDesignerActivity extends Activity {
- private static final int BG=4101, PHOTO=4102;
- private FrameLayout stage; private ImageView background; private final ArrayList<JSONObject> items=new ArrayList<>();
+ private static final int BG=4101, PHOTO=4102, LARGE_PHOTO=4103;
+ private FrameLayout stage; private ImageView background, largePortraitPreview; private final ArrayList<JSONObject> items=new ArrayList<>();
  private int selected=-1; private SharedPreferences prefs; private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private JSONObject make(String type,float x,float y,float w,float h){JSONObject o=new JSONObject();try{o.put("type",type);o.put("x",x);o.put("y",y);o.put("w",w);o.put("h",h);o.put("style",0);o.put("coordSpace",1);o.put("text",type.equals("text")?"اكتب النص هنا":"");}catch(Exception ignored){}return o;}
  @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("welcome_designer",0);
-  boolean phoneUi=getResources().getConfiguration().smallestScreenWidthDp<600;
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.rgb(7,17,35));
-  HorizontalScrollView topScroll=new HorizontalScrollView(this);topScroll.setHorizontalScrollBarEnabled(false);topScroll.setFillViewport(false);
-  LinearLayout tools=new LinearLayout(this);tools.setOrientation(0);tools.setGravity(Gravity.CENTER_VERTICAL);
-  button(tools,"إطار +",v->add("frame"));button(tools,"نص +",v->add("text"));button(tools,"الخلفية",v->pick(BG));button(tools,"الترحيب",v->editGreeting());button(tools,"بطاقة الاتصال",v->editConnectionCard());button(tools,"تنسيق البطاقة",v->editCardStyle());button(tools,"حذف",v->showDeleteOptions());button(tools,"قوالبي",v->showTemplates());button(tools,"حفظ",v->save());
-  topScroll.addView(tools,new HorizontalScrollView.LayoutParams(-2,-1));
-  page.addView(topScroll,new LinearLayout.LayoutParams(-1,dp(phoneUi?58:54)));
+  LinearLayout topTools=new LinearLayout(this);topTools.setOrientation(1);topTools.setPadding(dp(3),dp(2),dp(3),dp(2));
+  LinearLayout topOne=toolRow(topTools),topTwo=toolRow(topTools);
+  button(topOne,"إطار +",v->add("frame"));button(topOne,"نص +",v->add("text"));button(topOne,"الصورة الكبيرة",v->pick(LARGE_PHOTO));button(topOne,"الخلفية",v->pick(BG));button(topOne,"الترحيب",v->editGreeting());
+  button(topTwo,"بطاقة الاتصال",v->showCardOptions());button(topTwo,"حذف",v->showDeleteOptions());button(topTwo,"قوالبي",v->showTemplates());button(topTwo,"حفظ",v->save());
+  page.addView(topTools,new LinearLayout.LayoutParams(-1,dp(104)));
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
+  largePortraitPreview=new ImageView(this);largePortraitPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  android.graphics.drawable.GradientDrawable portraitClip=new android.graphics.drawable.GradientDrawable();portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);portraitClip.setColor(Color.TRANSPARENT);
+  largePortraitPreview.setBackground(portraitClip);largePortraitPreview.setClipToOutline(true);stage.addView(largePortraitPreview,new FrameLayout.LayoutParams(1,1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-  HorizontalScrollView bottomScroll=new HorizontalScrollView(this);bottomScroll.setHorizontalScrollBarEnabled(false);
-  LinearLayout bottom=new LinearLayout(this);bottom.setOrientation(0);bottom.setGravity(Gravity.CENTER_VERTICAL);
-  button(bottom,"شكل الإطار",v->changeStyle());button(bottom,"تغيير الصورة",v->pick(PHOTO));button(bottom,"تعديل النص",v->editText());button(bottom,"حجم النص",v->changeTextSize());button(bottom,"استعادة الأصل",v->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);});
-  bottomScroll.addView(bottom,new HorizontalScrollView.LayoutParams(-2,-1));
-  page.addView(bottomScroll,new LinearLayout.LayoutParams(-1,dp(phoneUi?58:52)));
+  LinearLayout bottomTools=new LinearLayout(this);bottomTools.setOrientation(1);bottomTools.setPadding(dp(3),dp(2),dp(3),dp(2));
+  LinearLayout bottomOne=toolRow(bottomTools),bottomTwo=toolRow(bottomTools);
+  button(bottomOne,"شكل الإطار",v->changeStyle());button(bottomOne,"تغيير صورة الإطار",v->pick(PHOTO));button(bottomOne,"تعديل النص",v->editText());
+  button(bottomTwo,"حجم النص",v->changeTextSize());button(bottomTwo,"استعادة الأصل",v->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);updateLargePortraitPreview();});
+  page.addView(bottomTools,new LinearLayout.LayoutParams(-1,dp(104)));
   setContentView(page);load();
  }
- private interface Act{void go(View v);} private void button(LinearLayout row,String t,Act a){Button b=new Button(this);b.setText(t);b.setTextSize(11);b.setSingleLine(true);b.setOnClickListener(a::go);row.addView(b,new LinearLayout.LayoutParams(dp(94),dp(48)));}
+ private LinearLayout toolRow(LinearLayout parent){LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER);parent.addView(row,new LinearLayout.LayoutParams(-1,dp(50)));return row;}
+ private interface Act{void go(View v);} private void button(LinearLayout row,String t,Act a){Button b=new Button(this);b.setText(t);b.setTextSize(10);b.setSingleLine(true);b.setPadding(dp(2),0,dp(2),0);b.setOnClickListener(a::go);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1f);p.setMargins(dp(2),dp(1),dp(2),dp(1));row.addView(b,p);}
+ private void showCardOptions(){new AlertDialog.Builder(this).setTitle("إعدادات بطاقة الاتصال").setItems(new String[]{"تعديل كلمات البطاقة","تنسيق البطاقة"},(d,n)->{if(n==0)editConnectionCard();else editCardStyle();}).show();}
  private void pick(int r){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,r);}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-  if(r==BG){prefs.edit().putString("background",u.toString()).apply();background.setImageURI(u);}
+  if(r==BG){prefs.edit().putString("background",u.toString()).apply();background.setImageURI(u);updateLargePortraitPreview();}
+  if(r==LARGE_PHOTO){getSharedPreferences("receiver_settings",0).edit().putString("welcome_portrait_uri",u.toString()).putFloat("welcome_portrait_rotation",0f).putFloat("welcome_portrait_zoom",1f).putFloat("welcome_portrait_pan_x",0f).putFloat("welcome_portrait_pan_y",0f).apply();updateLargePortraitPreview();toast("تم تغيير الصورة الكبيرة مع الحفاظ على إطارها الأصلي");}
   if(r==PHOTO&&selected>=0){try{items.get(selected).put("uri",u.toString());render();save();}catch(Exception ignored){}}
  }
  private void add(String type){items.add(make(type,.30f,.32f,.34f,.25f));selected=items.size()-1;render();}
@@ -81,7 +86,8 @@ public class WelcomeDesignerActivity extends Activity {
  private void remove(){if(selected>=0&&selected<items.size()){items.remove(selected);selected=-1;render();save();}}
  private void save(){JSONArray a=new JSONArray();for(JSONObject o:items)a.put(o);prefs.edit().putString("elements",a.toString()).apply();toast("تم حفظ التصميم");}
  private void load(){String u=prefs.getString("background","");if(u.isEmpty())background.setImageResource(R.drawable.welcome_background);else try{background.setImageURI(Uri.parse(u));}catch(Exception e){background.setImageResource(R.drawable.welcome_background);}
-  try{JSONArray a=new JSONArray(prefs.getString("elements","[]"));for(int i=0;i<a.length();i++)items.add(a.getJSONObject(i));}catch(Exception ignored){}render();}
+  try{JSONArray a=new JSONArray(prefs.getString("elements","[]"));for(int i=0;i<a.length();i++)items.add(a.getJSONObject(i));}catch(Exception ignored){}render();updateLargePortraitPreview();}
+ private void updateLargePortraitPreview(){if(stage==null||largePortraitPreview==null||background==null)return;stage.post(()->{android.graphics.RectF a=imageRect();if(a.width()<=0||a.height()<=0)return;int d=Math.round(a.width()*.334f);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(d,d);p.gravity=Gravity.TOP|Gravity.LEFT;largePortraitPreview.setLayoutParams(p);largePortraitPreview.setX(a.left+a.width()*.317f);largePortraitPreview.setY(a.top+a.height()*.135f);String uri=getSharedPreferences("receiver_settings",0).getString("welcome_portrait_uri","");largePortraitPreview.setVisibility(uri.isEmpty()?View.GONE:View.VISIBLE);if(!uri.isEmpty())try{largePortraitPreview.setImageURI(Uri.parse(uri));}catch(Exception ignored){largePortraitPreview.setVisibility(View.GONE);}largePortraitPreview.bringToFront();});}
  private android.graphics.RectF imageRect(){if(background==null||background.getDrawable()==null)return new android.graphics.RectF();int iw=background.getDrawable().getIntrinsicWidth(),ih=background.getDrawable().getIntrinsicHeight(),vw=stage.getWidth(),vh=stage.getHeight();if(iw<=0||ih<=0||vw<=0||vh<=0)return new android.graphics.RectF();float s=Math.min(vw/(float)iw,vh/(float)ih),w=iw*s,h=ih*s;return new android.graphics.RectF((vw-w)/2f,(vh-h)/2f,(vw+w)/2f,(vh+h)/2f);}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
  private void render(){
