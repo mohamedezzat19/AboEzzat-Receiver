@@ -26,7 +26,7 @@ public class WelcomeDesignerActivity extends Activity {
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout bottomTools=new LinearLayout(this);bottomTools.setOrientation(1);bottomTools.setPadding(dp(3),dp(2),dp(3),dp(2));
-  addButtonRow(bottomTools,new String[]{"شكل الإطار","تغيير الصورة","تعديل النص"},new Act[]{v->changeStyle(),v->pick(PHOTO),v->editText()});
+  addButtonRow(bottomTools,new String[]{"الصورة الكبيرة","شكل الإطار","تغيير الصورة","تعديل النص"},new Act[]{v->{selected=-2;pick(PHOTO);},v->changeStyle(),v->pick(PHOTO),v->editText()});
   addButtonRow(bottomTools,new String[]{"حجم النص","استعادة الأصل"},new Act[]{v->changeTextSize(),v->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);}});
   page.addView(bottomTools,new LinearLayout.LayoutParams(-1,dp(phoneUi?104:100)));
   setContentView(page);load();
@@ -36,7 +36,7 @@ public class WelcomeDesignerActivity extends Activity {
  private void pick(int r){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,r);}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
   if(r==BG){prefs.edit().putString("background",u.toString()).apply();background.setImageURI(u);}
-  if(r==PHOTO&&selected>=0){try{JSONObject chosen=items.get(selected);if(isPrimaryPortraitSlot(chosen)){getSharedPreferences("receiver_settings",0).edit().putString("welcome_portrait_uri",u.toString()).putFloat("welcome_portrait_rotation",0f).putFloat("welcome_portrait_zoom",1f).putFloat("welcome_portrait_pan_x",0f).putFloat("welcome_portrait_pan_y",0f).apply();}else{chosen.put("uri",u.toString());}render();save();}catch(Exception ignored){}}
+  if(r==PHOTO){try{boolean primaryPhoto=selected==-2||selected<0||(selected<items.size()&&isPrimaryPortraitSlot(items.get(selected)));if(primaryPhoto){getSharedPreferences("receiver_settings",0).edit().putString("welcome_portrait_uri",u.toString()).putFloat("welcome_portrait_rotation",0f).putFloat("welcome_portrait_zoom",1f).putFloat("welcome_portrait_pan_x",0f).putFloat("welcome_portrait_pan_y",0f).apply();}else if(selected<items.size()){items.get(selected).put("uri",u.toString());}selected=-1;render();save();}catch(Exception ignored){}}
  }
  private void add(String type){items.add(make(type,.30f,.32f,.34f,.25f));selected=items.size()-1;render();}
  private void editConnectionCard(){
