@@ -774,7 +774,8 @@ public class MainActivity extends Activity {
                 "🔐  إظهار كود الربط مع كاست",
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
                 "🖼️  تغيير الصورة الكبيرة",
-                "👤  تغيير الصورة الصغيرة"
+                "👤  تغيير الصورة الصغيرة",
+                "🎨  محرر شاشة الترحيب"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -805,7 +806,8 @@ public class MainActivity extends Activity {
                 () -> showSharePairingCode(),
                 () -> showDeviceModePicker(false),
                 () -> chooseCustomPortrait(true),
-                () -> chooseCustomPortrait(false)
+                () -> chooseCustomPortrait(false),
+                () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class))
         };
 
         final int navy = Color.rgb(13, 29, 53);
