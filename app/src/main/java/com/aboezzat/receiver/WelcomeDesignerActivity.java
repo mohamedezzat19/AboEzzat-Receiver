@@ -33,7 +33,7 @@ public class WelcomeDesignerActivity extends Activity {
   button(bottomOne,"شكل الإطار",v->changeStyle());button(bottomOne,"تغيير صورة الإطار",v->pick(PHOTO));button(bottomOne,"تعديل النص",v->editText());
   button(bottomTwo,"حجم النص",v->changeTextSize());button(bottomTwo,"استعادة الأصل",v->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);updateLargePortraitPreview();});
   page.addView(bottomTools,new LinearLayout.LayoutParams(-1,dp(104)));
-  setContentView(page);load();
+  setContentView(page);setupEmptySpaceGesture();load();
  }
  private LinearLayout toolRow(LinearLayout parent){LinearLayout row=new LinearLayout(this);row.setOrientation(0);row.setGravity(Gravity.CENTER);parent.addView(row,new LinearLayout.LayoutParams(-1,dp(50)));return row;}
  private interface Act{void go(View v);} private void button(LinearLayout row,String t,Act a){Button b=new Button(this);b.setText(t);b.setTextSize(10);b.setSingleLine(true);b.setPadding(dp(2),0,dp(2),0);b.setOnClickListener(a::go);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(46),1f);p.setMargins(dp(2),dp(1),dp(2),dp(1));row.addView(b,p);}
@@ -116,7 +116,51 @@ public class WelcomeDesignerActivity extends Activity {
   });
  }
  private void saveQuietly(){JSONArray a=new JSONArray();for(JSONObject o:items)a.put(o);prefs.edit().putString("elements",a.toString()).apply();}
- private void drag(View view,int ix){view.setOnTouchListener((v,e)->{android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return true;if(e.getAction()==0){selected=ix;v.setAlpha(.82f);v.setTag(new float[]{e.getRawX(),e.getRawY(),v.getX(),v.getY()});return true;}if(e.getAction()==2){float[] a=(float[])v.getTag();float x=Math.max(area.left,Math.min(area.right-v.getWidth(),a[2]+e.getRawX()-a[0]));float y=Math.max(area.top,Math.min(area.bottom-v.getHeight(),a[3]+e.getRawY()-a[1]));v.setX(x);v.setY(y);return true;}if(e.getAction()==1){try{JSONObject o=items.get(ix);o.put("x",(v.getX()-area.left)/area.width());o.put("y",(v.getY()-area.top)/area.height());o.put("coordSpace",1);save();}catch(Exception ignored){}return true;}return true;});}
+ private void setupEmptySpaceGesture(){
+  final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+  final boolean[] fired={false};final float[] down={0f,0f};
+  final Runnable openBackgroundPicker=()->{fired[0]=true;pick(BG);};
+  stage.setOnTouchListener((v,e)->{
+   if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){fired[0]=false;down[0]=e.getRawX();down[1]=e.getRawY();handler.removeCallbacks(openBackgroundPicker);handler.postDelayed(openBackgroundPicker,5000L);return true;}
+   if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=e.getRawX()-down[0],dy=e.getRawY()-down[1];if((dx*dx+dy*dy)>dp(18)*dp(18))handler.removeCallbacks(openBackgroundPicker);return true;}
+   if(e.getAction()==android.view.MotionEvent.ACTION_UP||e.getAction()==android.view.MotionEvent.ACTION_CANCEL){handler.removeCallbacks(openBackgroundPicker);return true;}
+   return true;
+  });
+ }
+ private void showElementActions(int ix){
+  if(ix<0||ix>=items.size())return;selected=ix;JSONObject item=items.get(ix);boolean frame="frame".equals(item.optString("type"));
+  String[] actions=frame?new String[]{"تغيير الصورة داخل الإطار","تغيير شكل الإطار","حذف العنصر"}:new String[]{"تعديل النص","تغيير حجم النص","حذف العنصر"};
+  new AlertDialog.Builder(this).setTitle("تعديل العنصر المحدد").setItems(actions,(d,n)->{
+   selected=ix;
+   if(frame){if(n==0)pick(PHOTO);else if(n==1)changeStyle();else remove();}
+   else{if(n==0)editText();else if(n==1)changeTextSize();else remove();}
+  }).show();
+ }
+ private void drag(View view,int ix){
+  final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+  final boolean[] longPressed={false};final float[] down={0f,0f};
+  final Runnable longPress=()->{longPressed[0]=true;showElementActions(ix);};
+  view.setOnTouchListener((v,e)->{
+   android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return true;
+   if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){
+    selected=ix;longPressed[0]=false;down[0]=e.getRawX();down[1]=e.getRawY();v.setAlpha(.82f);
+    v.setTag(new float[]{e.getRawX(),e.getRawY(),v.getX(),v.getY()});
+    handler.removeCallbacks(longPress);handler.postDelayed(longPress,5000L);return true;
+   }
+   if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){
+    float dx=e.getRawX()-down[0],dy=e.getRawY()-down[1];
+    if((dx*dx+dy*dy)>dp(12)*dp(12))handler.removeCallbacks(longPress);
+    float[] a=(float[])v.getTag();float x=Math.max(area.left,Math.min(area.right-v.getWidth(),a[2]+e.getRawX()-a[0]));float y=Math.max(area.top,Math.min(area.bottom-v.getHeight(),a[3]+e.getRawY()-a[1]));v.setX(x);v.setY(y);return true;
+   }
+   if(e.getAction()==android.view.MotionEvent.ACTION_UP||e.getAction()==android.view.MotionEvent.ACTION_CANCEL){
+    handler.removeCallbacks(longPress);v.setAlpha(1f);
+    if(longPressed[0])return true;
+    try{JSONObject o=items.get(ix);o.put("x",(v.getX()-area.left)/area.width());o.put("y",(v.getY()-area.top)/area.height());o.put("coordSpace",1);save();}catch(Exception ignored){}
+    return true;
+   }
+   return true;
+  });
+ }
  private boolean resize(MotionEvent e,View box,int ix){
   android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return true;
   if(e.getAction()==0){box.setTag(new float[]{e.getRawX(),e.getRawY(),box.getWidth(),box.getHeight()});selected=ix;return true;}
