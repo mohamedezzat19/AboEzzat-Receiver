@@ -10331,8 +10331,15 @@ public class MainActivity extends Activity {
             float zoom = prefs.getFloat(prefix + "zoom", 1f);
             target.setScaleX(zoom);
             target.setScaleY(zoom);
-            target.setTranslationX(prefs.getFloat(prefix + "pan_x", 0f));
-            target.setTranslationY(prefs.getFloat(prefix + "pan_y", 0f));
+            float previewPanX = prefs.getFloat(prefix + "pan_x", 0f);
+            float previewPanY = prefs.getFloat(prefix + "pan_y", 0f);
+            // Pan values are authored in the 220dp editor preview; scale them to the actual
+            // portrait aperture so a small 44/64dp badge cannot be pushed off-center.
+            target.post(() -> {
+                float scale = target.getWidth() > 0 ? target.getWidth() / (float) dp(220) : 1f;
+                target.setTranslationX(previewPanX * scale);
+                target.setTranslationY(previewPanY * scale);
+            });
         } catch (Exception e) {
             Log.w(TAG, "Could not restore saved portrait", e);
         }
