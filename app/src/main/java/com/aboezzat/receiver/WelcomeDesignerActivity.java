@@ -83,8 +83,8 @@ public class WelcomeDesignerActivity extends Activity {
    if(which==1){new AlertDialog.Builder(this).setMessage("إزالة الخلفية المختارة والعودة للخلفية الأصلية؟").setPositiveButton("حذف",(d,w)->{prefs.edit().remove("background").apply();background.setImageResource(R.drawable.welcome_background);toast("تمت استعادة الخلفية الأصلية");}).setNegativeButton("إلغاء",null).show();return;}
    if(which==9){getSharedPreferences("receiver_settings",0).edit().remove("welcome_portrait_uri").apply();updateLargePortraitPreview();toast("تم حذف الصورة الكبيرة مع الاحتفاظ بالإطار الذهبي");return;}
    if(which==10){getSharedPreferences("receiver_settings",0).edit().remove("brand_portrait_uri").apply();toast("تم حذف الصورة الصغيرة");return;}
-   if(which==11){getSharedPreferences("receiver_settings",0).edit().remove("welcome_logo_override").apply();toast("تم حذف الشعار العلوي");return;}
-   if(which==12){getSharedPreferences("receiver_settings",0).edit().remove("welcome_verse_override").apply();toast("تم حذف الذكر أو الآية");return;}
+   if(which==11){getSharedPreferences("receiver_settings",0).edit().putString("welcome_logo_override","").apply();toast("تم حذف الشعار العلوي");return;}
+   if(which==12){getSharedPreferences("receiver_settings",0).edit().putString("welcome_verse_override","").apply();toast("تم حذف الذكر أو الآية");return;}
    if(which==8){prefs.edit().remove("hide_card_brand").remove("hide_card_greeting").remove("hide_card_status").remove("hide_card_ip").remove("hide_card_port").remove("hide_card_hint").apply();toast("تمت استعادة عناصر البطاقة");return;}
    String[] keys={"hide_card_brand","hide_card_greeting","hide_card_status","hide_card_ip","hide_card_port","hide_card_hint"};
    String key=keys[which-2];prefs.edit().putBoolean(key,true).apply();toast("تم حذف العنصر من بطاقة الاتصال");
