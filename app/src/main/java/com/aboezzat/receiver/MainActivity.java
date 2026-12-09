@@ -2809,7 +2809,7 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setVisibility(View.VISIBLE);
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
         welcomeBrandOverlay = new TextView(this);
-        welcomeBrandOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_logo_override", "Abo Ezzat"));
+        welcomeBrandOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_logo_override", "Abo Ezzat\nRECEIVER"));
         welcomeBrandOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeBrandOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         welcomeBrandOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
@@ -5955,6 +5955,8 @@ public class MainActivity extends Activity {
         welcomeBackground.setVisibility(View.GONE);
         if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
         if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
+        if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(View.GONE);
+        if (welcomeVerseOverlay != null) welcomeVerseOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
         playerView.setVisibility(View.GONE);
@@ -7861,6 +7863,8 @@ public class MainActivity extends Activity {
         welcomeBackground.setVisibility(View.GONE);
         if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
         if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
+        if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(View.GONE);
+        if (welcomeVerseOverlay != null) welcomeVerseOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
         playerView.setVisibility(View.VISIBLE);
@@ -9879,6 +9883,8 @@ public class MainActivity extends Activity {
         welcomeBackground.setVisibility(View.GONE);
         if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
         if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
+        if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(View.GONE);
+        if (welcomeVerseOverlay != null) welcomeVerseOverlay.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
 
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
