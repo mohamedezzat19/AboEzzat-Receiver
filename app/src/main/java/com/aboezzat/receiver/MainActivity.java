@@ -2562,8 +2562,11 @@ public class MainActivity extends Activity {
             // Outside video playback it remains visible as before.
             boolean videoPlayerActive = playerView != null
                     && playerView.getVisibility() == View.VISIBLE;
+            boolean brandPortraitHidden = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                    .getBoolean("brand_portrait_hidden", false);
             persistentBrandBadge.setVisibility(
-                    !videoPlayerActive || playerControllerVisible ? View.VISIBLE : View.GONE);
+                    !brandPortraitHidden && (!videoPlayerActive || playerControllerVisible)
+                            ? View.VISIBLE : View.GONE);
             if (persistentBrandBadge.getVisibility() == View.VISIBLE) {
                 persistentBrandBadge.bringToFront();
             }
@@ -10431,8 +10434,10 @@ public class MainActivity extends Activity {
                 .setTitle(welcomePortrait ? "ضبط الصورة الكبيرة" : "ضبط الصورة الصغيرة")
                 .setView(content)
                 .setPositiveButton("حفظ", (d, which) -> {
-                    prefs.edit().putString(prefix + "uri", uri.toString())
-                            .putFloat(prefix + "rotation", rotation[0])
+                    SharedPreferences.Editor portraitEditor = prefs.edit()
+                            .putString(prefix + "uri", uri.toString());
+                    if (!welcomePortrait) portraitEditor.putBoolean("brand_portrait_hidden", false);
+                    portraitEditor.putFloat(prefix + "rotation", rotation[0])
                             .putFloat(prefix + "zoom", zoom[0])
                             .putFloat(prefix + "pan_x", panX[0])
                             .putFloat(prefix + "pan_y", panY[0]).apply();
