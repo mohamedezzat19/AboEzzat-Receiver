@@ -10082,16 +10082,19 @@ public class MainActivity extends Activity {
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.VISIBLE);
         if (welcomeGreetingOverlay != null) {
-            welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
-            welcomeGreetingOverlay.setVisibility(View.VISIBLE);
+            String greeting = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت");
+            welcomeGreetingOverlay.setText(greeting);
+            welcomeGreetingOverlay.setVisibility(greeting == null || greeting.trim().isEmpty() ? View.GONE : View.VISIBLE);
         }
         if (welcomeVerseOverlay != null) {
-            welcomeVerseOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_verse_override", "سبحان الله وبحمده سبحان الله العظيم"));
-            welcomeVerseOverlay.setVisibility(View.VISIBLE);
+            String verse = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_verse_override", "سبحان الله وبحمده سبحان الله العظيم");
+            welcomeVerseOverlay.setText(verse);
+            welcomeVerseOverlay.setVisibility(verse == null || verse.trim().isEmpty() ? View.GONE : View.VISIBLE);
         }
         if (welcomeBrandOverlay != null) {
-            welcomeBrandOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_logo_override", "Abo Ezzat"));
-            welcomeBrandOverlay.setVisibility(View.VISIBLE);
+            String brand = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_logo_override", "Abo Ezzat");
+            welcomeBrandOverlay.setText(brand);
+            welcomeBrandOverlay.setVisibility(brand == null || brand.trim().isEmpty() ? View.GONE : View.VISIBLE);
         }
         if (welcomePortraitFrame != null) {
             String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
