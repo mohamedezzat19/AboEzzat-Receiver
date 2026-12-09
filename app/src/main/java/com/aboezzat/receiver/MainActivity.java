@@ -133,6 +133,8 @@ public class MainActivity extends Activity {
     private FrameLayout welcomePortraitFrame;
     private ImageView welcomePortraitImage;
     private TextView welcomeGreetingOverlay;
+    private TextView welcomeBrandOverlay;
+    private TextView welcomeVerseOverlay;
     private final java.util.ArrayList<View> customWelcomeElements = new java.util.ArrayList<>();
     // Persistent circular brand portrait: uses the standalone app icon artwork.
     private FrameLayout persistentBrandBadge;
@@ -2804,8 +2806,22 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
         // The supplied welcome artwork already contains the exact gold Abu Ezzat greeting.
         // Do not cover it with an opaque rectangle or a second text layer.
-        welcomeGreetingOverlay.setVisibility(View.GONE);
+        welcomeGreetingOverlay.setVisibility(View.VISIBLE);
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
+        welcomeBrandOverlay = new TextView(this);
+        welcomeBrandOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_logo_override", "Abo Ezzat"));
+        welcomeBrandOverlay.setTextColor(Color.rgb(244, 198, 91));
+        welcomeBrandOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        welcomeBrandOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        welcomeBrandOverlay.setGravity(Gravity.CENTER);
+        root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
+        welcomeVerseOverlay = new TextView(this);
+        welcomeVerseOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_verse_override", "سبحان الله وبحمده سبحان الله العظيم"));
+        welcomeVerseOverlay.setTextColor(Color.rgb(255, 232, 180));
+        welcomeVerseOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        welcomeVerseOverlay.setTypeface(Typeface.create("serif", Typeface.BOLD));
+        welcomeVerseOverlay.setGravity(Gravity.CENTER);
+        root.addView(welcomeVerseOverlay, new FrameLayout.LayoutParams(1, 1));
         applySavedPortrait(welcomePortraitImage, true);
         String savedWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                 .getString("welcome_portrait_uri", "");
@@ -10059,7 +10075,18 @@ public class MainActivity extends Activity {
         imageControlsHandler.removeCallbacks(hideImageControlsRunnable);
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.VISIBLE);
-        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.VISIBLE);
+        if (welcomeGreetingOverlay != null) {
+            welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
+            welcomeGreetingOverlay.setVisibility(View.VISIBLE);
+        }
+        if (welcomeVerseOverlay != null) {
+            welcomeVerseOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_verse_override", "سبحان الله وبحمده سبحان الله العظيم"));
+            welcomeVerseOverlay.setVisibility(View.VISIBLE);
+        }
+        if (welcomeBrandOverlay != null) {
+            welcomeBrandOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_logo_override", "Abo Ezzat"));
+            welcomeBrandOverlay.setVisibility(View.VISIBLE);
+        }
         if (welcomePortraitFrame != null) {
             String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
             welcomePortraitFrame.setVisibility(savedPortrait == null || savedPortrait.isEmpty() ? View.GONE : View.VISIBLE);
@@ -10177,7 +10204,7 @@ public class MainActivity extends Activity {
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
-        welcomePortraitFrame.setX(left + image.width() * 0.317f);
+        welcomePortraitFrame.setX(left + image.width() * 0.333f);
         welcomePortraitFrame.setY(top + image.height() * 0.135f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
@@ -10185,10 +10212,26 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams greetingParams = new FrameLayout.LayoutParams(greetingWidth, greetingHeight);
         greetingParams.gravity = Gravity.TOP | Gravity.LEFT;
         welcomeGreetingOverlay.setLayoutParams(greetingParams);
-        welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
-        welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
+        welcomeGreetingOverlay.setX(left + image.width() * 0.20f);
+        welcomeGreetingOverlay.setY(top + image.height() * 0.655f);
+        if (welcomeVerseOverlay != null) {
+            FrameLayout.LayoutParams verseParams = new FrameLayout.LayoutParams(Math.round(image.width() * 0.72f), Math.round(image.height() * 0.075f));
+            verseParams.gravity = Gravity.TOP | Gravity.LEFT;
+            welcomeVerseOverlay.setLayoutParams(verseParams);
+            welcomeVerseOverlay.setX(left + image.width() * 0.14f);
+            welcomeVerseOverlay.setY(top + image.height() * 0.775f);
+        }
+        if (welcomeBrandOverlay != null) {
+            FrameLayout.LayoutParams brandParams = new FrameLayout.LayoutParams(Math.round(image.width() * 0.28f), Math.round(image.height() * 0.075f));
+            brandParams.gravity = Gravity.TOP | Gravity.LEFT;
+            welcomeBrandOverlay.setLayoutParams(brandParams);
+            welcomeBrandOverlay.setX(left + image.width() * 0.105f);
+            welcomeBrandOverlay.setY(top + image.height() * 0.075f);
+        }
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
+        if (welcomeVerseOverlay != null) welcomeVerseOverlay.bringToFront();
+        if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
     }
 
