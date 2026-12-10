@@ -2357,7 +2357,17 @@ public class MainActivity extends Activity {
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
             if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
             setEditableWelcomeLayersVisible(editableWelcomeArtwork);
-            if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
+            // onResume can run while media playback is still active (for example after
+            // returning from a system surface). Never restore the Home connection card
+            // over a video, image, browser page, or other media surface.
+            boolean mediaSurfaceVisible = (playerView != null && playerView.getVisibility() == View.VISIBLE)
+                    || (imageView != null && imageView.getVisibility() == View.VISIBLE)
+                    || (fallbackWebView != null && fallbackWebView.getVisibility() == View.VISIBLE)
+                    || (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE);
+            if (connectionCard != null) {
+                connectionCard.setVisibility(!mediaSurfaceVisible && !editableWelcomeArtwork
+                        ? View.VISIBLE : View.GONE);
+            }
             if (customBackground == null || customBackground.isEmpty()) {
                 welcomeBackground.setImageResource(R.drawable.welcome_background);
             } else {
