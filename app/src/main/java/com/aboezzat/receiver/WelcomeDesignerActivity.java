@@ -61,7 +61,7 @@ public class WelcomeDesignerActivity extends Activity {
   if(k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_DOWN){moveSelection(1);return true;}
   if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP){moveSelection(-1);return true;}
   if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER||k==KeyEvent.KEYCODE_NUMPAD_ENTER){editSelected();return true;}
-  if(k==KeyEvent.KEYCODE_DEL||k==KeyEvent.KEYCODE_FORWARD_DEL||k==KeyEvent.KEYCODE_BACKSPACE){if(selected==SMALL||selected==LARGE){removeSelectedImage();return true;}}
+  if(k==KeyEvent.KEYCODE_DEL||k==KeyEvent.KEYCODE_FORWARD_DEL){if(selected==SMALL||selected==LARGE){removeSelectedImage();return true;}}
   if(k==KeyEvent.KEYCODE_BACK){finish();return true;}return false;
  }
  private void layoutTargets(){
