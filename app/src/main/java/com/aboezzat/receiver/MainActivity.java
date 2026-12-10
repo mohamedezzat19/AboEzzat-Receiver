@@ -2335,6 +2335,8 @@ public class MainActivity extends Activity {
         if (connectionBrandText != null) connectionBrandText.setText(cardPrefs.getString("card_brand", "ABO EZZAT • RECEIVER"));
         if (receiverStatusText != null) receiverStatusText.setText(cardPrefs.getString("card_status", "● الاستقبال يعمل..."));
         if (connectionInstructionsText != null) connectionInstructionsText.setText(cardPrefs.getString("card_hint", "اتصل بنفس الشبكة"));
+        if (ipText != null) ipText.setText(cardPrefs.getString("card_ip_label", "IP الحالي:"));
+        if (connectionPortText != null) connectionPortText.setText(cardPrefs.getString("card_port_label", "PORT:"));
         updateConnectionInfo();
         // The welcome designer saves directly to SharedPreferences. Re-read its state
         // whenever it returns to the foreground so edits appear without force-closing.
