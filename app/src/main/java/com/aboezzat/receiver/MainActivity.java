@@ -2348,6 +2348,14 @@ public class MainActivity extends Activity {
         if (welcomeBackground != null && root != null) {
             String customBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
                     .getString("background", "");
+            editableWelcomeArtwork = customBackground != null && !customBackground.isEmpty();
+            if (welcomeBrandOverlay != null) welcomeBrandOverlay.setText(cardPrefs.getString("brand_text", "Abo Ezzat\\nR E C E I V E R"));
+            if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setText(cardPrefs.getString("status_heading", "جهاز الاستقبال جاهز"));
+            if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
+            if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
+            if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
+            setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+            if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
             if (customBackground == null || customBackground.isEmpty()) {
                 welcomeBackground.setImageResource(R.drawable.welcome_background);
             } else {
