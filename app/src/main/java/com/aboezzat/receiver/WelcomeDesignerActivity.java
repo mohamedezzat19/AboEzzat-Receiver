@@ -113,9 +113,9 @@ public class WelcomeDesignerActivity extends Activity {
   float dhikrW=contentWidth(dhikr,.90f,.38f);
   place(greetingOrnament,.5f-greetingW*.55f,.665f,greetingW*1.10f,.145f,0f);
   place(greetingFrame,.5f-greetingW*.50f,.681f,greetingW,.112f,0f);
-  place(greeting,.5f-greetingW*.47f,.681f,greetingW*.94f,.112f,.050f);
+  place(greeting,.5f-greetingW*.47f,.674f,greetingW*.94f,.112f,.046f);
   place(dhikrOrnament,.5f-dhikrW*.55f,.850f,dhikrW*1.10f,.105f,0f);
-  place(dhikr,.5f-dhikrW*.50f,.865f,dhikrW,.075f,.034f);
+  place(dhikr,.5f-dhikrW*.50f,.858f,dhikrW,.075f,.031f);
   greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
   small.bringToFront(); tvIcon.bringToFront();
   greetingFrame.bringToFront(); greeting.bringToFront();
