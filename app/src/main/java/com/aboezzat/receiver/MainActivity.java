@@ -3582,13 +3582,10 @@ public class MainActivity extends Activity {
         }
     }
 
-    // The connection card belongs to the Home screen only. It must never cover media.
+    // Keep the complete Home screen (including its information/IP card) mounted
+    // as a stable underlay. Opaque media surfaces and their controls are the foreground.
     private void hideHomeConnectionCardForPlayback() {
-        if (connectionCard != null) {
-            connectionCard.animate().cancel();
-            connectionCard.setVisibility(View.GONE);
-        }
-        hideHomeArtworkForMedia();
+        // Intentionally do not hide or rebuild Home views during playback.
     }
 
     private void updateConnectionInfo() {
