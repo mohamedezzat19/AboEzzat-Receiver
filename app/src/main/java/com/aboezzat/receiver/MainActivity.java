@@ -2865,7 +2865,7 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         welcomeGreetingOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
-        welcomeGreetingOverlay.setPadding(dp(10), 0, dp(10), 0);
+        welcomeGreetingOverlay.setPadding(dp(18), dp(4), dp(18), dp(4));
         welcomeGreetingOverlay.setBackground(createWelcomeLuxuryPanel());
         // Greeting is a real editable layer above the clean background artwork.
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -2873,14 +2873,9 @@ public class MainActivity extends Activity {
         // Editable text layers positioned from the original complete welcome artwork.
         welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_text", "Abo Ezzat"), Color.rgb(247, 196, 82), true);
-        welcomeBrandTvIconOverlay = createWelcomeTextLayer("TV", Color.rgb(247, 196, 82), true);
-        welcomeBrandTvIconOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        android.graphics.drawable.GradientDrawable tvBezel = new android.graphics.drawable.GradientDrawable();
-        tvBezel.setColor(Color.argb(70, 8, 20, 38));
-        tvBezel.setCornerRadius(dp(4));
-        tvBezel.setStroke(dp(1), Color.rgb(247, 196, 82));
-        welcomeBrandTvIconOverlay.setBackground(tvBezel);
-        welcomeBrandTvIconOverlay.setPadding(dp(3), 0, dp(3), 0);
+        welcomeBrandTvIconOverlay = createWelcomeTextLayer("", Color.rgb(247, 196, 82), true);
+        welcomeBrandTvIconOverlay.setBackground(new WelcomeTelevisionDrawable(
+                getResources().getDisplayMetrics().density));
         welcomeBrandSubtitleOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_subtitle", "R E C E I V E R"), Color.rgb(232, 236, 245), false);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -10265,6 +10260,7 @@ public class MainActivity extends Activity {
         view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         view.setGravity(Gravity.CENTER);
         view.setIncludeFontPadding(false);
+        view.setPadding(dp(12), dp(5), dp(12), dp(5));
         view.setShadowLayer(dp(2), 0f, dp(1), Color.argb(150, 0, 0, 0));
         view.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         view.setVisibility(editableWelcomeArtwork ? View.VISIBLE : View.GONE);
@@ -10356,14 +10352,14 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
-        int diameter = Math.round(image.width() * 0.310f);
+        int diameter = Math.round(image.width() * 0.338f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
         // Match the editor preview to the approved 1344x756 artwork's clear inner aperture.
-        welcomePortraitFrame.setX(left + image.width() * 0.342f);
-        welcomePortraitFrame.setY(top + image.height() * 0.120f);
+        welcomePortraitFrame.setX(left + image.width() * 0.328f);
+        welcomePortraitFrame.setY(top + image.height() * 0.106f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
@@ -10373,16 +10369,46 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
-        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .112f, .180f, .070f, .031f);
-        // The TV mark sits beside the Abo Ezzat title, not over the separate small portrait badge.
-        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .092f, .116f, .042f, .054f, .024f);
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .151f, .112f, .180f, .070f, .031f);
+        // A drawn TV pictogram, aligned immediately beside the brand title.
+        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .098f, .113f, .046f, .060f, .024f);
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .166f, .169f, .145f, .035f, .017f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .125f, .235f, .052f, .019f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .174f, .255f, .060f, .015f);
-        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .690f, .112f, .84f, .043f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .720f, .112f, .84f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         // Keep artwork ordering inside the Home layer only; never promote Home
         // siblings above the video PlayerView.
+    }
+
+    /** Gold television pictogram drawn as vector artwork, not a text label. */
+    private static final class WelcomeTelevisionDrawable extends android.graphics.drawable.Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        WelcomeTelevisionDrawable(float density) { this.density = density; }
+        private float d(float v) { return v * density; }
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            float w = b.width(), h = b.height(), cx = b.exactCenterX();
+            float top = b.top + h * .28f, bottom = b.bottom - h * .20f;
+            float left = b.left + w * .08f, right = b.right - w * .08f;
+            paint.setColor(0xFFF7C452);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(d(1.4f), Math.min(w,h) * .055f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            canvas.drawRoundRect(new RectF(left, top, right, bottom), d(3), d(3), paint);
+            Path antenna = new Path();
+            antenna.moveTo(cx, top); antenna.lineTo(cx - w * .15f, b.top + h * .08f);
+            antenna.moveTo(cx, top); antenna.lineTo(cx + w * .15f, b.top + h * .08f);
+            canvas.drawPath(antenna, paint);
+            canvas.drawLine(cx - w * .12f, bottom + h * .07f, cx + w * .12f, bottom + h * .07f, paint);
+            canvas.drawLine(cx, bottom + h * .02f, cx, bottom + h * .12f, paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Fine gold floral corner-work for editable photo and text frames. */
@@ -10484,14 +10510,10 @@ public class MainActivity extends Activity {
                     android.graphics.Shader.TileMode.CLAMP));
             canvas.drawRoundRect(r, d(15), d(15), paint);
             paint.setShader(null);
-            paint.setStrokeWidth(d(0.9f));
-            paint.setColor(0xFFFFF0C6);
-            android.graphics.RectF inner = new RectF(r.left + d(5), r.top + d(5), r.right - d(5), r.bottom - d(5));
-            canvas.drawRoundRect(inner, d(11), d(11), paint);
-            paint.setStrokeWidth(d(0.7f));
-            android.graphics.RectF inner2 = new RectF(r.left + d(8), r.top + d(8), r.right - d(8), r.bottom - d(8));
-            paint.setColor(0x88F4C66C);
-            canvas.drawRoundRect(inner2, d(9), d(9), paint);
+            paint.setStrokeWidth(d(0.85f));
+            paint.setColor(0xFFFFE8A7);
+            android.graphics.RectF inner = new RectF(r.left + d(6), r.top + d(6), r.right - d(6), r.bottom - d(6));
+            canvas.drawRoundRect(inner, d(10), d(10), paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(1.35f));
             // Restrained corner flourishes: refined, balanced, and scaled with the label.
