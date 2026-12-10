@@ -166,7 +166,7 @@ public class WelcomeDesignerActivity extends Activity {
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
-  Uri uri=data.getData();try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
+  Uri uri=savePickedImage(data.getData());if(uri==null){Toast.makeText(this,"تعذر قراءة الصورة المختارة",Toast.LENGTH_LONG).show();return;}
   if(request==PICK_BG){design.edit().putString("background",uri.toString()).apply();bg.setImageURI(uri);syncArtworkBounds();}
   else if(request==PICK_LARGE||request==PICK_SMALL){
    boolean isLarge=request==PICK_LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
@@ -174,6 +174,19 @@ public class WelcomeDesignerActivity extends Activity {
    loadPhoto(isLarge?large:small,isLarge);
   }
   layoutTargets();select(selected);
+ }
+ private Uri savePickedImage(Uri source){
+  if(source==null)return null;
+  try{getContentResolver().takePersistableUriPermission(source,Intent.FLAG_GRANT_READ_URI_PERMISSION);return source;}catch(Exception ignored){}
+  // ACTION_GET_CONTENT providers may grant temporary access only. Copy the
+  // selected image into app-private storage so it survives leaving the editor.
+  java.io.File target=new java.io.File(getFilesDir(),"welcome_image_"+System.currentTimeMillis()+".img");
+  try(java.io.InputStream in=getContentResolver().openInputStream(source);
+      java.io.OutputStream out=new java.io.FileOutputStream(target)){
+   if(in==null)return null;byte[] buffer=new byte[16384];int count;
+   while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
+   out.flush();return Uri.fromFile(target);
+  }catch(Exception e){return null;}
  }
  private void loadPhoto(ImageView target,boolean isLarge){
   String prefix=isLarge?"welcome_portrait_":"brand_portrait_";String uri=receiver.getString(prefix+"uri","");
