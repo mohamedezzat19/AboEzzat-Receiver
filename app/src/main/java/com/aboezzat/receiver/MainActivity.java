@@ -133,6 +133,10 @@ public class MainActivity extends Activity {
     private LinearLayout welcomeScreen;
 
     private ImageView welcomeBackground;
+    // Avoid re-decoding/replacing the Home artwork on every pause/resume cycle.
+    private String appliedWelcomeBackgroundUri = null;
+    private String appliedWelcomePortraitUri = null;
+    private String appliedBrandPortraitUri = null;
     private FrameLayout welcomePortraitFrame;
     private ImageView welcomePortraitImage;
     private TextView welcomeGreetingOverlay;
@@ -2374,17 +2378,22 @@ public class MainActivity extends Activity {
             if (connectionCard != null) {
                 connectionCard.setVisibility(!mediaSurfaceVisible ? View.VISIBLE : View.GONE);
             }
-            if (customBackground == null || customBackground.isEmpty()) {
-                welcomeBackground.setImageResource(R.drawable.welcome_background);
-            } else {
-                try {
-                    welcomeBackground.setImageURI(Uri.parse(customBackground));
-                    if (welcomeBackground.getDrawable() == null) {
+            String normalizedBackgroundUri = (customBackground == null || customBackground.isEmpty())
+                    ? "@default" : customBackground;
+            if (!normalizedBackgroundUri.equals(appliedWelcomeBackgroundUri)) {
+                if ("@default".equals(normalizedBackgroundUri)) {
+                    welcomeBackground.setImageResource(R.drawable.welcome_background);
+                } else {
+                    try {
+                        welcomeBackground.setImageURI(Uri.parse(customBackground));
+                        if (welcomeBackground.getDrawable() == null) {
+                            welcomeBackground.setImageResource(R.drawable.welcome_background);
+                        }
+                    } catch (Exception ignored) {
                         welcomeBackground.setImageResource(R.drawable.welcome_background);
                     }
-                } catch (Exception ignored) {
-                    welcomeBackground.setImageResource(R.drawable.welcome_background);
                 }
+                appliedWelcomeBackgroundUri = normalizedBackgroundUri;
             }
             // Refresh the chosen large photo from the designer while keeping the
             // original gold floral frame embedded in the welcome artwork unchanged.
@@ -2392,8 +2401,10 @@ public class MainActivity extends Activity {
             String currentWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("welcome_portrait_uri", "");
             if (welcomePortraitFrame != null) {
-                welcomePortraitFrame.setVisibility(currentWelcomePortrait == null || currentWelcomePortrait.isEmpty()
-                        ? View.GONE : View.VISIBLE);
+                // Never reveal the portrait layer while a media surface is active.
+                welcomePortraitFrame.setVisibility(!mediaSurfaceVisible
+                        && currentWelcomePortrait != null && !currentWelcomePortrait.isEmpty()
+                        ? View.VISIBLE : View.GONE);
             }
             welcomeBackground.post(() -> {
                 updateWelcomePortraitBounds();
@@ -10709,7 +10720,12 @@ public class MainActivity extends Activity {
             return;
         }
         try {
-            target.setImageURI(Uri.parse(savedUri));
+            String previouslyApplied = welcomePortrait ? appliedWelcomePortraitUri : appliedBrandPortraitUri;
+            if (!savedUri.equals(previouslyApplied)) {
+                target.setImageURI(Uri.parse(savedUri));
+                if (welcomePortrait) appliedWelcomePortraitUri = savedUri;
+                else appliedBrandPortraitUri = savedUri;
+            }
             target.setRotation(prefs.getFloat(prefix + "rotation", 0f));
             float zoom = prefs.getFloat(prefix + "zoom", 1f);
             target.setScaleX(zoom);
