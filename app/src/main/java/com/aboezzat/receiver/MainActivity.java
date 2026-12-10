@@ -2815,14 +2815,12 @@ public class MainActivity extends Activity {
                 .getString("welcome_greeting_override", "");
         welcomeGreetingOverlay.setText(welcomeGreetingOverride.isEmpty()
                 ? "أهلاً بك يا أبو عزت" : welcomeGreetingOverride);
-        welcomeGreetingOverlay.setVisibility(welcomeGreetingOverride.isEmpty() ? View.GONE : View.VISIBLE);
+        welcomeGreetingOverlay.setVisibility(editableWelcomeArtwork && !welcomeGreetingOverlay.getText().toString().isEmpty() ? View.VISIBLE : View.GONE);
         welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
-        // The supplied welcome artwork already contains the exact gold Abu Ezzat greeting.
-        // Do not cover it with an opaque rectangle or a second text layer.
-        welcomeGreetingOverlay.setVisibility(View.GONE);
+        // Greeting is a real editable layer above the clean background artwork.
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
 
         // Editable text layers positioned from the original complete welcome artwork.
@@ -10216,14 +10214,19 @@ public class MainActivity extends Activity {
     }
 
     private void setEditableWelcomeLayersVisible(boolean visible) {
-        int state = visible ? View.VISIBLE : View.GONE;
-        if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(state);
-        if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.setVisibility(state);
-        if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setVisibility(state);
-        if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setVisibility(state);
-        if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setVisibility(state);
-        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(state);
+        setWelcomeTextLayerVisibility(welcomeBrandOverlay, visible);
+        setWelcomeTextLayerVisibility(welcomeBrandSubtitleOverlay, visible);
+        setWelcomeTextLayerVisibility(welcomeStatusHeadingOverlay, visible);
+        setWelcomeTextLayerVisibility(welcomeStatusHintOverlay, visible);
+        setWelcomeTextLayerVisibility(welcomeRemembranceOverlay, visible);
+        setWelcomeTextLayerVisibility(welcomeGreetingOverlay, visible);
         if (connectionCard != null && visible) connectionCard.setVisibility(View.GONE);
+    }
+
+    private void setWelcomeTextLayerVisibility(TextView layer, boolean artworkVisible) {
+        if (layer == null) return;
+        layer.setVisibility(artworkVisible && layer.getText() != null && layer.getText().length() > 0
+                ? View.VISIBLE : View.GONE);
     }
 
     private android.graphics.RectF getWelcomeImageContentRect() {
