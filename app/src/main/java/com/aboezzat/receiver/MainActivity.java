@@ -2372,8 +2372,7 @@ public class MainActivity extends Activity {
                 restoreHomeArtworkVisibility();
             }
             if (connectionCard != null) {
-                connectionCard.setVisibility(!mediaSurfaceVisible && !editableWelcomeArtwork
-                        ? View.VISIBLE : View.GONE);
+                connectionCard.setVisibility(!mediaSurfaceVisible ? View.VISIBLE : View.GONE);
             }
             if (customBackground == null || customBackground.isEmpty()) {
                 welcomeBackground.setImageResource(R.drawable.welcome_background);
@@ -3050,7 +3049,7 @@ public class MainActivity extends Activity {
         connectionPortText.setLongClickable(false);
         connectionPortText.setTextIsSelectable(false);
         root.addView(connectionCard, cardParams);
-        if (editableWelcomeArtwork) connectionCard.setVisibility(View.GONE);
+        connectionCard.setVisibility(View.VISIBLE);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
         settingsHomeButton = makeText("⚙", 25, Color.rgb(244, 198, 91), true);
@@ -10158,12 +10157,12 @@ public class MainActivity extends Activity {
         imageControlsHandler.removeCallbacks(hideImageControlsRunnable);
         welcomeScreen.setVisibility(View.GONE);
         restoreHomeArtworkVisibility();
-        if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
+        if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
         if (welcomePortraitFrame != null) {
             String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
             welcomePortraitFrame.setVisibility(savedPortrait == null || savedPortrait.isEmpty() ? View.GONE : View.VISIBLE);
         }
-        if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
+        if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.VISIBLE);
