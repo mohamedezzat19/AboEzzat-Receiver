@@ -58,8 +58,8 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private boolean handleKey(KeyEvent e){
   if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;int k=e.getKeyCode();
-  if(k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_DOWN){select((selected+1)%targets.length);return true;}
-  if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP){select((selected+targets.length-1)%targets.length);return true;}
+  if(k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_DOWN){moveSelection(1);return true;}
+  if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP){moveSelection(-1);return true;}
   if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER||k==KeyEvent.KEYCODE_NUMPAD_ENTER){editSelected();return true;}
   if(k==KeyEvent.KEYCODE_DEL||k==KeyEvent.KEYCODE_FORWARD_DEL||k==KeyEvent.KEYCODE_BACKSPACE){if(selected==SMALL||selected==LARGE){removeSelectedImage();return true;}}
   if(k==KeyEvent.KEYCODE_BACK){finish();return true;}return false;
@@ -81,7 +81,15 @@ public class WelcomeDesignerActivity extends Activity {
   p.gravity=Gravity.TOP|Gravity.LEFT;v.setLayoutParams(p);v.setX(art.getWidth()*x);v.setY(art.getHeight()*y);
   if(v instanceof TextView){((TextView)v).setTextSize(0,Math.max(dp(10),art.getWidth()*font));((TextView)v).setSingleLine(true);((TextView)v).setEllipsize(android.text.TextUtils.TruncateAt.END);}
  }
+ private void moveSelection(int direction){
+  int candidate=selected;
+  for(int i=0;i<targets.length;i++){
+   candidate=(candidate+direction+targets.length)%targets.length;
+   if(candidate==BG||targets[candidate].getVisibility()==View.VISIBLE){select(candidate);return;}
+  }
+ }
  private void select(int index){
+  if(index!=BG&&targets[index].getVisibility()!=View.VISIBLE){moveSelection(1);return;}
   selected=index;
   for(int i=1;i<targets.length;i++){
    View v=targets[i];boolean active=i==selected;GradientDrawable glow=new GradientDrawable();
