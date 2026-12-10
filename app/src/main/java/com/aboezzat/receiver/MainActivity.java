@@ -2821,13 +2821,16 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable outerPortraitRing = new android.graphics.drawable.GradientDrawable();
         outerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         outerPortraitRing.setColor(Color.TRANSPARENT);
-        outerPortraitRing.setStroke(dp(7), Color.rgb(255, 207, 112));
+        outerPortraitRing.setStroke(dp(4), Color.rgb(196, 137, 48));
         android.graphics.drawable.GradientDrawable innerPortraitRing = new android.graphics.drawable.GradientDrawable();
         innerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         innerPortraitRing.setColor(Color.TRANSPARENT);
-        innerPortraitRing.setStroke(dp(2), Color.rgb(255, 244, 205));
-        welcomePortraitFrame.setForeground(new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{outerPortraitRing, innerPortraitRing}));
+        innerPortraitRing.setStroke(dp(1), Color.rgb(255, 238, 190));
+        android.graphics.drawable.LayerDrawable portraitRings = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{outerPortraitRing, innerPortraitRing});
+        portraitRings.setLayerInset(0, dp(3), dp(3), dp(3), dp(3));
+        portraitRings.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
+        welcomePortraitFrame.setForeground(portraitRings);
         welcomePortraitImage = new ImageView(this);
         welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
         welcomePortraitFrame.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
@@ -10336,20 +10339,66 @@ public class MainActivity extends Activity {
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
     }
 
+    private static final class WelcomeOrnamentPanelDrawable extends android.graphics.drawable.Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        WelcomeOrnamentPanelDrawable(float density) { this.density = density; }
+        private float d(float value) { return value * density; }
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            RectF r = new RectF(b.left + d(3), b.top + d(3), b.right - d(3), b.bottom - d(3));
+            paint.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
+                    new int[]{0xD90A1930, 0xE91C3150, 0xD90A1930}, null, android.graphics.Shader.TileMode.CLAMP));
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawRoundRect(r, d(13), d(13), paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(2.1f));
+            paint.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
+                    new int[]{0xFFB77A2D, 0xFFFFE5A0, 0xFFD69A43, 0xFFFFE8A6}, null,
+                    android.graphics.Shader.TileMode.CLAMP));
+            canvas.drawRoundRect(r, d(13), d(13), paint);
+            paint.setShader(null);
+            paint.setStrokeWidth(d(0.8f));
+            paint.setColor(0xFFFFE9B4);
+            RectF inner = new RectF(r.left + d(5), r.top + d(5), r.right - d(5), r.bottom - d(5));
+            canvas.drawRoundRect(inner, d(10), d(10), paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(1.15f));
+            // Restrained corner flourishes: refined, balanced, and scaled with the label.
+            for (int sx : new int[]{-1, 1}) for (int sy : new int[]{-1, 1}) {
+                canvas.save();
+                float cx = sx < 0 ? r.left + d(10) : r.right - d(10);
+                float cy = sy < 0 ? r.top + d(10) : r.bottom - d(10);
+                canvas.translate(cx, cy);
+                canvas.scale(sx, sy);
+                Path flourish = new Path();
+                flourish.moveTo(0, d(12));
+                flourish.cubicTo(d(1), d(4), d(4), d(1), d(12), 0);
+                flourish.cubicTo(d(7), d(1), d(5), d(4), d(4), d(8));
+                canvas.drawPath(flourish, paint);
+                canvas.restore();
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFD77E);
+            float mid = r.centerX(), top = r.top + d(1), bottom = r.bottom - d(1);
+            Path gem = new Path();
+            gem.moveTo(mid, top); gem.lineTo(mid + d(4), top + d(3));
+            gem.lineTo(mid, top + d(6)); gem.lineTo(mid - d(4), top + d(3)); gem.close();
+            canvas.drawPath(gem, paint);
+            gem.reset();
+            gem.moveTo(mid, bottom); gem.lineTo(mid + d(4), bottom - d(3));
+            gem.lineTo(mid, bottom - d(6)); gem.lineTo(mid - d(4), bottom - d(3)); gem.close();
+            canvas.drawPath(gem, paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
     private android.graphics.drawable.Drawable createWelcomeLuxuryPanel() {
-        android.graphics.drawable.GradientDrawable base = new android.graphics.drawable.GradientDrawable(
-                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-                new int[]{0xD9081A32, 0xE61B3554, 0xD9081A32});
-        base.setCornerRadius(dp(16));
-        base.setStroke(dp(3), Color.rgb(255, 207, 112));
-        android.graphics.drawable.GradientDrawable inner = new android.graphics.drawable.GradientDrawable();
-        inner.setColor(Color.TRANSPARENT);
-        inner.setCornerRadius(dp(12));
-        inner.setStroke(dp(1), Color.rgb(255, 239, 190));
-        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{base, inner});
-        layers.setLayerInset(1, dp(5), dp(5), dp(5), dp(5));
-        return layers;
+        return new WelcomeOrnamentPanelDrawable(getResources().getDisplayMetrics().density);
     }
 
     private void placeAdaptiveWelcomeText(TextView view, int left, int top, float width, float height,
