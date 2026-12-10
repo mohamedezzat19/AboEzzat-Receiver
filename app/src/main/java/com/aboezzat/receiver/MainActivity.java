@@ -2356,14 +2356,17 @@ public class MainActivity extends Activity {
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
             if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
-            setEditableWelcomeLayersVisible(editableWelcomeArtwork);
-            // onResume can run while media playback is still active (for example after
-            // returning from a system surface). Never restore the Home connection card
-            // over a video, image, browser page, or other media surface.
+            // onResume can run while media playback is still active. Keep every
+            // Home-only layer hidden until the user explicitly returns to Home.
             boolean mediaSurfaceVisible = (playerView != null && playerView.getVisibility() == View.VISIBLE)
                     || (imageView != null && imageView.getVisibility() == View.VISIBLE)
                     || (fallbackWebView != null && fallbackWebView.getVisibility() == View.VISIBLE)
                     || (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE);
+            if (mediaSurfaceVisible) {
+                hideHomeArtworkForMedia();
+            } else {
+                restoreHomeArtworkVisibility();
+            }
             if (connectionCard != null) {
                 connectionCard.setVisibility(!mediaSurfaceVisible && !editableWelcomeArtwork
                         ? View.VISIBLE : View.GONE);
@@ -3564,6 +3567,7 @@ public class MainActivity extends Activity {
             connectionCard.animate().cancel();
             connectionCard.setVisibility(View.GONE);
         }
+        hideHomeArtworkForMedia();
     }
 
     private void updateConnectionInfo() {
@@ -10135,8 +10139,7 @@ public class MainActivity extends Activity {
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
         imageControlsHandler.removeCallbacks(hideImageControlsRunnable);
         welcomeScreen.setVisibility(View.GONE);
-        welcomeBackground.setVisibility(View.VISIBLE);
-        setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+        restoreHomeArtworkVisibility();
         if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
         if (welcomePortraitFrame != null) {
             String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
@@ -10253,6 +10256,26 @@ public class MainActivity extends Activity {
         setWelcomeTextLayerVisibility(welcomeRemembranceOverlay, visible);
         setWelcomeTextLayerVisibility(welcomeGreetingOverlay, visible);
         if (connectionCard != null && visible) connectionCard.setVisibility(View.GONE);
+    }
+
+    // Home artwork must never leak into video, image, browser, or other media surfaces.
+    private void hideHomeArtworkForMedia() {
+        setEditableWelcomeLayersVisible(false);
+        if (welcomeBackground != null) welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        for (View element : customWelcomeElements) {
+            if (element != null) element.setVisibility(View.GONE);
+        }
+        if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(View.GONE);
+    }
+
+    private void restoreHomeArtworkVisibility() {
+        if (welcomeBackground != null) welcomeBackground.setVisibility(View.VISIBLE);
+        setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+        for (View element : customWelcomeElements) {
+            if (element != null) element.setVisibility(View.VISIBLE);
+        }
+        if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(View.VISIBLE);
     }
 
     private void setWelcomeTextLayerVisibility(TextView layer, boolean artworkVisible) {
