@@ -2870,14 +2870,20 @@ public class MainActivity extends Activity {
         // Editable text layers positioned from the original complete welcome artwork.
         welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_text", "Abo Ezzat"), Color.rgb(247, 196, 82), true);
-        welcomeBrandTvIconOverlay = createWelcomeTextLayer("📺", Color.rgb(247, 196, 82), true);
-        welcomeBrandTvIconOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        welcomeBrandTvIconOverlay = createWelcomeTextLayer("TV", Color.rgb(247, 196, 82), true);
+        welcomeBrandTvIconOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        android.graphics.drawable.GradientDrawable tvBezel = new android.graphics.drawable.GradientDrawable();
+        tvBezel.setColor(Color.argb(70, 8, 20, 38));
+        tvBezel.setCornerRadius(dp(4));
+        tvBezel.setStroke(dp(1), Color.rgb(247, 196, 82));
+        welcomeBrandTvIconOverlay.setBackground(tvBezel);
+        welcomeBrandTvIconOverlay.setPadding(dp(3), 0, dp(3), 0);
         welcomeBrandSubtitleOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_subtitle", "R E C E I V E R"), Color.rgb(232, 236, 245), false);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
-                .getString("status_hint", "في انتظار الرابط من جهازك"), Color.rgb(230, 235, 245), false);
+                .getString("status_hint", "في انتظار الرابط من جهازك..."), Color.rgb(230, 235, 245), false);
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 218, 133), true);
         welcomeRemembranceOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
@@ -10341,8 +10347,8 @@ public class MainActivity extends Activity {
         // The TV mark sits beside the Abo Ezzat title, not over the separate small portrait badge.
         placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .316f, .084f, .038f, .060f, .026f);
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
-        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .765f, .080f, .225f, .052f, .021f);
-        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .755f, .126f, .235f, .060f, .017f);
+        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .080f, .235f, .052f, .020f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .126f, .255f, .060f, .016f);
         placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .690f, .112f, .84f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         welcomePortraitFrame.bringToFront();
@@ -10461,6 +10467,7 @@ public class MainActivity extends Activity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(10), width * fontScale));
         view.setMaxLines(view == welcomeBrandOverlay ? 2 : 1);
         view.setSingleLine(view != welcomeBrandOverlay);
+        if (view == welcomeStatusHintOverlay) view.setTextDirection(View.TEXT_DIRECTION_RTL);
         // Fit single-line labels into their own visual area instead of clipping the final words.
         if (view != welcomeBrandOverlay && view.getText() != null) {
             float measured = view.getPaint().measureText(view.getText().toString());
