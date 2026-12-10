@@ -3528,6 +3528,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    // The connection card belongs to the Home screen only. It must never cover media.
+    private void hideHomeConnectionCardForPlayback() {
+        if (connectionCard != null) {
+            connectionCard.animate().cancel();
+            connectionCard.setVisibility(View.GONE);
+        }
+    }
+
     private void updateConnectionInfo() {
         if (ipText == null) return;
 
@@ -7884,6 +7892,7 @@ public class MainActivity extends Activity {
         if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
         welcomeScreen.setVisibility(View.GONE);
         connectionCard.setVisibility(View.GONE);
+        hideHomeConnectionCardForPlayback();
         playerView.setVisibility(View.VISIBLE);
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
@@ -9903,6 +9912,7 @@ public class MainActivity extends Activity {
         connectionCard.setVisibility(View.GONE);
 
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
+        hideHomeConnectionCardForPlayback();
         imageView.setVisibility(View.VISIBLE);
         imageLoading.setVisibility(View.VISIBLE);
         imageView.setImageDrawable(null);
@@ -10102,7 +10112,7 @@ public class MainActivity extends Activity {
             String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
             welcomePortraitFrame.setVisibility(savedPortrait == null || savedPortrait.isEmpty() ? View.GONE : View.VISIBLE);
         }
-        connectionCard.setVisibility(View.VISIBLE);
+        if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.VISIBLE);
