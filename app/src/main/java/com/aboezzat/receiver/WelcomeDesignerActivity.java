@@ -8,6 +8,7 @@ import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.*;
+import android.util.TypedValue;
 import android.widget.*;
 
 /** TV-first direct editor: DPAD selects the visible home-screen element, OK edits it. */
@@ -103,15 +104,37 @@ public class WelcomeDesignerActivity extends Activity {
   place(wifiIcon,.700f,.065f,.075f,.105f,0f);
   place(status,.775f,.060f,.205f,.060f,.019f);
   place(hint,.775f,.120f,.205f,.065f,.017f);
-  place(greetingOrnament,.235f,.665f,.530f,.145f,0f);
-  place(greetingFrame,.255f,.681f,.490f,.112f,0f);
-  place(greeting,.255f,.681f,.490f,.112f,.050f);
-  place(dhikrOrnament,.245f,.850f,.510f,.105f,0f);
-  place(dhikr,.255f,.865f,.490f,.075f,.034f);
+  fitSingleLine(status,art.getWidth()*.205f);
+  fitSingleLine(hint,art.getWidth()*.205f);
+  fitSingleLine(brand,art.getWidth()*.190f);
+  fitSingleLine(subtitle,art.getWidth()*.165f);
+  fitSingleLine(status,art.getWidth()*.205f);
+  fitSingleLine(hint,art.getWidth()*.205f);
+  fitSingleLine(brand,art.getWidth()*.190f);
+  fitSingleLine(subtitle,art.getWidth()*.165f);
+  float greetingW=contentWidth(greeting,.82f,.30f);
+  float dhikrW=contentWidth(dhikr,.90f,.38f);
+  place(greetingOrnament,.5f-greetingW*.55f,.665f,greetingW*1.10f,.145f,0f);
+  place(greetingFrame,.5f-greetingW*.50f,.681f,greetingW,.112f,0f);
+  place(greeting,.5f-greetingW*.47f,.681f,greetingW*.94f,.112f,.050f);
+  place(dhikrOrnament,.5f-dhikrW*.55f,.850f,dhikrW*1.10f,.105f,0f);
+  place(dhikr,.5f-dhikrW*.50f,.865f,dhikrW,.075f,.034f);
   greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
   tvIcon.bringToFront(); small.bringToFront();
   greetingFrame.bringToFront(); greeting.bringToFront();
   for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();
+ }
+ private float contentWidth(TextView v,float maxFraction,float minFraction){
+  String value=v.getText()==null?"":v.getText().toString();
+  float textSize=v.getTextSize();
+  float measured=v.getPaint().measureText(value)+dp(44);
+  return Math.max(art.getWidth()*minFraction,Math.min(art.getWidth()*maxFraction,measured));
+ }
+ private void fitSingleLine(TextView v,float maxWidth){
+  if(v==null)return;
+  v.setSingleLine(true);v.setMaxLines(1);v.setEllipsize(null);
+  float size=v.getTextSize();float measured=v.getPaint().measureText(v.getText().toString());
+  if(measured>maxWidth&&measured>0)v.setTextSize(TypedValue.COMPLEX_UNIT_PX,Math.max(dp(11),size*maxWidth/measured));
  }
  private void place(View v,float x,float y,float w,float h,float font){
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(Math.max(1,Math.round(art.getWidth()*w)),Math.max(1,Math.round(art.getHeight()*h)));
@@ -143,8 +166,9 @@ public class WelcomeDesignerActivity extends Activity {
   for(int i=1;i<targets.length;i++){
    View v=targets[i];boolean active=i==selected;GradientDrawable glow=new GradientDrawable();
    glow.setShape((i==SMALL||i==LARGE)?GradientDrawable.OVAL:GradientDrawable.RECTANGLE);
-   glow.setColor(active?0x303fcfff:Color.TRANSPARENT);glow.setStroke(active?dp(4):((i==SMALL||i==LARGE)?dp(i==LARGE?5:2):(i==GREETING?dp(3):0)),active?0xffffd34f:((i==SMALL||i==LARGE||i==GREETING)?0xffffd071:Color.TRANSPARENT));glow.setCornerRadius(dp(8));
-   v.setBackground(glow);v.setElevation(active?dp(16):0);v.setScaleX(active?1.035f:1f);v.setScaleY(active?1.035f:1f);
+   glow.setColor(active?0x303fcfff:Color.TRANSPARENT);
+   glow.setStroke(active?dp(4):0,active?0xffffd34f:Color.TRANSPARENT);glow.setCornerRadius(dp(8));
+   v.setForeground(glow);v.setElevation(active?dp(16):0);v.setScaleX(active?1.035f:1f);v.setScaleY(active?1.035f:1f);
   }
   GradientDrawable edge=new GradientDrawable();edge.setColor(Color.TRANSPARENT);edge.setStroke(selected==BG?dp(3):0,0xffffd34f);art.setForeground(edge);
   targets[selected].requestFocus();
@@ -214,8 +238,7 @@ public class WelcomeDesignerActivity extends Activity {
  private void loadPhoto(ImageView target,boolean isLarge){
   String prefix=isLarge?"welcome_portrait_":"brand_portrait_";String uri=receiver.getString(prefix+"uri","");
   if(uri==null||uri.isEmpty()){
-   if(!isLarge&&!receiver.getBoolean("brand_portrait_hidden",false)){target.setImageResource(R.drawable.app_icon);target.setVisibility(View.VISIBLE);}
-   else {target.setImageDrawable(null);target.setVisibility(View.VISIBLE);}return;
+   target.setImageDrawable(null);target.setVisibility(View.VISIBLE);return;
   }
   try{target.setImageURI(Uri.parse(uri));target.setVisibility(View.VISIBLE);}catch(Exception e){target.setImageDrawable(null);target.setVisibility(View.VISIBLE);}
   target.setRotation(receiver.getFloat(prefix+"rotation",0f));float zoom=receiver.getFloat(prefix+"zoom",1f);target.setScaleX(zoom);target.setScaleY(zoom);
