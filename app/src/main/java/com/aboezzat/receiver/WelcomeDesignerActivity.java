@@ -96,7 +96,8 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private void layoutTargets(){
   if(art==null||art.getWidth()==0||art.getHeight()==0)return;
-  place(large,.340f,.105f,.320f,.340f,.034f);
+  float portraitHeight=.320f*art.getWidth()/Math.max(1f,art.getHeight());
+  place(large,.340f,.075f,.320f,portraitHeight,.034f);
   place(tvIcon,.030f,.050f,.095f,.150f,0f);
   place(small,.043f,.066f,.069f,.108f,.020f);
   place(brand,.135f,.075f,.190f,.075f,.032f);
@@ -104,10 +105,6 @@ public class WelcomeDesignerActivity extends Activity {
   place(wifiIcon,.700f,.065f,.075f,.105f,0f);
   place(status,.775f,.060f,.205f,.060f,.019f);
   place(hint,.775f,.120f,.205f,.065f,.017f);
-  fitSingleLine(status,art.getWidth()*.205f);
-  fitSingleLine(hint,art.getWidth()*.205f);
-  fitSingleLine(brand,art.getWidth()*.190f);
-  fitSingleLine(subtitle,art.getWidth()*.165f);
   fitSingleLine(status,art.getWidth()*.205f);
   fitSingleLine(hint,art.getWidth()*.205f);
   fitSingleLine(brand,art.getWidth()*.190f);
@@ -186,7 +183,7 @@ public class WelcomeDesignerActivity extends Activity {
   }
   EditText input=new EditText(this);input.setText(store.getString(key,initial));input.setTextColor(Color.WHITE);input.setTextSize(18);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("تعديل الكتابة").setView(input)
-   .setPositiveButton("حفظ",(d,w)->{String value=input.getText().toString().trim();store.edit().putString(key,value).apply();((TextView)targets[index]).setText(value);targets[index].setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);})
+   .setPositiveButton("حفظ",(d,w)->{String value=input.getText().toString().trim();store.edit().putString(key,value).apply();((TextView)targets[index]).setText(value);targets[index].setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);layoutTargets();select(index);})
    .setNeutralButton("حذف",(d,w)->{store.edit().putString(key,"").apply();((TextView)targets[index]).setText("");targets[index].setVisibility(View.GONE);})
    .setNegativeButton("إلغاء",null).create();
   dialog.show();
