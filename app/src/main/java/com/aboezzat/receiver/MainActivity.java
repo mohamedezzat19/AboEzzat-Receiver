@@ -10174,14 +10174,14 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
-        int diameter = Math.round(image.width() * 0.334f);
+        int diameter = Math.round(image.width() * 0.310f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
-        // Calibrated against the approved 1344x756 welcome artwork's inner circular aperture.
-        welcomePortraitFrame.setX(left + image.width() * 0.331f);
-        welcomePortraitFrame.setY(top + image.height() * 0.112f);
+        // Match the editor preview to the approved 1344x756 artwork's clear inner aperture.
+        welcomePortraitFrame.setX(left + image.width() * 0.342f);
+        welcomePortraitFrame.setY(top + image.height() * 0.120f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
