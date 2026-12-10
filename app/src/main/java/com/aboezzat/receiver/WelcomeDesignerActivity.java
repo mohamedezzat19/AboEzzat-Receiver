@@ -145,7 +145,7 @@ public class WelcomeDesignerActivity extends Activity {
    if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){
     selected=ix;longPressed[0]=false;down[0]=e.getRawX();down[1]=e.getRawY();v.setAlpha(.82f);
     v.setTag(new float[]{e.getRawX(),e.getRawY(),v.getX(),v.getY()});
-    handler.removeCallbacks(longPress);handler.postDelayed(longPress,5000L);return true;
+    handler.removeCallbacks(longPress);handler.postDelayed(longPress,650L);return true;
    }
    if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){
     float dx=e.getRawX()-down[0],dy=e.getRawY()-down[1];
