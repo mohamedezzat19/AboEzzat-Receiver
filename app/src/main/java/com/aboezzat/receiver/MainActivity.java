@@ -2367,7 +2367,7 @@ public class MainActivity extends Activity {
             // Home is a persistent underlay. Media surfaces are added above it;
             // never toggle or reconstruct the Home artwork during playback/resume.
             boolean mediaSurfaceVisible = isMediaSurfaceVisible();
-            if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
+            if (connectionCard != null) connectionCard.setVisibility(mediaSurfaceVisible ? View.GONE : View.VISIBLE);
             String normalizedBackgroundUri = (customBackground == null || customBackground.isEmpty())
                     ? "@default" : customBackground;
             if (!normalizedBackgroundUri.equals(appliedWelcomeBackgroundUri)) {
@@ -2603,8 +2603,9 @@ public class MainActivity extends Activity {
                     : imageActive && imageControlsVisible;
             boolean smallPortraitHidden = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getBoolean("brand_portrait_hidden", false);
-            persistentBrandBadge.setVisibility(!smallPortraitHidden
-                    && (!mediaSurfaceActive || matchingControlsVisible) ? View.VISIBLE : View.GONE);
+            // The brand badge belongs to Home. It must never float over a media surface.
+            persistentBrandBadge.setVisibility(!smallPortraitHidden && !mediaSurfaceActive
+                    ? View.VISIBLE : View.GONE);
             if (persistentBrandBadge.getVisibility() == View.VISIBLE) {
                 persistentBrandBadge.bringToFront();
             }
@@ -10279,15 +10280,54 @@ public class MainActivity extends Activity {
         if (connectionCard != null && visible) connectionCard.setVisibility(View.GONE);
     }
 
-    // Home artwork must never leak into video, image, browser, or other media surfaces.
-    // Media is an overlay above Home, not a replacement for it. Keep every Home
-    // view attached, visible and unchanged so playback never causes a background flash.
+    // Home and Media are mutually exclusive presentation layers. Keep the Home
+    // views attached (and their decoded drawables in memory), but make the entire
+    // Home layer GONE while media is active. Returning Home only changes visibility;
+    // it does not rebuild the artwork or reload bundled resources.
     private void hideHomeArtworkForMedia() {
-        // Intentionally empty: player/image/browser layers own the foreground.
+        setHomeArtworkVisibility(false);
     }
 
     private void restoreHomeArtworkVisibility() {
-        // Intentionally empty: Home was never hidden or reconstructed.
+        setHomeArtworkVisibility(true);
+    }
+
+    private void setHomeArtworkVisibility(boolean visible) {
+        if (!visible || isMediaSurfaceVisible()) {
+            if (welcomeBackground != null) welcomeBackground.setVisibility(View.GONE);
+            if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+            if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
+            if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(View.GONE);
+            if (welcomeBrandTvIconOverlay != null) welcomeBrandTvIconOverlay.setVisibility(View.GONE);
+            if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.setVisibility(View.GONE);
+            if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setVisibility(View.GONE);
+            if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setVisibility(View.GONE);
+            if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setVisibility(View.GONE);
+            if (welcomeScreen != null) welcomeScreen.setVisibility(View.GONE);
+            if (connectionCard != null) connectionCard.setVisibility(View.GONE);
+            if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
+            if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+            if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
+            if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(View.GONE);
+            for (View element : customWelcomeElements) {
+                if (element != null) element.setVisibility(View.GONE);
+            }
+            return;
+        }
+
+        if (welcomeBackground != null) welcomeBackground.setVisibility(View.VISIBLE);
+        android.content.SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+        String portrait = prefs.getString("welcome_portrait_uri", "");
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(
+                portrait == null || portrait.isEmpty() ? View.GONE : View.VISIBLE);
+        setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+        if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
+        if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
+        if (browserHomeButton != null) browserHomeButton.setVisibility(View.VISIBLE);
+        if (persistentBrandBadge != null) keepPersistentBrandBadgeOnTop();
+        for (View element : customWelcomeElements) {
+            if (element != null) element.setVisibility(View.VISIBLE);
+        }
     }
 
     private void setWelcomeTextLayerVisibility(TextView layer, boolean artworkVisible) {
@@ -10339,15 +10379,86 @@ public class MainActivity extends Activity {
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .174f, .255f, .060f, .015f);
         placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .690f, .112f, .84f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
-        welcomePortraitFrame.bringToFront();
-        welcomeGreetingOverlay.bringToFront();
-        if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
-        if (welcomeBrandTvIconOverlay != null) welcomeBrandTvIconOverlay.bringToFront();
-        if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.bringToFront();
-        if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.bringToFront();
-        if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.bringToFront();
-        if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.bringToFront();
-        if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+        // Keep artwork ordering inside the Home layer only; never promote Home
+        // siblings above the video PlayerView.
+    }
+
+    /** Fine gold floral corner-work for editable photo and text frames. */
+    private static final class WelcomeFloralFrameDrawable extends android.graphics.drawable.Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        private final int style;
+        WelcomeFloralFrameDrawable(float density, int style) {
+            this.density = density;
+            this.style = style;
+        }
+        private float d(float value) { return value * density; }
+        private void petal(Canvas canvas, float cx, float cy, float angle, float scale) {
+            canvas.save();
+            canvas.rotate(angle, cx, cy);
+            RectF oval = new RectF(cx - d(2.2f) * scale, cy - d(5.0f) * scale,
+                    cx + d(2.2f) * scale, cy + d(1.0f) * scale);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFE9B85C);
+            canvas.drawOval(oval, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(.55f));
+            paint.setColor(0xFFFFE9B0);
+            canvas.drawOval(oval, paint);
+            canvas.restore();
+        }
+        private void flower(Canvas canvas, float cx, float cy, float scale) {
+            for (int i = 0; i < 8; i++) petal(canvas, cx, cy, i * 45f, scale);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFFFE8A2);
+            canvas.drawCircle(cx, cy, d(1.7f) * scale, paint);
+            paint.setColor(0xFF9A672D);
+            canvas.drawCircle(cx, cy, d(.75f) * scale, paint);
+        }
+        private void corner(Canvas canvas, float x, float y, int sx, int sy, float scale) {
+            canvas.save();
+            canvas.translate(x, y);
+            canvas.scale(sx, sy);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(1.0f) * scale);
+            paint.setColor(0xFFE4B45B);
+            Path vine = new Path();
+            vine.moveTo(0, d(19) * scale);
+            vine.cubicTo(d(2) * scale, d(8) * scale, d(8) * scale, d(3) * scale,
+                    d(20) * scale, 0);
+            canvas.drawPath(vine, paint);
+            flower(canvas, d(7) * scale, d(8) * scale, scale);
+            flower(canvas, d(19) * scale, d(1) * scale, scale * .72f);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFF9DBB83);
+            canvas.save();
+            canvas.rotate(-35, d(3) * scale, d(15) * scale);
+            RectF leaf = new RectF(d(1) * scale, d(12) * scale, d(5) * scale, d(19) * scale);
+            canvas.drawOval(leaf, paint);
+            canvas.restore();
+            canvas.restore();
+        }
+        @Override public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.width() <= 0 || b.height() <= 0) return;
+            float scale = Math.max(.55f, Math.min(1.15f, Math.min(b.width(), b.height()) / d(110)));
+            if (style == 0 || style == 3) {
+                float cx = b.exactCenterX(), cy = b.exactCenterY();
+                flower(canvas, cx, b.top + d(8), scale * .7f);
+                flower(canvas, cx, b.bottom - d(8), scale * .7f);
+                flower(canvas, b.left + d(8), cy, scale * .7f);
+                flower(canvas, b.right - d(8), cy, scale * .7f);
+                return;
+            }
+            float inset = d(8);
+            corner(canvas, b.left + inset, b.top + inset, 1, 1, scale);
+            corner(canvas, b.right - inset, b.top + inset, -1, 1, scale);
+            corner(canvas, b.left + inset, b.bottom - inset, 1, -1, scale);
+            corner(canvas, b.right - inset, b.bottom - inset, -1, -1, scale);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private static final class WelcomeOrnamentPanelDrawable extends android.graphics.drawable.Drawable {
@@ -10502,6 +10613,9 @@ public class MainActivity extends Activity {
                         style == 3 ? Color.LTGRAY : Color.rgb(238, 177, 55));
                 element.setBackground(outline);
                 element.setClipToOutline(true);
+                // Ornamental floral corners are drawn above both photo and text frames.
+                element.setForeground(new WelcomeFloralFrameDrawable(
+                        getResources().getDisplayMetrics().density, style));
                 if (frame) {
                     FrameLayout photoClip = new FrameLayout(this);
                     GradientDrawable clip = new GradientDrawable();
@@ -10542,7 +10656,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Log.w(TAG, "Could not restore custom welcome elements", e);
         }
-        if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
         // applySavedWelcomeElements may run from a posted layout callback after onResume;
         // re-check the active surface so freshly recreated Home layers cannot cover media.
         if (isMediaSurfaceVisible()) hideHomeArtworkForMedia();
