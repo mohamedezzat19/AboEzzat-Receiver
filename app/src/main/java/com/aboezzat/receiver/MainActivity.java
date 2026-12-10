@@ -2384,6 +2384,8 @@ public class MainActivity extends Activity {
                 applySavedWelcomeElements();
             });
         }
+        applySavedPortrait(persistentBrandPortrait, false);
+        keepPersistentBrandBadgeOnTop();
         new AppUpdater(this).verifyPendingInstallAfterResume();
     }
 
