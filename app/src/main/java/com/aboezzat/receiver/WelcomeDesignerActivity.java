@@ -113,7 +113,8 @@ public class WelcomeDesignerActivity extends Activity {
  private void removeSelectedImage(){
   boolean isLarge=selected==LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
   new AlertDialog.Builder(this).setMessage("حذف الصورة من شاشة الترحيب؟")
-   .setPositiveButton("حذف",(d,w)->{receiver.edit().remove(prefix+"uri").remove(prefix+"rotation").remove(prefix+"zoom").remove(prefix+"pan_x").remove(prefix+"pan_y").apply();(isLarge?large:small).setImageDrawable(null);(isLarge?large:small).setVisibility(View.GONE);})
+   .setPositiveButton("حذف",(d,w)->{SharedPreferences.Editor edit=receiver.edit().remove(prefix+"uri").remove(prefix+"rotation").remove(prefix+"zoom").remove(prefix+"pan_x").remove(prefix+"pan_y");
+   if(!isLarge)edit.putBoolean("brand_portrait_hidden",true);edit.apply();(isLarge?large:small).setImageDrawable(null);(isLarge?large:small).setVisibility(View.GONE);})
    .setNegativeButton("إلغاء",null).show();
  }
  private void pick(int request){
@@ -127,14 +128,17 @@ public class WelcomeDesignerActivity extends Activity {
   if(request==PICK_BG){design.edit().putString("background",uri.toString()).apply();bg.setImageURI(uri);}
   else if(request==PICK_LARGE||request==PICK_SMALL){
    boolean isLarge=request==PICK_LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
-   receiver.edit().putString(prefix+"uri",uri.toString()).putFloat(prefix+"rotation",0f).putFloat(prefix+"zoom",1f).putFloat(prefix+"pan_x",0f).putFloat(prefix+"pan_y",0f).apply();
+   receiver.edit().putString(prefix+"uri",uri.toString()).putBoolean("brand_portrait_hidden",false).putFloat(prefix+"rotation",0f).putFloat(prefix+"zoom",1f).putFloat(prefix+"pan_x",0f).putFloat(prefix+"pan_y",0f).apply();
    loadPhoto(isLarge?large:small,isLarge);
   }
   layoutTargets();select(selected);
  }
  private void loadPhoto(ImageView target,boolean isLarge){
   String prefix=isLarge?"welcome_portrait_":"brand_portrait_";String uri=receiver.getString(prefix+"uri","");
-  if(uri==null||uri.isEmpty()){target.setVisibility(View.GONE);return;}
+  if(uri==null||uri.isEmpty()){
+   if(!isLarge&&!receiver.getBoolean("brand_portrait_hidden",false)){target.setImageResource(R.drawable.app_icon);target.setVisibility(View.VISIBLE);}
+   else target.setVisibility(View.GONE);return;
+  }
   try{target.setImageURI(Uri.parse(uri));target.setVisibility(View.VISIBLE);}catch(Exception e){target.setVisibility(View.GONE);}
   target.setRotation(receiver.getFloat(prefix+"rotation",0f));float zoom=receiver.getFloat(prefix+"zoom",1f);target.setScaleX(zoom);target.setScaleY(zoom);
  }
