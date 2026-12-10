@@ -31,7 +31,7 @@ public class WelcomeDesignerActivity extends Activity {
   android.graphics.drawable.GradientDrawable portraitClip=new android.graphics.drawable.GradientDrawable();portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);portraitClip.setColor(Color.TRANSPARENT);
   largePortraitPreview.setBackground(portraitClip);largePortraitPreview.setClipToOutline(true);stage.addView(largePortraitPreview,new FrameLayout.LayoutParams(1,1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-  brandPreview=previewText(prefs.getString("brand_text","Abo Ezzat\\nR E C E I V E R"),0xfff7c452,true);
+  brandPreview=previewText(prefs.getString("brand_text","Abo Ezzat\nR E C E I V E R"),0xfff7c452,true);
   statusHeadingPreview=previewText(prefs.getString("status_heading","جهاز الاستقبال جاهز"),Color.WHITE,true);
   statusHintPreview=previewText(prefs.getString("status_hint","في انتظار الرابط من جهازك"),0xffe6ebf5,false);
   greetingPreview=previewText(getSharedPreferences("receiver_settings",0).getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
@@ -84,7 +84,7 @@ public class WelcomeDesignerActivity extends Activity {
  private void editWelcomeTexts(){
   String[] labels={"اسم التطبيق بجوار التلفزيون","عنوان الحالة بجوار الواي فاي","السطر الثاني بجوار الواي فاي","عبارة الترحيب","الذكر أسفل الشاشة"};
   String[] keys={"brand_text","status_heading","status_hint","welcome_greeting_override","remembrance_text"};
-  String[] defaults={"Abo Ezzat\\nR E C E I V E R","جهاز الاستقبال جاهز","في انتظار الرابط من جهازك","أهلاً بك يا أبو عزت","سبحان الله وبحمده سبحان الله العظيم"};
+  String[] defaults={"Abo Ezzat\nR E C E I V E R","جهاز الاستقبال جاهز","في انتظار الرابط من جهازك","أهلاً بك يا أبو عزت","سبحان الله وبحمده سبحان الله العظيم"};
   new AlertDialog.Builder(this).setTitle("تعديل كتابات الشاشة").setItems(labels,(d,n)->{
    SharedPreferences target=n==3?getSharedPreferences("receiver_settings",0):prefs;
    EditText field=new EditText(this);field.setText(target.getString(keys[n],defaults[n]));
