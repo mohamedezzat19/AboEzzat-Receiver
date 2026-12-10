@@ -10179,8 +10179,9 @@ public class MainActivity extends Activity {
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
-        welcomePortraitFrame.setX(left + image.width() * 0.317f);
-        welcomePortraitFrame.setY(top + image.height() * 0.135f);
+        // Calibrated against the approved 1344x756 welcome artwork's inner circular aperture.
+        welcomePortraitFrame.setX(left + image.width() * 0.331f);
+        welcomePortraitFrame.setY(top + image.height() * 0.112f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
