@@ -15,7 +15,7 @@ public class WelcomeDesignerActivity extends Activity {
  private static final int PICK_BG=4101,PICK_LARGE=4102,PICK_SMALL=4103;
  private static final int BG=0,SMALL=1,BRAND=2,SUBTITLE=3,STATUS=4,HINT=5,LARGE=6,GREETING=7,DHIKR=8;
  private final View[] targets=new View[9]; private int selected=BG;
- private FrameLayout root,art; private ImageView bg,large,small;
+ private FrameLayout root,art; private ImageView bg,large,small; private View greetingFrame;
  private TextView brand,subtitle,status,hint,greeting,dhikr;
  private SharedPreferences design,receiver;
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
@@ -52,6 +52,7 @@ public class WelcomeDesignerActivity extends Activity {
   status=makeText(design.getString("status_heading","جهاز الاستقبال جاهز"),Color.WHITE,true);
   hint=makeText(design.getString("status_hint","في انتظار الرابط من جهازك"),0xffe6ebf5,false);
   greeting=makeText(receiver.getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
+  greetingFrame=new View(this); GradientDrawable welcomeFrame=new GradientDrawable(); welcomeFrame.setColor(0x120b2c55); welcomeFrame.setCornerRadius(dp(12)); welcomeFrame.setStroke(dp(3),0xffffd071); greetingFrame.setBackground(welcomeFrame); art.addView(greetingFrame);
   dhikr=makeText(design.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
   targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;
   for(int i=1;i<targets.length;i++){final int index=i;View v=targets[i];v.setFocusable(true);v.setFocusableInTouchMode(true);v.setOnClickListener(w->{select(index);editSelected();});
@@ -83,8 +84,10 @@ public class WelcomeDesignerActivity extends Activity {
   place(subtitle,.156f,.145f,.145f,.035f,.018f);
   place(status,.795f,.086f,.170f,.052f,.024f);
   place(hint,.790f,.132f,.180f,.050f,.020f);
+  place(greetingFrame,.255f,.681f,.490f,.112f,0f);
   place(greeting,.255f,.681f,.490f,.112f,.050f);
   place(dhikr,.255f,.865f,.490f,.075f,.034f);
+  greetingFrame.bringToFront(); greeting.bringToFront();
   for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();
  }
  private void place(View v,float x,float y,float w,float h,float font){
@@ -117,7 +120,7 @@ public class WelcomeDesignerActivity extends Activity {
   for(int i=1;i<targets.length;i++){
    View v=targets[i];boolean active=i==selected;GradientDrawable glow=new GradientDrawable();
    glow.setShape((i==SMALL||i==LARGE)?GradientDrawable.OVAL:GradientDrawable.RECTANGLE);
-   glow.setColor(active?0x303fcfff:Color.TRANSPARENT);glow.setStroke(active?dp(3):0,active?0xffffd34f:Color.TRANSPARENT);glow.setCornerRadius(dp(8));
+   glow.setColor(active?0x303fcfff:Color.TRANSPARENT);glow.setStroke(active?dp(4):((i==SMALL||i==LARGE)?dp(i==LARGE?5:2):(i==GREETING?dp(3):0)),active?0xffffd34f:((i==SMALL||i==LARGE||i==GREETING)?0xffffd071:Color.TRANSPARENT));glow.setCornerRadius(dp(8));
    v.setBackground(glow);v.setElevation(active?dp(16):0);v.setScaleX(active?1.035f:1f);v.setScaleY(active?1.035f:1f);
   }
   GradientDrawable edge=new GradientDrawable();edge.setColor(Color.TRANSPARENT);edge.setStroke(selected==BG?dp(3):0,0xffffd34f);art.setForeground(edge);
