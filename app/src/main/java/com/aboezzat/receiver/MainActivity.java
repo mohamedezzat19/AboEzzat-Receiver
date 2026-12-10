@@ -2814,6 +2814,17 @@ public class MainActivity extends Activity {
         portraitClip.setColor(Color.TRANSPARENT);
         welcomePortraitFrame.setBackground(portraitClip);
         welcomePortraitFrame.setClipToOutline(true);
+        // Visible luxury double-gold ring around the large circular portrait.
+        android.graphics.drawable.GradientDrawable outerPortraitRing = new android.graphics.drawable.GradientDrawable();
+        outerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        outerPortraitRing.setColor(Color.TRANSPARENT);
+        outerPortraitRing.setStroke(dp(7), Color.rgb(255, 207, 112));
+        android.graphics.drawable.GradientDrawable innerPortraitRing = new android.graphics.drawable.GradientDrawable();
+        innerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        innerPortraitRing.setColor(Color.TRANSPARENT);
+        innerPortraitRing.setStroke(dp(2), Color.rgb(255, 244, 205));
+        welcomePortraitFrame.setForeground(new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{outerPortraitRing, innerPortraitRing}));
         welcomePortraitImage = new ImageView(this);
         welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
         welcomePortraitFrame.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
@@ -2834,6 +2845,10 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
+        welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        welcomeGreetingOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
+        welcomeGreetingOverlay.setPadding(dp(12), dp(5), dp(12), dp(5));
+        welcomeGreetingOverlay.setBackground(createWelcomeLuxuryPanel());
         // Greeting is a real editable layer above the clean background artwork.
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
 
@@ -2847,7 +2862,10 @@ public class MainActivity extends Activity {
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_hint", "في انتظار الرابط من جهازك"), Color.rgb(230, 235, 245), false);
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
-                .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 235, 190), true);
+                .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 218, 133), true);
+        welcomeRemembranceOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
+        welcomeRemembranceOverlay.setPadding(dp(12), dp(5), dp(12), dp(5));
+        welcomeRemembranceOverlay.setBackground(createWelcomeLuxuryPanel());
         root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeBrandSubtitleOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeStatusHeadingOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -10282,8 +10300,8 @@ public class MainActivity extends Activity {
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .795f, .086f, .170f, .052f, .024f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .790f, .132f, .180f, .050f, .020f);
-        placeWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .255f, .681f, .490f, .112f, .050f);
-        placeWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .255f, .865f, .490f, .075f, .034f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .681f, .112f, .84f, .050f);
+        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .865f, .085f, .92f, .034f);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
@@ -10292,6 +10310,49 @@ public class MainActivity extends Activity {
         if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.bringToFront();
         if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.bringToFront();
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+    }
+
+    private android.graphics.drawable.Drawable createWelcomeLuxuryPanel() {
+        android.graphics.drawable.GradientDrawable base = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0xD9081A32, 0xE61B3554, 0xD9081A32});
+        base.setCornerRadius(dp(16));
+        base.setStroke(dp(3), Color.rgb(255, 207, 112));
+        android.graphics.drawable.GradientDrawable inner = new android.graphics.drawable.GradientDrawable();
+        inner.setColor(Color.TRANSPARENT);
+        inner.setCornerRadius(dp(12));
+        inner.setStroke(dp(1), Color.rgb(255, 239, 190));
+        android.graphics.drawable.LayerDrawable layers = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{base, inner});
+        layers.setLayerInset(1, dp(5), dp(5), dp(5), dp(5));
+        return layers;
+    }
+
+    private void placeAdaptiveWelcomeText(TextView view, int left, int top, float width, float height,
+                                          float y, float h, float maxFraction, float fontScale) {
+        if (view == null) return;
+        view.setSingleLine(true);
+        view.setMaxLines(1);
+        view.setEllipsize(null);
+        float desired = view.getPaint().measureText(view.getText() == null ? "" : view.getText().toString())
+                + dp(48);
+        int maxWidth = Math.round(width * maxFraction);
+        int targetWidth = Math.max(dp(120), Math.min(maxWidth, Math.round(desired)));
+        float measured = view.getPaint().measureText(view.getText() == null ? "" : view.getText().toString());
+        float available = Math.max(dp(24), targetWidth - dp(28));
+        if (measured > available && measured > 0) {
+            float scale = available / measured;
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                    Math.max(dp(13), width * fontScale * scale));
+        } else {
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(13), width * fontScale));
+        }
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(targetWidth,
+                Math.max(dp(42), Math.round(height * h)));
+        params.gravity = Gravity.TOP | Gravity.LEFT;
+        view.setLayoutParams(params);
+        view.setX(left + (width - targetWidth) / 2f);
+        view.setY(top + height * y);
     }
 
     private void placeWelcomeText(TextView view, int left, int top, float width, float height,
