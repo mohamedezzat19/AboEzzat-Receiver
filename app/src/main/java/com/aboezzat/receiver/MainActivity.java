@@ -10519,6 +10519,10 @@ public class MainActivity extends Activity {
             gem.moveTo(mid, bottom); gem.lineTo(mid + d(4), bottom - d(3));
             gem.lineTo(mid, bottom - d(6)); gem.lineTo(mid - d(4), bottom - d(3)); gem.close();
             canvas.drawPath(gem, paint);
+            // Match the floral treatment used by editable photo/text frames.
+            WelcomeFloralFrameDrawable flowers = new WelcomeFloralFrameDrawable(density, 2);
+            flowers.setBounds(b);
+            flowers.draw(canvas);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
