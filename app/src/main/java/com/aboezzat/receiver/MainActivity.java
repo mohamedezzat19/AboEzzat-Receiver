@@ -2863,7 +2863,7 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         welcomeGreetingOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
-        welcomeGreetingOverlay.setPadding(dp(8), 0, dp(8), 0);
+        welcomeGreetingOverlay.setPadding(dp(10), 0, dp(10), 0);
         welcomeGreetingOverlay.setBackground(createWelcomeLuxuryPanel());
         // Greeting is a real editable layer above the clean background artwork.
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -2871,8 +2871,8 @@ public class MainActivity extends Activity {
         // Editable text layers positioned from the original complete welcome artwork.
         welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_text", "Abo Ezzat"), Color.rgb(247, 196, 82), true);
-        welcomeBrandTvIconOverlay = createWelcomeTextLayer("▣", Color.rgb(247, 196, 82), true);
-        welcomeBrandTvIconOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        welcomeBrandTvIconOverlay = createWelcomeTextLayer("📺", Color.rgb(247, 196, 82), true);
+        welcomeBrandTvIconOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         welcomeBrandSubtitleOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_subtitle", "R E C E I V E R"), Color.rgb(232, 236, 245), false);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -2882,7 +2882,7 @@ public class MainActivity extends Activity {
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 218, 133), true);
         welcomeRemembranceOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
-        welcomeRemembranceOverlay.setPadding(dp(8), 0, dp(8), 0);
+        welcomeRemembranceOverlay.setPadding(dp(10), 0, dp(10), 0);
         welcomeRemembranceOverlay.setBackground(createWelcomeLuxuryPanel());
         root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeBrandTvIconOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -10340,12 +10340,12 @@ public class MainActivity extends Activity {
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
         placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .132f, .086f, .180f, .070f, .033f);
         // The TV mark sits beside the Abo Ezzat title, not over the separate small portrait badge.
-        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .316f, .087f, .025f, .055f, .026f);
+        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .316f, .084f, .038f, .060f, .026f);
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
-        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .795f, .086f, .170f, .052f, .024f);
-        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .790f, .132f, .180f, .050f, .020f);
-        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .674f, .112f, .84f, .046f);
-        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .858f, .085f, .92f, .031f);
+        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .765f, .080f, .225f, .052f, .021f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .755f, .126f, .235f, .060f, .017f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .690f, .112f, .84f, .043f);
+        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
@@ -10372,18 +10372,22 @@ public class MainActivity extends Activity {
             canvas.drawRoundRect(r, d(13), d(13), paint);
             paint.setShader(null);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(2.1f));
+            paint.setStrokeWidth(d(3.0f));
             paint.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
-                    new int[]{0xFFB77A2D, 0xFFFFE5A0, 0xFFD69A43, 0xFFFFE8A6}, null,
+                    new int[]{0xFF8D541D, 0xFFFFE8A7, 0xFFD28B35, 0xFFFFF0BD, 0xFF9C6226}, null,
                     android.graphics.Shader.TileMode.CLAMP));
-            canvas.drawRoundRect(r, d(13), d(13), paint);
+            canvas.drawRoundRect(r, d(15), d(15), paint);
             paint.setShader(null);
-            paint.setStrokeWidth(d(0.8f));
-            paint.setColor(0xFFFFE9B4);
+            paint.setStrokeWidth(d(0.9f));
+            paint.setColor(0xFFFFF0C6);
             android.graphics.RectF inner = new RectF(r.left + d(5), r.top + d(5), r.right - d(5), r.bottom - d(5));
-            canvas.drawRoundRect(inner, d(10), d(10), paint);
+            canvas.drawRoundRect(inner, d(11), d(11), paint);
+            paint.setStrokeWidth(d(0.7f));
+            android.graphics.RectF inner2 = new RectF(r.left + d(8), r.top + d(8), r.right - d(8), r.bottom - d(8));
+            paint.setColor(0x88F4C66C);
+            canvas.drawRoundRect(inner2, d(9), d(9), paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(1.15f));
+            paint.setStrokeWidth(d(1.35f));
             // Restrained corner flourishes: refined, balanced, and scaled with the label.
             for (int sx : new int[]{-1, 1}) for (int sy : new int[]{-1, 1}) {
                 canvas.save();
