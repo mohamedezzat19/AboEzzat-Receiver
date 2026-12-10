@@ -24,15 +24,26 @@ public class WelcomeDesignerActivity extends Activity {
   getWindow().setStatusBarColor(Color.rgb(3,12,32));getWindow().setNavigationBarColor(Color.rgb(3,12,32));
   root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(3,12,32));
   art=new FrameLayout(this);art.setFocusable(true);art.setFocusableInTouchMode(true);
-  bg=new ImageView(this);bg.setScaleType(ImageView.ScaleType.FIT_XY);
+  bg=new ImageView(this);bg.setScaleType(ImageView.ScaleType.FIT_CENTER);bg.setAdjustViewBounds(true);
   String uri=design.getString("background","");if(uri.isEmpty())bg.setImageResource(R.drawable.welcome_background);else try{bg.setImageURI(Uri.parse(uri));}catch(Exception e){bg.setImageResource(R.drawable.welcome_background);}
   art.addView(bg,new FrameLayout.LayoutParams(-1,-1));root.addView(art,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
   buildTargets();setContentView(root);
-  root.post(()->{art.getLayoutParams().height=Math.min(root.getHeight(),Math.round(root.getWidth()*9f/16f));art.requestLayout();layoutTargets();select(BG);});
+  root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->syncArtworkBounds());
+  root.post(()->{syncArtworkBounds();select(BG);});
   art.setOnClickListener(v->{select(BG);editSelected();});
   art.setOnKeyListener((v,key,event)->handleKey(event));
  }
 
+ private void syncArtworkBounds(){
+  if(root==null||art==null||bg==null||root.getWidth()<=0)return;
+  android.graphics.drawable.Drawable drawable=bg.getDrawable();
+  int iw=drawable==null?16:drawable.getIntrinsicWidth(),ih=drawable==null?9:drawable.getIntrinsicHeight();
+  if(iw<=0||ih<=0){iw=16;ih=9;}
+  int height=Math.max(1,Math.round(root.getWidth()*(ih/(float)iw)));
+  ViewGroup.LayoutParams params=art.getLayoutParams();
+  if(params!=null&&params.height!=height){params.height=height;art.setLayoutParams(params);}
+  art.post(this::layoutTargets);
+ }
  private void buildTargets(){
   large=image(true);small=image(false);
   brand=makeText(design.getString("brand_text","Abo Ezzat"),0xfff7c452,true);
@@ -133,7 +144,7 @@ public class WelcomeDesignerActivity extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=data.getData();try{getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-  if(request==PICK_BG){design.edit().putString("background",uri.toString()).apply();bg.setImageURI(uri);}
+  if(request==PICK_BG){design.edit().putString("background",uri.toString()).apply();bg.setImageURI(uri);syncArtworkBounds();}
   else if(request==PICK_LARGE||request==PICK_SMALL){
    boolean isLarge=request==PICK_LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
    receiver.edit().putString(prefix+"uri",uri.toString()).putBoolean("brand_portrait_hidden",false).putFloat(prefix+"rotation",0f).putFloat(prefix+"zoom",1f).putFloat(prefix+"pan_x",0f).putFloat(prefix+"pan_y",0f).apply();
