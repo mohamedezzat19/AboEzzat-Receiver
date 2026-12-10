@@ -40,7 +40,7 @@ public class WelcomeDesignerActivity extends Activity {
  private void showCardOptions(){new AlertDialog.Builder(this).setTitle("إعدادات بطاقة الاتصال").setItems(new String[]{"تعديل كلمات البطاقة","تنسيق البطاقة"},(d,n)->{if(n==0)editConnectionCard();else editCardStyle();}).show();}
  private void pick(int r){Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);startActivityForResult(i,r);}
  @Override protected void onActivityResult(int r,int result,Intent data){super.onActivityResult(r,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;Uri u=data.getData();try{getContentResolver().takePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION);}catch(Exception ignored){}
-  if(r==BG){prefs.edit().putString("background",u.toString()).apply();background.setImageURI(u);updateLargePortraitPreview();}
+  if(r==BG){prefs.edit().putString("background",u.toString()).apply();background.setImageURI(u);background.post(()->{render();updateLargePortraitPreview();});toast("تم تغيير الخلفية مع الاحتفاظ بالنصوص والإطارات والصور المستقلة");}
   if(r==LARGE_PHOTO){getSharedPreferences("receiver_settings",0).edit().putString("welcome_portrait_uri",u.toString()).putFloat("welcome_portrait_rotation",0f).putFloat("welcome_portrait_zoom",1f).putFloat("welcome_portrait_pan_x",0f).putFloat("welcome_portrait_pan_y",0f).apply();updateLargePortraitPreview();toast("تم تغيير الصورة الكبيرة مع الحفاظ على إطارها الأصلي");}
   if(r==PHOTO&&selected>=0){try{items.get(selected).put("uri",u.toString());render();save();}catch(Exception ignored){}}
  }
