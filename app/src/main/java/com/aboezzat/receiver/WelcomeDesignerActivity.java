@@ -54,7 +54,7 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private TextView makeText(String value,int color,boolean bold){
   TextView v=new TextView(this);v.setText(value);v.setTextColor(color);v.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));
-  v.setGravity(Gravity.CENTER);v.setIncludeFontPadding(false);v.setShadowLayer(dp(2),0,dp(1),0x96000000);v.setTextDirection(View.TEXT_DIRECTION_LOCALE);art.addView(v);return v;
+  v.setGravity(Gravity.CENTER);v.setIncludeFontPadding(false);v.setShadowLayer(dp(2),0,dp(1),0x96000000);v.setTextDirection(View.TEXT_DIRECTION_LOCALE);if(value.isEmpty())v.setVisibility(View.GONE);art.addView(v);return v;
  }
  private boolean handleKey(KeyEvent e){
   if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;int k=e.getKeyCode();
