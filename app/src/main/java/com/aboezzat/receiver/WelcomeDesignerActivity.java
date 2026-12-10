@@ -98,10 +98,10 @@ public class WelcomeDesignerActivity extends Activity {
   if(art==null||art.getWidth()==0||art.getHeight()==0)return;
   float portraitHeight=.320f*art.getWidth()/Math.max(1f,art.getHeight());
   place(large,.340f,.075f,.320f,portraitHeight,.034f);
-  place(tvIcon,.030f,.050f,.095f,.150f,0f);
   place(small,.043f,.066f,.069f,.108f,.020f);
-  place(brand,.135f,.075f,.190f,.075f,.032f);
-  place(subtitle,.153f,.145f,.165f,.040f,.018f);
+  place(brand,.135f,.075f,.180f,.075f,.032f);
+  place(subtitle,.153f,.145f,.145f,.040f,.018f);
+  place(tvIcon,.316f,.087f,.025f,.055f,0f);
   place(wifiIcon,.700f,.065f,.075f,.105f,0f);
   place(status,.775f,.060f,.205f,.060f,.019f);
   place(hint,.775f,.120f,.205f,.065f,.017f);
@@ -117,7 +117,7 @@ public class WelcomeDesignerActivity extends Activity {
   place(dhikrOrnament,.5f-dhikrW*.55f,.850f,dhikrW*1.10f,.105f,0f);
   place(dhikr,.5f-dhikrW*.50f,.865f,dhikrW,.075f,.034f);
   greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
-  tvIcon.bringToFront(); small.bringToFront();
+  small.bringToFront(); tvIcon.bringToFront();
   greetingFrame.bringToFront(); greeting.bringToFront();
   for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();
  }
