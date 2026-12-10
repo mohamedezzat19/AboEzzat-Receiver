@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
     private ImageView welcomePortraitImage;
     private TextView welcomeGreetingOverlay;
     private TextView welcomeBrandOverlay;
+    private TextView welcomeBrandSubtitleOverlay;
     private TextView welcomeStatusHeadingOverlay;
     private TextView welcomeStatusHintOverlay;
     private TextView welcomeRemembranceOverlay;
@@ -2349,7 +2350,8 @@ public class MainActivity extends Activity {
             String customBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
                     .getString("background", "");
             editableWelcomeArtwork = customBackground != null && !customBackground.isEmpty();
-            if (welcomeBrandOverlay != null) welcomeBrandOverlay.setText(cardPrefs.getString("brand_text", "Abo Ezzat\nR E C E I V E R"));
+            if (welcomeBrandOverlay != null) welcomeBrandOverlay.setText(cardPrefs.getString("brand_text", "Abo Ezzat"));
+            if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.setText(cardPrefs.getString("brand_subtitle", "R E C E I V E R"));
             if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setText(cardPrefs.getString("status_heading", "جهاز الاستقبال جاهز"));
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
@@ -2825,7 +2827,9 @@ public class MainActivity extends Activity {
 
         // Editable text layers positioned from the original complete welcome artwork.
         welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
-                .getString("brand_text", "Abo Ezzat\nR E C E I V E R"), Color.rgb(247, 196, 82), true);
+                .getString("brand_text", "Abo Ezzat"), Color.rgb(247, 196, 82), true);
+        welcomeBrandSubtitleOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                .getString("brand_subtitle", "R E C E I V E R"), Color.rgb(232, 236, 245), false);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -2833,6 +2837,7 @@ public class MainActivity extends Activity {
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 235, 190), true);
         root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
+        root.addView(welcomeBrandSubtitleOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeStatusHeadingOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeStatusHintOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeRemembranceOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -10203,6 +10208,7 @@ public class MainActivity extends Activity {
     private void setEditableWelcomeLayersVisible(boolean visible) {
         int state = visible ? View.VISIBLE : View.GONE;
         if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(state);
+        if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.setVisibility(state);
         if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setVisibility(state);
         if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setVisibility(state);
         if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setVisibility(state);
@@ -10245,7 +10251,8 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
-        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .128f, .082f, .190f, .105f, .031f);
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .132f, .086f, .180f, .070f, .033f);
+        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .795f, .086f, .170f, .052f, .024f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .790f, .132f, .180f, .050f, .020f);
         placeWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .255f, .681f, .490f, .112f, .050f);
@@ -10253,6 +10260,7 @@ public class MainActivity extends Activity {
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
+        if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.bringToFront();
         if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.bringToFront();
         if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.bringToFront();
         if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.bringToFront();
