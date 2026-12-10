@@ -2860,7 +2860,7 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setGravity(Gravity.CENTER);
         welcomeGreetingOverlay.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
         welcomeGreetingOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
-        welcomeGreetingOverlay.setPadding(dp(12), dp(5), dp(12), dp(5));
+        welcomeGreetingOverlay.setPadding(dp(8), 0, dp(8), 0);
         welcomeGreetingOverlay.setBackground(createWelcomeLuxuryPanel());
         // Greeting is a real editable layer above the clean background artwork.
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -2879,7 +2879,7 @@ public class MainActivity extends Activity {
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 218, 133), true);
         welcomeRemembranceOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
-        welcomeRemembranceOverlay.setPadding(dp(12), dp(5), dp(12), dp(5));
+        welcomeRemembranceOverlay.setPadding(dp(8), 0, dp(8), 0);
         welcomeRemembranceOverlay.setBackground(createWelcomeLuxuryPanel());
         root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeBrandTvIconOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -10341,8 +10341,8 @@ public class MainActivity extends Activity {
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .795f, .086f, .170f, .052f, .024f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .790f, .132f, .180f, .050f, .020f);
-        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .681f, .112f, .84f, .050f);
-        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .865f, .085f, .92f, .034f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .674f, .112f, .84f, .046f);
+        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .858f, .085f, .92f, .031f);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
@@ -10355,14 +10355,14 @@ public class MainActivity extends Activity {
     }
 
     private static final class WelcomeOrnamentPanelDrawable extends android.graphics.drawable.Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
         private final float density;
         WelcomeOrnamentPanelDrawable(float density) { this.density = density; }
         private float d(float value) { return value * density; }
-        @Override public void draw(Canvas canvas) {
+        @Override public void draw(android.graphics.Canvas canvas) {
             android.graphics.Rect b = getBounds();
             if (b.width() <= 0 || b.height() <= 0) return;
-            RectF r = new RectF(b.left + d(3), b.top + d(3), b.right - d(3), b.bottom - d(3));
+            android.graphics.RectF r = new RectF(b.left + d(3), b.top + d(3), b.right - d(3), b.bottom - d(3));
             paint.setShader(new android.graphics.LinearGradient(r.left, r.top, r.right, r.bottom,
                     new int[]{0xD90A1930, 0xE91C3150, 0xD90A1930}, null, android.graphics.Shader.TileMode.CLAMP));
             paint.setStyle(Paint.Style.FILL);
@@ -10377,7 +10377,7 @@ public class MainActivity extends Activity {
             paint.setShader(null);
             paint.setStrokeWidth(d(0.8f));
             paint.setColor(0xFFFFE9B4);
-            RectF inner = new RectF(r.left + d(5), r.top + d(5), r.right - d(5), r.bottom - d(5));
+            android.graphics.RectF inner = new RectF(r.left + d(5), r.top + d(5), r.right - d(5), r.bottom - d(5));
             canvas.drawRoundRect(inner, d(10), d(10), paint);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(1.15f));
