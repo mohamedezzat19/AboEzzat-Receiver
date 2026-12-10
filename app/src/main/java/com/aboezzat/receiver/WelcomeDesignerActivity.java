@@ -2,6 +2,7 @@ package com.aboezzat.receiver;
 
 import android.app.*;
 import android.content.*;
+import android.content.ActivityNotFoundException;
 import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
@@ -60,7 +61,7 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private ImageView image(boolean isLarge){
   ImageView v=new ImageView(this);v.setScaleType(ImageView.ScaleType.CENTER_CROP);
-  GradientDrawable shape=new GradientDrawable();shape.setShape(GradientDrawable.OVAL);shape.setColor(Color.TRANSPARENT);
+  GradientDrawable shape=new GradientDrawable();shape.setShape(GradientDrawable.OVAL);shape.setColor(0x100b2c55);shape.setStroke(dp(isLarge?5:2),0xffffd071);
   v.setBackground(shape);v.setClipToOutline(true);art.addView(v);return v;
  }
  private TextView makeText(String value,int color,boolean bold){
@@ -148,9 +149,17 @@ public class WelcomeDesignerActivity extends Activity {
    .setNegativeButton("إلغاء",null).show();
  }
  private void pick(int request){
-  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");
-  i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-  try{startActivityForResult(i,request);}catch(Exception e){Toast.makeText(this,"معرض الصور غير متاح",Toast.LENGTH_LONG).show();}
+  // Fire TV builds often do not include DocumentsUI. Try available image pickers.
+  Intent[] choices = new Intent[] {
+   new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),
+   new Intent(Intent.ACTION_PICK, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI).setType("image/*"),
+   new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE)
+  };
+  for(Intent intent:choices){
+   intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+   try{startActivityForResult(intent,request);return;}catch(ActivityNotFoundException ignored){}catch(Exception ignored){}
+  }
+  Toast.makeText(this,"مفيش تطبيق صور متاح على الجهاز. افتح مدير الملفات أو ثبّت معرض صور.",Toast.LENGTH_LONG).show();
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
@@ -167,9 +176,9 @@ public class WelcomeDesignerActivity extends Activity {
   String prefix=isLarge?"welcome_portrait_":"brand_portrait_";String uri=receiver.getString(prefix+"uri","");
   if(uri==null||uri.isEmpty()){
    if(!isLarge&&!receiver.getBoolean("brand_portrait_hidden",false)){target.setImageResource(R.drawable.app_icon);target.setVisibility(View.VISIBLE);}
-   else target.setVisibility(View.GONE);return;
+   else {target.setImageDrawable(null);target.setVisibility(View.VISIBLE);}return;
   }
-  try{target.setImageURI(Uri.parse(uri));target.setVisibility(View.VISIBLE);}catch(Exception e){target.setVisibility(View.GONE);}
+  try{target.setImageURI(Uri.parse(uri));target.setVisibility(View.VISIBLE);}catch(Exception e){target.setImageDrawable(null);target.setVisibility(View.VISIBLE);}
   target.setRotation(receiver.getFloat(prefix+"rotation",0f));float zoom=receiver.getFloat(prefix+"zoom",1f);target.setScaleX(zoom);target.setScaleY(zoom);
  }
  @Override public void onBackPressed(){finish();}
