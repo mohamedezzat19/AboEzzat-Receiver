@@ -101,12 +101,12 @@ public class WelcomeDesignerActivity extends Activity {
   place(small,.043f,.066f,.069f,.108f,.020f);
   place(brand,.135f,.075f,.180f,.075f,.032f);
   place(subtitle,.153f,.145f,.145f,.040f,.018f);
-  place(tvIcon,.316f,.084f,.038f,.060f,0f);
+  place(tvIcon,.316f,.084f,.038f,.060f,.012f);
   place(wifiIcon,.700f,.065f,.075f,.105f,0f);
-  place(status,.765f,.080f,.225f,.052f,.017f);
-  place(hint,.755f,.126f,.235f,.060f,.015f);
+  place(status,.755f,.080f,.235f,.052f,.016f);
+  place(hint,.735f,.126f,.255f,.060f,.014f);
   fitSingleLine(status,art.getWidth()*.205f);
-  fitSingleLine(hint,art.getWidth()*.235f);
+  fitSingleLine(hint,art.getWidth()*.255f);
   fitSingleLine(brand,art.getWidth()*.190f);
   fitSingleLine(subtitle,art.getWidth()*.165f);
   float greetingW=contentWidth(greeting,.82f,.30f);
