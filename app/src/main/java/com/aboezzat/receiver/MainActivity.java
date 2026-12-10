@@ -10244,6 +10244,10 @@ public class MainActivity extends Activity {
         placeWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .255f, .865f, .490f, .075f, .034f);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
+        if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
+        if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.bringToFront();
+        if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.bringToFront();
+        if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.bringToFront();
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
     }
 
