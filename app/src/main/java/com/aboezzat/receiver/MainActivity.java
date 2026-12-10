@@ -10331,12 +10331,12 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
-        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .132f, .086f, .180f, .070f, .033f);
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .112f, .180f, .070f, .031f);
         // The TV mark sits beside the Abo Ezzat title, not over the separate small portrait badge.
-        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .316f, .084f, .038f, .060f, .026f);
-        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
-        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .080f, .235f, .052f, .020f);
-        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .126f, .255f, .060f, .016f);
+        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .092f, .116f, .042f, .054f, .024f);
+        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .166f, .169f, .145f, .035f, .017f);
+        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .125f, .235f, .052f, .019f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .174f, .255f, .060f, .015f);
         placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .690f, .112f, .84f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         welcomePortraitFrame.bringToFront();
