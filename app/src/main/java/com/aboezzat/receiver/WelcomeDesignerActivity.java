@@ -15,7 +15,7 @@ import java.util.*;
 public class WelcomeDesignerActivity extends Activity {
  private static final int BG=4101, PHOTO=4102, LARGE_PHOTO=4103;
  private FrameLayout stage; private ImageView background, largePortraitPreview;
- private TextView brandPreview,statusHeadingPreview,statusHintPreview,greetingPreview,remembrancePreview;
+ private TextView brandPreview,brandSubtitlePreview,statusHeadingPreview,statusHintPreview,greetingPreview,remembrancePreview;
  private final ArrayList<JSONObject> items=new ArrayList<>();
  private int selected=-1; private SharedPreferences prefs; private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private JSONObject make(String type,float x,float y,float w,float h){JSONObject o=new JSONObject();try{o.put("type",type);o.put("x",x);o.put("y",y);o.put("w",w);o.put("h",h);o.put("style",0);o.put("coordSpace",1);o.put("text",type.equals("text")?"اكتب النص هنا":"");}catch(Exception ignored){}return o;}
@@ -31,12 +31,14 @@ public class WelcomeDesignerActivity extends Activity {
   android.graphics.drawable.GradientDrawable portraitClip=new android.graphics.drawable.GradientDrawable();portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);portraitClip.setColor(Color.TRANSPARENT);
   largePortraitPreview.setBackground(portraitClip);largePortraitPreview.setClipToOutline(true);stage.addView(largePortraitPreview,new FrameLayout.LayoutParams(1,1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
-  brandPreview=previewText(prefs.getString("brand_text","Abo Ezzat\nR E C E I V E R"),0xfff7c452,true);
+  brandPreview=previewText(prefs.getString("brand_text","Abo Ezzat"),0xfff7c452,true);
+  brandSubtitlePreview=previewText(prefs.getString("brand_subtitle","R E C E I V E R"),0xffe8ecf5,false);
   statusHeadingPreview=previewText(prefs.getString("status_heading","جهاز الاستقبال جاهز"),Color.WHITE,true);
   statusHintPreview=previewText(prefs.getString("status_hint","في انتظار الرابط من جهازك"),0xffe6ebf5,false);
   greetingPreview=previewText(getSharedPreferences("receiver_settings",0).getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
   remembrancePreview=previewText(prefs.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
   stage.addView(brandPreview,new FrameLayout.LayoutParams(1,1));
+  stage.addView(brandSubtitlePreview,new FrameLayout.LayoutParams(1,1));
   stage.addView(statusHeadingPreview,new FrameLayout.LayoutParams(1,1));
   stage.addView(statusHintPreview,new FrameLayout.LayoutParams(1,1));
   stage.addView(greetingPreview,new FrameLayout.LayoutParams(1,1));
@@ -82,18 +84,19 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private TextView previewText(String value,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setShadowLayer(dp(2),0,dp(1),0x96000000);return t;}
  private void editWelcomeTexts(){
-  String[] labels={"اسم التطبيق بجوار التلفزيون","عنوان الحالة بجوار الواي فاي","السطر الثاني بجوار الواي فاي","عبارة الترحيب","الذكر أسفل الشاشة"};
-  String[] keys={"brand_text","status_heading","status_hint","welcome_greeting_override","remembrance_text"};
-  String[] defaults={"Abo Ezzat\nR E C E I V E R","جهاز الاستقبال جاهز","في انتظار الرابط من جهازك","أهلاً بك يا أبو عزت","سبحان الله وبحمده سبحان الله العظيم"};
+  String[] labels={"اسم التطبيق بجوار التلفزيون","كلمة RECEIVER أسفل الاسم","عنوان الحالة بجوار الواي فاي","السطر الثاني بجوار الواي فاي","عبارة الترحيب","الذكر أسفل الشاشة"};
+  String[] keys={"brand_text","brand_subtitle","status_heading","status_hint","welcome_greeting_override","remembrance_text"};
+  String[] defaults={"Abo Ezzat","R E C E I V E R","جهاز الاستقبال جاهز","في انتظار الرابط من جهازك","أهلاً بك يا أبو عزت","سبحان الله وبحمده سبحان الله العظيم"};
   new AlertDialog.Builder(this).setTitle("تعديل كتابات الشاشة").setItems(labels,(d,n)->{
-   SharedPreferences target=n==3?getSharedPreferences("receiver_settings",0):prefs;
+   SharedPreferences target=n==4?getSharedPreferences("receiver_settings",0):prefs;
    EditText field=new EditText(this);field.setText(target.getString(keys[n],defaults[n]));
    new AlertDialog.Builder(this).setTitle(labels[n]).setView(field).setPositiveButton("حفظ",(dd,ww)->{
     target.edit().putString(keys[n],field.getText().toString()).apply();
-    if(n==3)greetingPreview.setText(field.getText().toString());
+    if(n==4)greetingPreview.setText(field.getText().toString());
     else if(n==0)brandPreview.setText(field.getText().toString());
-    else if(n==1)statusHeadingPreview.setText(field.getText().toString());
-    else if(n==2)statusHintPreview.setText(field.getText().toString());
+    else if(n==1)brandSubtitlePreview.setText(field.getText().toString());
+    else if(n==2)statusHeadingPreview.setText(field.getText().toString());
+    else if(n==3)statusHintPreview.setText(field.getText().toString());
     else remembrancePreview.setText(field.getText().toString());
     toast("تم حفظ النص بشكل مستقل");
    }).setNegativeButton("إلغاء",null).show();
@@ -125,7 +128,8 @@ public class WelcomeDesignerActivity extends Activity {
   largePortraitPreview.setX(a.left+a.width()*.342f);largePortraitPreview.setY(a.top+a.height()*.120f);String uri=getSharedPreferences("receiver_settings",0).getString("welcome_portrait_uri","");largePortraitPreview.setVisibility(uri.isEmpty()?View.GONE:View.VISIBLE);if(!uri.isEmpty())try{largePortraitPreview.setImageURI(Uri.parse(uri));largePortraitPreview.setRotation(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_rotation",0f));float zoom=getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_zoom",1f);largePortraitPreview.setScaleX(zoom);largePortraitPreview.setScaleY(zoom);float panScale=d/(float)dp(220);largePortraitPreview.setTranslationX(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_pan_x",0f)*panScale);largePortraitPreview.setTranslationY(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_pan_y",0f)*panScale);}catch(Exception ignored){largePortraitPreview.setVisibility(View.GONE);}updateEditableTextPreview(a);});}
 
  private void updateEditableTextPreview(android.graphics.RectF a){
-  placePreviewText(brandPreview,a,.128f,.082f,.190f,.105f,.031f,2);
+  placePreviewText(brandPreview,a,.132f,.086f,.180f,.070f,.033f,1);
+  placePreviewText(brandSubtitlePreview,a,.156f,.145f,.145f,.035f,.018f,1);
   placePreviewText(statusHeadingPreview,a,.795f,.086f,.170f,.052f,.024f,1);
   placePreviewText(statusHintPreview,a,.790f,.132f,.180f,.050f,.020f,1);
   placePreviewText(greetingPreview,a,.255f,.681f,.490f,.112f,.050f,1);
@@ -138,7 +142,7 @@ public class WelcomeDesignerActivity extends Activity {
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
  private void render(){
   // Keep the background, automatic portrait layer, and five editable text previews.
-  while(stage.getChildCount()>7)stage.removeViewAt(7);
+  while(stage.getChildCount()>8)stage.removeViewAt(8);
   stage.post(()->{
    android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return;
    int sw=stage.getWidth(),sh=stage.getHeight();
