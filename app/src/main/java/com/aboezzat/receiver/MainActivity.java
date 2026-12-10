@@ -10462,7 +10462,16 @@ public class MainActivity extends Activity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(10), width * fontScale));
         view.setMaxLines(view == welcomeBrandOverlay ? 2 : 1);
         view.setSingleLine(view != welcomeBrandOverlay);
-        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // Fit single-line labels into their own visual area instead of clipping the final words.
+        if (view != welcomeBrandOverlay && view.getText() != null) {
+            float measured = view.getPaint().measureText(view.getText().toString());
+            float available = Math.max(dp(18), vw - dp(10));
+            if (measured > available && measured > 0f) {
+                float fitted = view.getTextSize() * available / measured;
+                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(10), fitted));
+            }
+        }
+        view.setEllipsize(null);
     }
 
     private void applySavedWelcomeElements() {
