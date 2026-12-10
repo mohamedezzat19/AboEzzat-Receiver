@@ -21,7 +21,7 @@ public class WelcomeDesignerActivity extends Activity {
   LinearLayout topTools=new LinearLayout(this);topTools.setOrientation(1);topTools.setPadding(dp(3),dp(2),dp(3),dp(2));
   LinearLayout topOne=toolRow(topTools),topTwo=toolRow(topTools);
   button(topOne,"إطار +",v->add("frame"));button(topOne,"نص +",v->add("text"));button(topOne,"الصورة الكبيرة",v->pick(LARGE_PHOTO));button(topOne,"الخلفية",v->pick(BG));button(topOne,"الترحيب",v->editGreeting());
-  button(topTwo,"بطاقة الاتصال",v->showCardOptions());button(topTwo,"حذف",v->showDeleteOptions());button(topTwo,"قوالبي",v->showTemplates());button(topTwo,"حفظ",v->save());
+  button(topTwo,"الاسم +",v->addPresetText("أبو عزت",.30f,.705f,.40f,.085f,30,0xffffd36a));button(topTwo,"الذكر +",v->addPresetText("سبحان الله وبحمده سبحان الله العظيم",.20f,.865f,.60f,.075f,22,0xffffe7ad));button(topTwo,"بطاقة الاتصال",v->showCardOptions());button(topTwo,"حذف",v->showDeleteOptions());button(topTwo,"قوالبي",v->showTemplates());button(topTwo,"حفظ",v->save());
   page.addView(topTools,new LinearLayout.LayoutParams(-1,dp(104)));
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
   largePortraitPreview=new ImageView(this);largePortraitPreview.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -45,6 +45,7 @@ public class WelcomeDesignerActivity extends Activity {
   if(r==PHOTO&&selected>=0){try{items.get(selected).put("uri",u.toString());render();save();}catch(Exception ignored){}}
  }
  private void add(String type){items.add(make(type,.30f,.32f,.34f,.25f));selected=items.size()-1;render();}
+ private void addPresetText(String value,float x,float y,float w,float h,int size,int color){JSONObject o=make("text",x,y,w,h);try{o.put("text",value);o.put("textSize",size);o.put("textColor",color);}catch(Exception ignored){}items.add(o);selected=items.size()-1;render();save();toast("تمت إضافة نص مستقل؛ يمكنك سحبه وتعديله وحذفه");}
  private void editConnectionCard(){
   final String[] labels={"اسم التطبيق","حالة الاستقبال","عنوان IP","اسم المنفذ","النص السفلي"};
   final String[] keys={"card_brand","card_status","card_ip_label","card_port_label","card_hint"};
@@ -105,7 +106,7 @@ public class WelcomeDesignerActivity extends Activity {
      FrameLayout photoClip=new FrameLayout(this);GradientDrawable clip=new GradientDrawable();clip.setColor(Color.TRANSPARENT);if(style==0||style==3)clip.setShape(GradientDrawable.OVAL);else clip.setCornerRadius(Math.max(0,radius-dp(style==4?0:7)));photoClip.setBackground(clip);photoClip.setClipToOutline(true);
      int inset=style==4?0:dp(7);FrameLayout.LayoutParams cp=new FrameLayout.LayoutParams(-1,-1);cp.setMargins(inset,inset,inset,inset);box.addView(photoClip,cp);
      ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);String u=o.optString("uri","");if(!u.isEmpty())try{img.setImageURI(Uri.parse(u));}catch(Exception ignored){}photoClip.addView(img,new FrameLayout.LayoutParams(-1,-1));
-    }else{TextView t=new TextView(this);t.setText(o.optString("text"));t.setTextColor(Color.WHITE);t.setTextSize((float)o.optDouble("textSize",21));t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER);box.addView(t,new FrameLayout.LayoutParams(-1,-1));}
+    }else{TextView t=new TextView(this);t.setText(o.optString("text"));t.setTextColor(o.optInt("textColor",Color.WHITE));t.setTextSize((float)o.optDouble("textSize",21));t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setGravity(Gravity.CENTER);box.addView(t,new FrameLayout.LayoutParams(-1,-1));}
     int w=Math.max(dp(60),Math.round(area.width()*(float)o.optDouble("w",.3))),h=Math.max(dp(45),Math.round(area.height()*(float)o.optDouble("h",.2)));
     // Circular styles must remain true circles even when the saved box was resized unevenly.
     if(frame&&(style==0||style==3)){int diameter=Math.min(w,h);w=diameter;h=diameter;}
