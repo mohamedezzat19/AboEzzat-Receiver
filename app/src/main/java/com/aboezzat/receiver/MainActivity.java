@@ -2364,20 +2364,10 @@ public class MainActivity extends Activity {
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
             if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
-            // onResume can run while media playback is still active. Keep every
-            // Home-only layer hidden until the user explicitly returns to Home.
-            boolean mediaSurfaceVisible = (playerView != null && playerView.getVisibility() == View.VISIBLE)
-                    || (imageView != null && imageView.getVisibility() == View.VISIBLE)
-                    || (fallbackWebView != null && fallbackWebView.getVisibility() == View.VISIBLE)
-                    || (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE);
-            if (mediaSurfaceVisible) {
-                hideHomeArtworkForMedia();
-            } else {
-                restoreHomeArtworkVisibility();
-            }
-            if (connectionCard != null) {
-                connectionCard.setVisibility(!mediaSurfaceVisible ? View.VISIBLE : View.GONE);
-            }
+            // Home is a persistent underlay. Media surfaces are added above it;
+            // never toggle or reconstruct the Home artwork during playback/resume.
+            boolean mediaSurfaceVisible = isMediaSurfaceVisible();
+            if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
             String normalizedBackgroundUri = (customBackground == null || customBackground.isEmpty())
                     ? "@default" : customBackground;
             if (!normalizedBackgroundUri.equals(appliedWelcomeBackgroundUri)) {
@@ -2400,16 +2390,15 @@ public class MainActivity extends Activity {
             applySavedPortrait(welcomePortraitImage, true);
             String currentWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("welcome_portrait_uri", "");
-            if (welcomePortraitFrame != null) {
-                // Never reveal the portrait layer while a media surface is active.
-                welcomePortraitFrame.setVisibility(!mediaSurfaceVisible
-                        && currentWelcomePortrait != null && !currentWelcomePortrait.isEmpty()
+            if (welcomePortraitFrame != null && !mediaSurfaceVisible) {
+                welcomePortraitFrame.setVisibility(currentWelcomePortrait != null && !currentWelcomePortrait.isEmpty()
                         ? View.VISIBLE : View.GONE);
             }
-            welcomeBackground.post(() -> {
+            // Do not rebuild custom elements here: they are created once with the
+            // Home screen and remain attached while player/image/browser overlays them.
+            if (!mediaSurfaceVisible && welcomeBackground.getWidth() > 0) {
                 updateWelcomePortraitBounds();
-                applySavedWelcomeElements();
-            });
+            }
         }
         applySavedPortrait(persistentBrandPortrait, false);
         keepPersistentBrandBadgeOnTop();
@@ -10294,23 +10283,14 @@ public class MainActivity extends Activity {
     }
 
     // Home artwork must never leak into video, image, browser, or other media surfaces.
+    // Media is an overlay above Home, not a replacement for it. Keep every Home
+    // view attached, visible and unchanged so playback never causes a background flash.
     private void hideHomeArtworkForMedia() {
-        setEditableWelcomeLayersVisible(false);
-        if (welcomeBackground != null) welcomeBackground.setVisibility(View.GONE);
-        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
-        for (View element : customWelcomeElements) {
-            if (element != null) element.setVisibility(View.GONE);
-        }
-        if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(View.GONE);
+        // Intentionally empty: player/image/browser layers own the foreground.
     }
 
     private void restoreHomeArtworkVisibility() {
-        if (welcomeBackground != null) welcomeBackground.setVisibility(View.VISIBLE);
-        setEditableWelcomeLayersVisible(editableWelcomeArtwork);
-        for (View element : customWelcomeElements) {
-            if (element != null) element.setVisibility(View.VISIBLE);
-        }
-        if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(View.VISIBLE);
+        // Intentionally empty: Home was never hidden or reconstructed.
     }
 
     private void setWelcomeTextLayerVisibility(TextView layer, boolean artworkVisible) {
