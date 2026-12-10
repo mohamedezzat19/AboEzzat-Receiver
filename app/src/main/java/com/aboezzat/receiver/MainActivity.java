@@ -6015,6 +6015,7 @@ public class MainActivity extends Activity {
         fallbackPageUrl = pageUrl;
         stopCurrentPlayer();
         hideImage();
+        hideHomeArtworkForMedia();
         welcomeBackground.setVisibility(View.GONE);
         if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
         if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
@@ -10468,6 +10469,16 @@ public class MainActivity extends Activity {
             Log.w(TAG, "Could not restore custom welcome elements", e);
         }
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+        // applySavedWelcomeElements may run from a posted layout callback after onResume;
+        // re-check the active surface so freshly recreated Home layers cannot cover media.
+        if (isMediaSurfaceVisible()) hideHomeArtworkForMedia();
+    }
+
+    private boolean isMediaSurfaceVisible() {
+        return (playerView != null && playerView.getVisibility() == View.VISIBLE)
+                || (imageView != null && imageView.getVisibility() == View.VISIBLE)
+                || (fallbackWebView != null && fallbackWebView.getVisibility() == View.VISIBLE)
+                || (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE);
     }
 
     private void chooseCustomPortrait(boolean welcomePortrait) {
