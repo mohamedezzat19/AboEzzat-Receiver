@@ -10249,7 +10249,7 @@ public class MainActivity extends Activity {
                 } else {
                     TextView text = new TextView(this);
                     text.setText(item.optString("text", ""));
-                    text.setTextColor(Color.WHITE);
+                    text.setTextColor(item.optInt("textColor", Color.WHITE));
                     text.setTextSize((float) item.optDouble("textSize", 21));
                     text.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
                     text.setGravity(Gravity.CENTER);
