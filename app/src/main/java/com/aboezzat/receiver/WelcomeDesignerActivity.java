@@ -6,6 +6,7 @@ import android.graphics.*;
 import android.graphics.drawable.*;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.*;
 import android.widget.*;
 import org.json.*;
@@ -136,7 +137,8 @@ public class WelcomeDesignerActivity extends Activity {
  private android.graphics.RectF imageRect(){if(background==null||background.getDrawable()==null)return new android.graphics.RectF();int iw=background.getDrawable().getIntrinsicWidth(),ih=background.getDrawable().getIntrinsicHeight(),vw=stage.getWidth(),vh=stage.getHeight();if(iw<=0||ih<=0||vw<=0||vh<=0)return new android.graphics.RectF();float s=Math.min(vw/(float)iw,vh/(float)ih),w=iw*s,h=ih*s;return new android.graphics.RectF((vw-w)/2f,(vh-h)/2f,(vw+w)/2f,(vh+h)/2f);}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
  private void render(){
-  while(stage.getChildCount()>1){View child=stage.getChildAt(1);if(child==largePortraitPreview){if(stage.getChildCount()>2)stage.removeViewAt(2);else break;}else stage.removeViewAt(1);}
+  // Keep the background, automatic portrait layer, and five editable text previews.
+  while(stage.getChildCount()>7)stage.removeViewAt(7);
   stage.post(()->{
    android.graphics.RectF area=imageRect();if(area.width()<=0||area.height()<=0)return;
    int sw=stage.getWidth(),sh=stage.getHeight();
