@@ -133,6 +133,11 @@ public class MainActivity extends Activity {
     private FrameLayout welcomePortraitFrame;
     private ImageView welcomePortraitImage;
     private TextView welcomeGreetingOverlay;
+    private TextView welcomeBrandOverlay;
+    private TextView welcomeStatusHeadingOverlay;
+    private TextView welcomeStatusHintOverlay;
+    private TextView welcomeRemembranceOverlay;
+    private boolean editableWelcomeArtwork = false;
     private final java.util.ArrayList<View> customWelcomeElements = new java.util.ArrayList<>();
     // Persistent circular brand portrait: uses the standalone app icon artwork.
     private FrameLayout persistentBrandBadge;
@@ -2745,6 +2750,7 @@ public class MainActivity extends Activity {
         welcomeBackground = new ImageView(this);
         String customWelcomeBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("background", "");
+        editableWelcomeArtwork = customWelcomeBackground != null && !customWelcomeBackground.isEmpty();
         if (customWelcomeBackground == null || customWelcomeBackground.isEmpty()) {
             welcomeBackground.setImageResource(R.drawable.welcome_background);
         } else {
@@ -2808,6 +2814,21 @@ public class MainActivity extends Activity {
         // Do not cover it with an opaque rectangle or a second text layer.
         welcomeGreetingOverlay.setVisibility(View.GONE);
         root.addView(welcomeGreetingOverlay, new FrameLayout.LayoutParams(1, 1));
+
+        // Editable text layers positioned from the original complete welcome artwork.
+        welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                .getString("brand_text", "Abo Ezzat\\nR E C E I V E R"), Color.rgb(247, 196, 82), true);
+        welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
+        welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                .getString("status_hint", "في انتظار الرابط من جهازك"), Color.rgb(230, 235, 245), false);
+        welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
+                .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 235, 190), true);
+        root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
+        root.addView(welcomeStatusHeadingOverlay, new FrameLayout.LayoutParams(1, 1));
+        root.addView(welcomeStatusHintOverlay, new FrameLayout.LayoutParams(1, 1));
+        root.addView(welcomeRemembranceOverlay, new FrameLayout.LayoutParams(1, 1));
+        setEditableWelcomeLayersVisible(editableWelcomeArtwork);
         applySavedPortrait(welcomePortraitImage, true);
         String savedWelcomePortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                 .getString("welcome_portrait_uri", "");
@@ -2967,6 +2988,7 @@ public class MainActivity extends Activity {
         connectionPortText.setLongClickable(false);
         connectionPortText.setTextIsSelectable(false);
         root.addView(connectionCard, cardParams);
+        if (editableWelcomeArtwork) connectionCard.setVisibility(View.GONE);
 
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
         settingsHomeButton = makeText("⚙", 25, Color.rgb(244, 198, 91), true);
@@ -10061,7 +10083,8 @@ public class MainActivity extends Activity {
         imageControlsHandler.removeCallbacks(hideImageControlsRunnable);
         welcomeScreen.setVisibility(View.GONE);
         welcomeBackground.setVisibility(View.VISIBLE);
-        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.VISIBLE);
+        setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+        if (connectionCard != null) connectionCard.setVisibility(editableWelcomeArtwork ? View.GONE : View.VISIBLE);
         if (welcomePortraitFrame != null) {
             String savedPortrait = getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_portrait_uri", "");
             welcomePortraitFrame.setVisibility(savedPortrait == null || savedPortrait.isEmpty() ? View.GONE : View.VISIBLE);
@@ -10156,6 +10179,29 @@ public class MainActivity extends Activity {
         }
     }
 
+    private TextView createWelcomeTextLayer(String value, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextColor(color);
+        view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        view.setGravity(Gravity.CENTER);
+        view.setIncludeFontPadding(false);
+        view.setShadowLayer(dp(2), 0f, dp(1), Color.argb(150, 0, 0, 0));
+        view.setTextDirection(View.TEXT_DIRECTION_LOCALE);
+        view.setVisibility(editableWelcomeArtwork ? View.VISIBLE : View.GONE);
+        return view;
+    }
+
+    private void setEditableWelcomeLayersVisible(boolean visible) {
+        int state = visible ? View.VISIBLE : View.GONE;
+        if (welcomeBrandOverlay != null) welcomeBrandOverlay.setVisibility(state);
+        if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setVisibility(state);
+        if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setVisibility(state);
+        if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setVisibility(state);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(state);
+        if (connectionCard != null && visible) connectionCard.setVisibility(View.GONE);
+    }
+
     private android.graphics.RectF getWelcomeImageContentRect() {
         if (welcomeBackground == null || welcomeBackground.getDrawable() == null) return new android.graphics.RectF();
         android.graphics.drawable.Drawable drawable = welcomeBackground.getDrawable();
@@ -10190,9 +10236,30 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setLayoutParams(greetingParams);
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
+        // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .128f, .082f, .190f, .105f, .031f);
+        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .795f, .086f, .170f, .052f, .024f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .790f, .132f, .180f, .050f, .020f);
+        placeWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .255f, .681f, .490f, .112f, .050f);
+        placeWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .255f, .865f, .490f, .075f, .034f);
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (persistentBrandBadge != null) persistentBrandBadge.bringToFront();
+    }
+
+    private void placeWelcomeText(TextView view, int left, int top, float width, float height,
+                                  float x, float y, float w, float h, float fontScale) {
+        if (view == null) return;
+        int vw = Math.round(width * w), vh = Math.round(height * h);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(vw, vh);
+        params.gravity = Gravity.TOP | Gravity.LEFT;
+        view.setLayoutParams(params);
+        view.setX(left + width * x);
+        view.setY(top + height * y);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(10), width * fontScale));
+        view.setMaxLines(view == welcomeBrandOverlay ? 2 : 1);
+        view.setSingleLine(view != welcomeBrandOverlay);
+        view.setEllipsize(android.text.TextUtils.TruncateAt.END);
     }
 
     private void applySavedWelcomeElements() {
