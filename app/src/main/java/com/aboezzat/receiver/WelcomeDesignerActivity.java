@@ -13,10 +13,10 @@ import android.widget.*;
 /** TV-first direct editor: DPAD selects the visible home-screen element, OK edits it. */
 public class WelcomeDesignerActivity extends Activity {
  private static final int PICK_BG=4101,PICK_LARGE=4102,PICK_SMALL=4103;
- private static final int BG=0,SMALL=1,BRAND=2,SUBTITLE=3,STATUS=4,HINT=5,LARGE=6,GREETING=7,DHIKR=8;
- private final View[] targets=new View[9]; private int selected=BG;
+ private static final int BG=0,SMALL=1,BRAND=2,SUBTITLE=3,STATUS=4,HINT=5,LARGE=6,GREETING=7,DHIKR=8,WIFI=9,TV=10;
+ private final View[] targets=new View[11]; private int selected=BG;
  private FrameLayout root,art; private ImageView bg,large,small; private View greetingFrame;
- private TextView brand,subtitle,status,hint,greeting,dhikr;
+ private TextView brand,subtitle,status,hint,greeting,dhikr; private View wifiIcon,tvIcon;
  private SharedPreferences design,receiver;
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
 
@@ -45,6 +45,14 @@ public class WelcomeDesignerActivity extends Activity {
   if(params!=null&&params.height!=height){params.height=height;art.setLayoutParams(params);}
   art.post(this::layoutTargets);
  }
+ private static class SymbolView extends View {
+  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private final boolean wifi;
+  SymbolView(Activity c,boolean isWifi){super(c);wifi=isWifi;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();paint.setColor(0xffffd071);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(2,w*.045f));paint.setStrokeCap(Paint.Cap.ROUND);
+   if(wifi){float cx=w/2f,cy=h*.78f,r=w*.40f;for(int n=3;n>=1;n--){float rr=r*n/3f;RectF oval=new RectF(cx-rr,cy-rr,cx+rr,cy+rr);c.drawArc(oval,225,90,false,paint);}paint.setStyle(Paint.Style.FILL);c.drawCircle(cx,cy,w*.055f,paint);}
+   else{RectF frame=new RectF(w*.08f,h*.12f,w*.92f,h*.78f);c.drawRoundRect(frame,w*.09f,h*.09f,paint);c.drawLine(w*.5f,h*.79f,w*.5f,h*.91f,paint);c.drawLine(w*.32f,h*.92f,w*.68f,h*.92f,paint);}
+  }
+ }
  private void buildTargets(){
   large=image(true);small=image(false);
   brand=makeText(design.getString("brand_text","Abo Ezzat"),0xfff7c452,true);
@@ -54,7 +62,8 @@ public class WelcomeDesignerActivity extends Activity {
   greeting=makeText(receiver.getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
   greetingFrame=new View(this); GradientDrawable welcomeFrame=new GradientDrawable(); welcomeFrame.setColor(0x120b2c55); welcomeFrame.setCornerRadius(dp(12)); welcomeFrame.setStroke(dp(3),0xffffd071); greetingFrame.setBackground(welcomeFrame); art.addView(greetingFrame);
   dhikr=makeText(design.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
-  targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;
+  wifiIcon=new SymbolView(this,true); art.addView(wifiIcon); tvIcon=new SymbolView(this,false); art.addView(tvIcon);
+  targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;targets[WIFI]=wifiIcon;targets[TV]=tvIcon;
   for(int i=1;i<targets.length;i++){final int index=i;View v=targets[i];v.setFocusable(true);v.setFocusableInTouchMode(true);v.setOnClickListener(w->{select(index);editSelected();});
    if(index==SMALL||index==LARGE)v.setOnLongClickListener(w->{select(index);removeSelectedImage();return true;});
    v.setOnKeyListener((w,k,e)->handleKey(e));}
@@ -78,12 +87,14 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private void layoutTargets(){
   if(art==null||art.getWidth()==0||art.getHeight()==0)return;
-  place(large,.342f,.120f,.310f,.310f,.034f);
-  place(small,.034f,.055f,.055f,.098f,.02f);
-  place(brand,.132f,.086f,.180f,.070f,.033f);
-  place(subtitle,.156f,.145f,.145f,.035f,.018f);
-  place(status,.795f,.086f,.170f,.052f,.024f);
-  place(hint,.790f,.132f,.180f,.050f,.020f);
+  place(large,.340f,.105f,.320f,.340f,.034f);
+  place(tvIcon,.030f,.050f,.095f,.150f,0f);
+  place(small,.043f,.066f,.069f,.108f,.020f);
+  place(brand,.135f,.075f,.190f,.075f,.032f);
+  place(subtitle,.153f,.145f,.165f,.040f,.018f);
+  place(wifiIcon,.700f,.065f,.075f,.105f,0f);
+  place(status,.775f,.060f,.205f,.060f,.019f);
+  place(hint,.775f,.120f,.205f,.065f,.017f);
   place(greetingFrame,.255f,.681f,.490f,.112f,0f);
   place(greeting,.255f,.681f,.490f,.112f,.050f);
   place(dhikr,.255f,.865f,.490f,.075f,.034f);
@@ -93,14 +104,14 @@ public class WelcomeDesignerActivity extends Activity {
  private void place(View v,float x,float y,float w,float h,float font){
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(Math.max(1,Math.round(art.getWidth()*w)),Math.max(1,Math.round(art.getHeight()*h)));
   p.gravity=Gravity.TOP|Gravity.LEFT;v.setLayoutParams(p);v.setX(art.getWidth()*x);v.setY(art.getHeight()*y);
-  if(v instanceof TextView){((TextView)v).setTextSize(0,Math.max(dp(10),art.getWidth()*font));((TextView)v).setSingleLine(true);((TextView)v).setEllipsize(android.text.TextUtils.TruncateAt.END);}
+  if(v instanceof TextView){((TextView)v).setTextSize(0,Math.max(dp(10),art.getWidth()*font));TextView tv=(TextView)v;if(v==status||v==hint){tv.setSingleLine(false);tv.setMaxLines(2);tv.setEllipsize(android.text.TextUtils.TruncateAt.END);}else{tv.setSingleLine(true);tv.setEllipsize(android.text.TextUtils.TruncateAt.END);}}
  }
  private void moveSelection(int keyCode){
   if(art==null)return;
   View current=targets[selected];float cx=current==art?art.getWidth()/2f:current.getX()+current.getWidth()/2f;
   float cy=current==art?art.getHeight()/2f:current.getY()+current.getHeight()/2f;
   int best=-1;double bestScore=Double.MAX_VALUE;
-  for(int i=1;i<targets.length;i++){
+  for(int i=0;i<targets.length;i++){
    View candidate=targets[i];if(i==selected||candidate.getVisibility()!=View.VISIBLE)continue;
    float dx=candidate.getX()+candidate.getWidth()/2f-cx;
    float dy=candidate.getY()+candidate.getHeight()/2f-cy;
