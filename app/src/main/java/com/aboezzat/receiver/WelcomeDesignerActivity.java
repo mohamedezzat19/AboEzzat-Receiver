@@ -121,7 +121,7 @@ public class WelcomeDesignerActivity extends Activity {
   final boolean[] fired={false};final float[] down={0f,0f};
   final Runnable openBackgroundPicker=()->{fired[0]=true;pick(BG);};
   stage.setOnTouchListener((v,e)->{
-   if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){fired[0]=false;down[0]=e.getRawX();down[1]=e.getRawY();handler.removeCallbacks(openBackgroundPicker);handler.postDelayed(openBackgroundPicker,5000L);return true;}
+   if(e.getAction()==android.view.MotionEvent.ACTION_DOWN){fired[0]=false;down[0]=e.getRawX();down[1]=e.getRawY();handler.removeCallbacks(openBackgroundPicker);handler.postDelayed(openBackgroundPicker,650L);return true;}
    if(e.getAction()==android.view.MotionEvent.ACTION_MOVE){float dx=e.getRawX()-down[0],dy=e.getRawY()-down[1];if((dx*dx+dy*dy)>dp(18)*dp(18))handler.removeCallbacks(openBackgroundPicker);return true;}
    if(e.getAction()==android.view.MotionEvent.ACTION_UP||e.getAction()==android.view.MotionEvent.ACTION_CANCEL){handler.removeCallbacks(openBackgroundPicker);return true;}
    return true;
