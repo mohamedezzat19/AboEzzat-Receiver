@@ -16,7 +16,7 @@ public class WelcomeDesignerActivity extends Activity {
  private static final int BG=0,SMALL=1,BRAND=2,SUBTITLE=3,STATUS=4,HINT=5,LARGE=6,GREETING=7,DHIKR=8,WIFI=9,TV=10;
  private final View[] targets=new View[11]; private int selected=BG;
  private FrameLayout root,art; private ImageView bg,large,small; private View greetingFrame;
- private TextView brand,subtitle,status,hint,greeting,dhikr; private View wifiIcon,tvIcon;
+ private TextView brand,subtitle,status,hint,greeting,dhikr; private View wifiIcon,tvIcon,greetingOrnament,dhikrOrnament;
  private SharedPreferences design,receiver;
  private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
 
@@ -45,6 +45,14 @@ public class WelcomeDesignerActivity extends Activity {
   if(params!=null&&params.height!=height){params.height=height;art.setLayoutParams(params);}
   art.post(this::layoutTargets);
  }
+ private static class OrnamentView extends View {
+  private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  OrnamentView(Activity c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight();p.setColor(0xffffd071);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,w*.003f));p.setStrokeCap(Paint.Cap.ROUND);
+   for(int side=0;side<2;side++){c.save();if(side==1){c.scale(-1,1,w/2f,h/2f);}Path curl=new Path();curl.moveTo(w*.20f,h*.55f);curl.cubicTo(w*.10f,h*.52f,w*.08f,h*.30f,w*.16f,h*.28f);curl.cubicTo(w*.22f,h*.26f,w*.24f,h*.42f,w*.18f,h*.45f);c.drawPath(curl,p);
+    p.setStyle(Paint.Style.FILL);for(int n=0;n<3;n++){float x=w*(.105f+n*.035f),y=h*(.30f+n*.105f);c.save();c.rotate(-35+n*20,x,y);RectF leaf=new RectF(x-w*.018f,y-h*.045f,x+w*.018f,y+h*.045f);c.drawOval(leaf,p);c.restore();}p.setStyle(Paint.Style.STROKE);c.restore();}
+  }
+ }
  private static class SymbolView extends View {
   private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG); private final boolean wifi;
   SymbolView(Activity c,boolean isWifi){super(c);wifi=isWifi;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
@@ -62,7 +70,7 @@ public class WelcomeDesignerActivity extends Activity {
   greeting=makeText(receiver.getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
   greetingFrame=new View(this); GradientDrawable welcomeFrame=new GradientDrawable(); welcomeFrame.setColor(0x120b2c55); welcomeFrame.setCornerRadius(dp(12)); welcomeFrame.setStroke(dp(3),0xffffd071); greetingFrame.setBackground(welcomeFrame); art.addView(greetingFrame);
   dhikr=makeText(design.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
-  wifiIcon=new SymbolView(this,true); art.addView(wifiIcon); tvIcon=new SymbolView(this,false); art.addView(tvIcon);
+  wifiIcon=new SymbolView(this,true); art.addView(wifiIcon); tvIcon=new SymbolView(this,false); art.addView(tvIcon); greetingOrnament=new OrnamentView(this); art.addView(greetingOrnament); dhikrOrnament=new OrnamentView(this); art.addView(dhikrOrnament);
   targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;targets[WIFI]=wifiIcon;targets[TV]=tvIcon;
   for(int i=1;i<targets.length;i++){final int index=i;View v=targets[i];v.setFocusable(true);v.setFocusableInTouchMode(true);v.setOnClickListener(w->{select(index);editSelected();});
    if(index==SMALL||index==LARGE)v.setOnLongClickListener(w->{select(index);removeSelectedImage();return true;});
@@ -95,9 +103,13 @@ public class WelcomeDesignerActivity extends Activity {
   place(wifiIcon,.700f,.065f,.075f,.105f,0f);
   place(status,.775f,.060f,.205f,.060f,.019f);
   place(hint,.775f,.120f,.205f,.065f,.017f);
+  place(greetingOrnament,.235f,.665f,.530f,.145f,0f);
   place(greetingFrame,.255f,.681f,.490f,.112f,0f);
   place(greeting,.255f,.681f,.490f,.112f,.050f);
+  place(dhikrOrnament,.245f,.850f,.510f,.105f,0f);
   place(dhikr,.255f,.865f,.490f,.075f,.034f);
+  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
+  tvIcon.bringToFront(); small.bringToFront();
   greetingFrame.bringToFront(); greeting.bringToFront();
   for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();
  }
