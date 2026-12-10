@@ -14,8 +14,8 @@ import android.widget.*;
 /** TV-first direct editor: DPAD selects the visible home-screen element, OK edits it. */
 public class WelcomeDesignerActivity extends Activity {
  private static final int PICK_BG=4101,PICK_LARGE=4102,PICK_SMALL=4103;
- private static final int BG=0,SMALL=1,BRAND=2,SUBTITLE=3,STATUS=4,HINT=5,LARGE=6,GREETING=7,DHIKR=8,WIFI=9,TV=10;
- private final View[] targets=new View[11]; private int selected=BG;
+ private static final int BG=0,SMALL=1,BRAND=2,SUBTITLE=3,STATUS=4,HINT=5,LARGE=6,GREETING=7,DHIKR=8;
+ private final View[] targets=new View[9]; private int selected=BG;
  private FrameLayout root,art; private ImageView bg,large,small; private View greetingFrame;
  private TextView brand,subtitle,status,hint,greeting,dhikr; private View wifiIcon,tvIcon,greetingOrnament,dhikrOrnament;
  private SharedPreferences design,receiver;
@@ -72,7 +72,7 @@ public class WelcomeDesignerActivity extends Activity {
   greetingFrame=new View(this); GradientDrawable welcomeFrame=new GradientDrawable(); welcomeFrame.setColor(0x120b2c55); welcomeFrame.setCornerRadius(dp(12)); welcomeFrame.setStroke(dp(3),0xffffd071); greetingFrame.setBackground(welcomeFrame); art.addView(greetingFrame);
   dhikr=makeText(design.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
   wifiIcon=new SymbolView(this,true); art.addView(wifiIcon); tvIcon=new SymbolView(this,false); art.addView(tvIcon); greetingOrnament=new OrnamentView(this); art.addView(greetingOrnament); dhikrOrnament=new OrnamentView(this); art.addView(dhikrOrnament);
-  targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;targets[WIFI]=wifiIcon;targets[TV]=tvIcon;
+  targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;
   for(int i=1;i<targets.length;i++){final int index=i;View v=targets[i];v.setFocusable(true);v.setFocusableInTouchMode(true);v.setOnClickListener(w->{select(index);editSelected();});
    if(index==SMALL||index==LARGE)v.setOnLongClickListener(w->{select(index);removeSelectedImage();return true;});
    v.setOnKeyListener((w,k,e)->handleKey(e));}
@@ -136,7 +136,7 @@ public class WelcomeDesignerActivity extends Activity {
  private void place(View v,float x,float y,float w,float h,float font){
   FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(Math.max(1,Math.round(art.getWidth()*w)),Math.max(1,Math.round(art.getHeight()*h)));
   p.gravity=Gravity.TOP|Gravity.LEFT;v.setLayoutParams(p);v.setX(art.getWidth()*x);v.setY(art.getHeight()*y);
-  if(v instanceof TextView){((TextView)v).setTextSize(0,Math.max(dp(10),art.getWidth()*font));TextView tv=(TextView)v;if(v==status||v==hint){tv.setSingleLine(false);tv.setMaxLines(2);tv.setEllipsize(android.text.TextUtils.TruncateAt.END);}else{tv.setSingleLine(true);tv.setEllipsize(android.text.TextUtils.TruncateAt.END);}}
+  if(v instanceof TextView){((TextView)v).setTextSize(0,Math.max(dp(10),art.getWidth()*font));TextView tv=(TextView)v;if(v==status||v==hint){tv.setSingleLine(true);tv.setMaxLines(1);tv.setEllipsize(null);}else{tv.setSingleLine(true);tv.setEllipsize(android.text.TextUtils.TruncateAt.END);}}
  }
  private void moveSelection(int keyCode){
   if(art==null)return;
@@ -183,7 +183,7 @@ public class WelcomeDesignerActivity extends Activity {
   }
   EditText input=new EditText(this);input.setText(store.getString(key,initial));input.setTextColor(Color.WHITE);input.setTextSize(18);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("تعديل الكتابة").setView(input)
-   .setPositiveButton("حفظ",(d,w)->{String value=input.getText().toString().trim();store.edit().putString(key,value).apply();((TextView)targets[index]).setText(value);targets[index].setVisibility(value.isEmpty()?View.GONE:View.VISIBLE);layoutTargets();select(index);})
+   .setPositiveButton("حفظ",(d,w)->{String value=input.getText().toString().trim();store.edit().putString(key,value).apply();((TextView)targets[index]).setText(value);targets[index].setVisibility(View.VISIBLE);layoutTargets();select(index);})
    .setNeutralButton("حذف",(d,w)->{store.edit().putString(key,"").apply();((TextView)targets[index]).setText("");targets[index].setVisibility(View.GONE);})
    .setNegativeButton("إلغاء",null).create();
   dialog.show();
@@ -192,7 +192,7 @@ public class WelcomeDesignerActivity extends Activity {
   boolean isLarge=selected==LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
   new AlertDialog.Builder(this).setMessage("حذف الصورة من شاشة الترحيب؟")
    .setPositiveButton("حذف",(d,w)->{SharedPreferences.Editor edit=receiver.edit().remove(prefix+"uri").remove(prefix+"rotation").remove(prefix+"zoom").remove(prefix+"pan_x").remove(prefix+"pan_y");
-   if(!isLarge)edit.putBoolean("brand_portrait_hidden",true);edit.apply();(isLarge?large:small).setImageDrawable(null);(isLarge?large:small).setVisibility(View.GONE);})
+   if(!isLarge)edit.putBoolean("brand_portrait_hidden",true);edit.apply();(isLarge?large:small).setImageDrawable(null);(isLarge?large:small).setVisibility(View.VISIBLE);})
    .setNegativeButton("إلغاء",null).show();
  }
  private void pick(int request){
