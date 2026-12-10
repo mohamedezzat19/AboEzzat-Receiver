@@ -602,20 +602,20 @@ public class MainActivity extends Activity {
 
     private String buildCompactQrDiagnostic(org.json.JSONObject entry) {
         StringBuilder out = new StringBuilder();
-        out.append("AboEzzat Receiver Diagnostic\\n")
-                .append("Time: ").append(entry.optLong("time")).append("\\n")
-                .append("Phase: ").append(entry.optString("phase", "unknown")).append("\\n")
-                .append("Reason: ").append(entry.optString("reason", "not available")).append("\\n")
-                .append("Version: ").append(entry.optString("version", "unknown")).append("\\n");
+        out.append("AboEzzat Receiver Diagnostic\n")
+                .append("Time: ").append(entry.optLong("time")).append("\n")
+                .append("Phase: ").append(entry.optString("phase", "unknown")).append("\n")
+                .append("Reason: ").append(entry.optString("reason", "not available")).append("\n")
+                .append("Version: ").append(entry.optString("version", "unknown")).append("\n");
         String requested = redactSensitiveUrl(entry.optString("requested_url", ""));
         if (requested.length() > 140) requested = requested.substring(0, 140) + "...";
-        if (!requested.isEmpty()) out.append("URL: ").append(requested).append("\\n");
+        if (!requested.isEmpty()) out.append("URL: ").append(requested).append("\n");
         String technical = entry.optString("technical_diagnostic", "");
         if (technical.length() > 420) technical = technical.substring(0, 420) + "...";
-        if (!technical.isEmpty()) out.append("HTTP/Player: ").append(technical).append("\\n");
+        if (!technical.isEmpty()) out.append("HTTP/Player: ").append(technical).append("\n");
         String intent = entry.optString("incoming_intent", "");
         if (intent.length() > 100) intent = intent.substring(0, 100) + "...";
-        if (!intent.isEmpty()) out.append("Input: ").append(intent).append("\\n");
+        if (!intent.isEmpty()) out.append("Input: ").append(intent).append("\n");
         out.append("Device: ").append(android.os.Build.MANUFACTURER).append(" ")
                 .append(android.os.Build.MODEL).append(" / Android ")
                 .append(android.os.Build.VERSION.RELEASE);
@@ -807,7 +807,7 @@ public class MainActivity extends Activity {
                         String version = info.versionName == null ? "غير معروف" : info.versionName;
                         long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
                         newReceiverDialogBuilder().setTitle("معلومات الريسيفر")
-                                .setMessage("AboEzzat Receiver\\nالإصدار: " + version + "\\nرقم البناء: " + code)
+                                .setMessage("AboEzzat Receiver\nالإصدار: " + version + "\nرقم البناء: " + code)
                                 .setPositiveButton("حسنًا", null).show();
                     } catch (Exception e) {
                         Toast.makeText(this, "تعذّر قراءة معلومات الإصدار", Toast.LENGTH_SHORT).show();
@@ -2349,7 +2349,7 @@ public class MainActivity extends Activity {
             String customBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
                     .getString("background", "");
             editableWelcomeArtwork = customBackground != null && !customBackground.isEmpty();
-            if (welcomeBrandOverlay != null) welcomeBrandOverlay.setText(cardPrefs.getString("brand_text", "Abo Ezzat\\nR E C E I V E R"));
+            if (welcomeBrandOverlay != null) welcomeBrandOverlay.setText(cardPrefs.getString("brand_text", "Abo Ezzat\nR E C E I V E R"));
             if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setText(cardPrefs.getString("status_heading", "جهاز الاستقبال جاهز"));
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
@@ -2825,7 +2825,7 @@ public class MainActivity extends Activity {
 
         // Editable text layers positioned from the original complete welcome artwork.
         welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
-                .getString("brand_text", "Abo Ezzat\\nR E C E I V E R"), Color.rgb(247, 196, 82), true);
+                .getString("brand_text", "Abo Ezzat\nR E C E I V E R"), Color.rgb(247, 196, 82), true);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
