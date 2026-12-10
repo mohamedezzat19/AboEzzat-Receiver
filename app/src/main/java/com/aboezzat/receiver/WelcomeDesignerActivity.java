@@ -13,14 +13,16 @@ import java.util.*;
 
 public class WelcomeDesignerActivity extends Activity {
  private static final int BG=4101, PHOTO=4102, LARGE_PHOTO=4103;
- private FrameLayout stage; private ImageView background, largePortraitPreview; private final ArrayList<JSONObject> items=new ArrayList<>();
+ private FrameLayout stage; private ImageView background, largePortraitPreview;
+ private TextView brandPreview,statusHeadingPreview,statusHintPreview,greetingPreview,remembrancePreview;
+ private final ArrayList<JSONObject> items=new ArrayList<>();
  private int selected=-1; private SharedPreferences prefs; private int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  private JSONObject make(String type,float x,float y,float w,float h){JSONObject o=new JSONObject();try{o.put("type",type);o.put("x",x);o.put("y",y);o.put("w",w);o.put("h",h);o.put("style",0);o.put("coordSpace",1);o.put("text",type.equals("text")?"اكتب النص هنا":"");}catch(Exception ignored){}return o;}
  @Override public void onCreate(Bundle b){super.onCreate(b);prefs=getSharedPreferences("welcome_designer",0);
   LinearLayout page=new LinearLayout(this);page.setOrientation(1);page.setBackgroundColor(Color.rgb(7,17,35));
   LinearLayout topTools=new LinearLayout(this);topTools.setOrientation(1);topTools.setPadding(dp(3),dp(2),dp(3),dp(2));
   LinearLayout topOne=toolRow(topTools),topTwo=toolRow(topTools);
-  button(topOne,"إطار +",v->add("frame"));button(topOne,"نص +",v->add("text"));button(topOne,"الصورة الكبيرة",v->pick(LARGE_PHOTO));button(topOne,"الخلفية",v->pick(BG));button(topOne,"الترحيب",v->editGreeting());
+  button(topOne,"إطار +",v->add("frame"));button(topOne,"نص +",v->add("text"));button(topOne,"الصورة الكبيرة",v->pick(LARGE_PHOTO));button(topOne,"الخلفية",v->pick(BG));button(topOne,"نصوص الشاشة",v->editWelcomeTexts());
   button(topTwo,"الاسم +",v->addPresetText("أبو عزت",.30f,.705f,.40f,.085f,30,0xffffd36a));button(topTwo,"الذكر +",v->addPresetText("سبحان الله وبحمده سبحان الله العظيم",.20f,.865f,.60f,.075f,22,0xffffe7ad));button(topTwo,"بطاقة الاتصال",v->showCardOptions());button(topTwo,"حذف",v->showDeleteOptions());button(topTwo,"قوالبي",v->showTemplates());button(topTwo,"حفظ",v->save());
   page.addView(topTools,new LinearLayout.LayoutParams(-1,dp(104)));
   stage=new FrameLayout(this);stage.setBackgroundColor(Color.BLACK);background=new ImageView(this);background.setScaleType(ImageView.ScaleType.FIT_CENTER);stage.addView(background,new FrameLayout.LayoutParams(-1,-1));
@@ -28,6 +30,16 @@ public class WelcomeDesignerActivity extends Activity {
   android.graphics.drawable.GradientDrawable portraitClip=new android.graphics.drawable.GradientDrawable();portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);portraitClip.setColor(Color.TRANSPARENT);
   largePortraitPreview.setBackground(portraitClip);largePortraitPreview.setClipToOutline(true);stage.addView(largePortraitPreview,new FrameLayout.LayoutParams(1,1));
   page.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
+  brandPreview=previewText(prefs.getString("brand_text","Abo Ezzat\\nR E C E I V E R"),0xfff7c452,true);
+  statusHeadingPreview=previewText(prefs.getString("status_heading","جهاز الاستقبال جاهز"),Color.WHITE,true);
+  statusHintPreview=previewText(prefs.getString("status_hint","في انتظار الرابط من جهازك"),0xffe6ebf5,false);
+  greetingPreview=previewText(getSharedPreferences("receiver_settings",0).getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
+  remembrancePreview=previewText(prefs.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
+  stage.addView(brandPreview,new FrameLayout.LayoutParams(1,1));
+  stage.addView(statusHeadingPreview,new FrameLayout.LayoutParams(1,1));
+  stage.addView(statusHintPreview,new FrameLayout.LayoutParams(1,1));
+  stage.addView(greetingPreview,new FrameLayout.LayoutParams(1,1));
+  stage.addView(remembrancePreview,new FrameLayout.LayoutParams(1,1));
   LinearLayout bottomTools=new LinearLayout(this);bottomTools.setOrientation(1);bottomTools.setPadding(dp(3),dp(2),dp(3),dp(2));
   LinearLayout bottomOne=toolRow(bottomTools),bottomTwo=toolRow(bottomTools);
   button(bottomOne,"شكل الإطار",v->changeStyle());button(bottomOne,"تغيير صورة الإطار",v->pick(PHOTO));button(bottomOne,"تعديل النص",v->editText());
@@ -67,7 +79,25 @@ public class WelcomeDesignerActivity extends Activity {
    .setPositiveButton("تطبيق وحفظ",(dialog,which)->{float scale=.7f+size.getProgress()*.01f;prefs.edit().putFloat("card_text_scale",scale).putInt("card_text_palette",colors.getSelectedItemPosition()).apply();toast("تم حفظ تنسيق البطاقة");})
    .setNegativeButton("إلغاء",null).show();
  }
- private void editGreeting(){EditText e=new EditText(this);e.setText(getSharedPreferences("receiver_settings",0).getString("welcome_greeting_override","أهلاً بك يا أبو عزت"));new AlertDialog.Builder(this).setTitle("نص الترحيب").setView(e).setPositiveButton("حفظ",(d,w)->{getSharedPreferences("receiver_settings",0).edit().putString("welcome_greeting_override",e.getText().toString()).apply();Toast.makeText(this,"تم حفظ نص الترحيب",0).show();}).setNegativeButton("إلغاء",null).show();}
+ private TextView previewText(String value,int color,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextColor(color);t.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));t.setGravity(Gravity.CENTER);t.setIncludeFontPadding(false);t.setShadowLayer(dp(2),0,dp(1),0x96000000);return t;}
+ private void editWelcomeTexts(){
+  String[] labels={"اسم التطبيق بجوار التلفزيون","عنوان الحالة بجوار الواي فاي","السطر الثاني بجوار الواي فاي","عبارة الترحيب","الذكر أسفل الشاشة"};
+  String[] keys={"brand_text","status_heading","status_hint","welcome_greeting_override","remembrance_text"};
+  String[] defaults={"Abo Ezzat\\nR E C E I V E R","جهاز الاستقبال جاهز","في انتظار الرابط من جهازك","أهلاً بك يا أبو عزت","سبحان الله وبحمده سبحان الله العظيم"};
+  new AlertDialog.Builder(this).setTitle("تعديل كتابات الشاشة").setItems(labels,(d,n)->{
+   SharedPreferences target=n==3?getSharedPreferences("receiver_settings",0):prefs;
+   EditText field=new EditText(this);field.setText(target.getString(keys[n],defaults[n]));
+   new AlertDialog.Builder(this).setTitle(labels[n]).setView(field).setPositiveButton("حفظ",(dd,ww)->{
+    target.edit().putString(keys[n],field.getText().toString()).apply();
+    if(n==3)greetingPreview.setText(field.getText().toString());
+    else if(n==0)brandPreview.setText(field.getText().toString());
+    else if(n==1)statusHeadingPreview.setText(field.getText().toString());
+    else if(n==2)statusHintPreview.setText(field.getText().toString());
+    else remembrancePreview.setText(field.getText().toString());
+    toast("تم حفظ النص بشكل مستقل");
+   }).setNegativeButton("إلغاء",null).show();
+  }).show();
+ }
  private void editText(){if(selected<0||selected>=items.size()||!"text".equals(items.get(selected).optString("type"))){toast("اختار إطار نص أولاً");return;}EditText e=new EditText(this);e.setText(items.get(selected).optString("text"));new AlertDialog.Builder(this).setTitle("تعديل النص").setView(e).setPositiveButton("حفظ",(d,w)->{try{items.get(selected).put("text",e.getText().toString());render();save();}catch(Exception ignored){}}).setNegativeButton("إلغاء",null).show();}
  private void changeStyle(){if(selected<0||selected>=items.size()||!"frame".equals(items.get(selected).optString("type"))){toast("اختار إطار صورة أولاً");return;}String[] names={"ذهبي دائري","ذهبي مربع","ذهبي بحواف دائرية","فضي دائري","بسيط بدون زخرفة"};new AlertDialog.Builder(this).setTitle("شكل الإطار").setItems(names,(d,n)->{try{items.get(selected).put("style",n);render();save();}catch(Exception ignored){}}).show();}
  private void changeTextSize(){if(selected<0||selected>=items.size()||!"text".equals(items.get(selected).optString("type"))){toast("اختار نصاً أولاً");return;}final String[] sizes={"صغير","متوسط","كبير","كبير جداً"};new AlertDialog.Builder(this).setTitle("حجم النص").setItems(sizes,(d,n)->{try{items.get(selected).put("textSize",new int[]{16,21,28,36}[n]);render();save();}catch(Exception ignored){}}).show();}
@@ -91,7 +121,18 @@ public class WelcomeDesignerActivity extends Activity {
  private void updateLargePortraitPreview(){if(stage==null||largePortraitPreview==null||background==null)return;stage.post(()->{android.graphics.RectF a=imageRect();if(a.width()<=0||a.height()<=0)return;// The reference artwork is 1344x756. These normalized bounds target the clear inner aperture,
   // leaving the gold ring and the lower-left floral ornament unobstructed.
   int d=Math.round(a.width()*.310f);FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(d,d);p.gravity=Gravity.TOP|Gravity.LEFT;largePortraitPreview.setLayoutParams(p);
-  largePortraitPreview.setX(a.left+a.width()*.342f);largePortraitPreview.setY(a.top+a.height()*.120f);String uri=getSharedPreferences("receiver_settings",0).getString("welcome_portrait_uri","");largePortraitPreview.setVisibility(uri.isEmpty()?View.GONE:View.VISIBLE);if(!uri.isEmpty())try{largePortraitPreview.setImageURI(Uri.parse(uri));largePortraitPreview.setRotation(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_rotation",0f));float zoom=getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_zoom",1f);largePortraitPreview.setScaleX(zoom);largePortraitPreview.setScaleY(zoom);float panScale=d/(float)dp(220);largePortraitPreview.setTranslationX(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_pan_x",0f)*panScale);largePortraitPreview.setTranslationY(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_pan_y",0f)*panScale);}catch(Exception ignored){largePortraitPreview.setVisibility(View.GONE);}});}
+  largePortraitPreview.setX(a.left+a.width()*.342f);largePortraitPreview.setY(a.top+a.height()*.120f);String uri=getSharedPreferences("receiver_settings",0).getString("welcome_portrait_uri","");largePortraitPreview.setVisibility(uri.isEmpty()?View.GONE:View.VISIBLE);if(!uri.isEmpty())try{largePortraitPreview.setImageURI(Uri.parse(uri));largePortraitPreview.setRotation(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_rotation",0f));float zoom=getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_zoom",1f);largePortraitPreview.setScaleX(zoom);largePortraitPreview.setScaleY(zoom);float panScale=d/(float)dp(220);largePortraitPreview.setTranslationX(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_pan_x",0f)*panScale);largePortraitPreview.setTranslationY(getSharedPreferences("receiver_settings",0).getFloat("welcome_portrait_pan_y",0f)*panScale);}catch(Exception ignored){largePortraitPreview.setVisibility(View.GONE);}updateEditableTextPreview(a);});}
+
+ private void updateEditableTextPreview(android.graphics.RectF a){
+  placePreviewText(brandPreview,a,.128f,.082f,.190f,.105f,.031f,2);
+  placePreviewText(statusHeadingPreview,a,.795f,.086f,.170f,.052f,.024f,1);
+  placePreviewText(statusHintPreview,a,.790f,.132f,.180f,.050f,.020f,1);
+  placePreviewText(greetingPreview,a,.255f,.681f,.490f,.112f,.050f,1);
+  placePreviewText(remembrancePreview,a,.255f,.865f,.490f,.075f,.034f,1);
+ }
+ private void placePreviewText(TextView v,android.graphics.RectF a,float x,float y,float w,float h,float fs,int lines){
+  if(v==null)return;FrameLayout.LayoutParams p=new FrameLayout.LayoutParams(Math.round(a.width()*w),Math.round(a.height()*h));p.gravity=Gravity.TOP|Gravity.LEFT;v.setLayoutParams(p);v.setX(a.left+a.width()*x);v.setY(a.top+a.height()*y);v.setTextSize(TypedValue.COMPLEX_UNIT_PX,Math.max(dp(10),a.width()*fs));v.setMaxLines(lines);v.setSingleLine(lines==1);v.setEllipsize(android.text.TextUtils.TruncateAt.END);v.bringToFront();
+ }
  private android.graphics.RectF imageRect(){if(background==null||background.getDrawable()==null)return new android.graphics.RectF();int iw=background.getDrawable().getIntrinsicWidth(),ih=background.getDrawable().getIntrinsicHeight(),vw=stage.getWidth(),vh=stage.getHeight();if(iw<=0||ih<=0||vw<=0||vh<=0)return new android.graphics.RectF();float s=Math.min(vw/(float)iw,vh/(float)ih),w=iw*s,h=ih*s;return new android.graphics.RectF((vw-w)/2f,(vh-h)/2f,(vw+w)/2f,(vh+h)/2f);}
  private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
  private void render(){
