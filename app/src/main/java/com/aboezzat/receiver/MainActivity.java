@@ -134,6 +134,7 @@ public class MainActivity extends Activity {
     private ImageView welcomePortraitImage;
     private TextView welcomeGreetingOverlay;
     private TextView welcomeBrandOverlay;
+    private TextView welcomeBrandTvIconOverlay;
     private TextView welcomeBrandSubtitleOverlay;
     private TextView welcomeStatusHeadingOverlay;
     private TextView welcomeStatusHintOverlay;
@@ -2588,14 +2589,20 @@ public class MainActivity extends Activity {
 
     private void keepPersistentBrandBadgeOnTop() {
         if (persistentBrandBadge != null && root != null) {
-            // During video playback, the portrait follows the native player controls.
-            // Outside video playback it remains visible as before.
-            boolean videoPlayerActive = playerView != null
-                    && playerView.getVisibility() == View.VISIBLE;
+            // The small portrait follows the active media controls for video and still images.
+            // It is hidden during media playback whenever the controls are hidden, and also
+            // stays off browser surfaces where there is no matching media controller.
+            boolean videoActive = playerView != null && playerView.getVisibility() == View.VISIBLE;
+            boolean imageActive = imageView != null && imageView.getVisibility() == View.VISIBLE;
+            boolean browserActive = (fallbackWebView != null && fallbackWebView.getVisibility() == View.VISIBLE)
+                    || (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE);
+            boolean mediaSurfaceActive = videoActive || imageActive || browserActive;
+            boolean matchingControlsVisible = videoActive ? playerControllerVisible
+                    : imageActive && imageControlsVisible;
             boolean smallPortraitHidden = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getBoolean("brand_portrait_hidden", false);
-            persistentBrandBadge.setVisibility(
-                    !smallPortraitHidden && (!videoPlayerActive || playerControllerVisible) ? View.VISIBLE : View.GONE);
+            persistentBrandBadge.setVisibility(!smallPortraitHidden
+                    && (!mediaSurfaceActive || matchingControlsVisible) ? View.VISIBLE : View.GONE);
             if (persistentBrandBadge.getVisibility() == View.VISIBLE) {
                 persistentBrandBadge.bringToFront();
             }
@@ -2861,6 +2868,8 @@ public class MainActivity extends Activity {
         // Editable text layers positioned from the original complete welcome artwork.
         welcomeBrandOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_text", "Abo Ezzat"), Color.rgb(247, 196, 82), true);
+        welcomeBrandTvIconOverlay = createWelcomeTextLayer("▣", Color.rgb(247, 196, 82), true);
+        welcomeBrandTvIconOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         welcomeBrandSubtitleOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("brand_subtitle", "R E C E I V E R"), Color.rgb(232, 236, 245), false);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -2873,6 +2882,7 @@ public class MainActivity extends Activity {
         welcomeRemembranceOverlay.setPadding(dp(12), dp(5), dp(12), dp(5));
         welcomeRemembranceOverlay.setBackground(createWelcomeLuxuryPanel());
         root.addView(welcomeBrandOverlay, new FrameLayout.LayoutParams(1, 1));
+        root.addView(welcomeBrandTvIconOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeBrandSubtitleOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeStatusHeadingOverlay, new FrameLayout.LayoutParams(1, 1));
         root.addView(welcomeStatusHintOverlay, new FrameLayout.LayoutParams(1, 1));
@@ -8728,6 +8738,7 @@ public class MainActivity extends Activity {
         if (imagePreviousControl != null) imagePreviousControl.setAlpha(receivedImageIndex > 0 ? 1f : 0.45f);
         if (imageNextControl != null) imageNextControl.setAlpha(receivedImageIndex >= 0 && receivedImageIndex < receivedImageQueue.size() - 1 ? 1f : 0.45f);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
+        keepPersistentBrandBadgeOnTop();
     }
 
     private String qualityLabel(int height) {
@@ -10254,6 +10265,7 @@ public class MainActivity extends Activity {
 
     private void setEditableWelcomeLayersVisible(boolean visible) {
         setWelcomeTextLayerVisibility(welcomeBrandOverlay, visible);
+        setWelcomeTextLayerVisibility(welcomeBrandTvIconOverlay, visible);
         setWelcomeTextLayerVisibility(welcomeBrandSubtitleOverlay, visible);
         setWelcomeTextLayerVisibility(welcomeStatusHeadingOverlay, visible);
         setWelcomeTextLayerVisibility(welcomeStatusHintOverlay, visible);
@@ -10324,6 +10336,8 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
         placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .132f, .086f, .180f, .070f, .033f);
+        // The TV mark sits beside the Abo Ezzat title, not over the separate small portrait badge.
+        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .316f, .087f, .025f, .055f, .026f);
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .156f, .145f, .145f, .035f, .018f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .795f, .086f, .170f, .052f, .024f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .790f, .132f, .180f, .050f, .020f);
@@ -10332,6 +10346,7 @@ public class MainActivity extends Activity {
         welcomePortraitFrame.bringToFront();
         welcomeGreetingOverlay.bringToFront();
         if (welcomeBrandOverlay != null) welcomeBrandOverlay.bringToFront();
+        if (welcomeBrandTvIconOverlay != null) welcomeBrandTvIconOverlay.bringToFront();
         if (welcomeBrandSubtitleOverlay != null) welcomeBrandSubtitleOverlay.bringToFront();
         if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.bringToFront();
         if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.bringToFront();
