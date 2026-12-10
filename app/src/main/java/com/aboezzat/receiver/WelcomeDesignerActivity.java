@@ -99,12 +99,12 @@ public class WelcomeDesignerActivity extends Activity {
   float portraitHeight=.320f*art.getWidth()/Math.max(1f,art.getHeight());
   place(large,.340f,.075f,.320f,portraitHeight,.034f);
   place(small,.043f,.066f,.069f,.108f,.020f);
-  place(brand,.135f,.075f,.180f,.075f,.032f);
-  place(subtitle,.153f,.145f,.145f,.040f,.018f);
-  place(tvIcon,.316f,.084f,.038f,.060f,.012f);
-  place(wifiIcon,.700f,.065f,.075f,.105f,0f);
-  place(status,.755f,.080f,.235f,.052f,.016f);
-  place(hint,.735f,.126f,.255f,.060f,.014f);
+  place(brand,.145f,.112f,.180f,.070f,.031f);
+  place(subtitle,.166f,.169f,.145f,.035f,.017f);
+  place(tvIcon,.092f,.116f,.042f,.054f,.010f);
+  place(wifiIcon,.910f,.142f,.070f,.098f,0f);
+  place(status,.755f,.125f,.235f,.052f,.015f);
+  place(hint,.735f,.174f,.255f,.060f,.014f);
   fitSingleLine(status,art.getWidth()*.205f);
   fitSingleLine(hint,art.getWidth()*.255f);
   fitSingleLine(brand,art.getWidth()*.190f);
