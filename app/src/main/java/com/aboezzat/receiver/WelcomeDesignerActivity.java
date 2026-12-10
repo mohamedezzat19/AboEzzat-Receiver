@@ -42,7 +42,9 @@ public class WelcomeDesignerActivity extends Activity {
   greeting=makeText(receiver.getString("welcome_greeting_override","أهلاً بك يا أبو عزت"),0xfff4c65b,true);
   dhikr=makeText(design.getString("remembrance_text","سبحان الله وبحمده سبحان الله العظيم"),0xffffebbe,true);
   targets[BG]=art;targets[SMALL]=small;targets[BRAND]=brand;targets[SUBTITLE]=subtitle;targets[STATUS]=status;targets[HINT]=hint;targets[LARGE]=large;targets[GREETING]=greeting;targets[DHIKR]=dhikr;
-  for(int i=1;i<targets.length;i++){final int index=i;View v=targets[i];v.setFocusable(true);v.setFocusableInTouchMode(true);v.setOnClickListener(w->{select(index);editSelected();});v.setOnKeyListener((w,k,e)->handleKey(e));}
+  for(int i=1;i<targets.length;i++){final int index=i;View v=targets[i];v.setFocusable(true);v.setFocusableInTouchMode(true);v.setOnClickListener(w->{select(index);editSelected();});
+   if(index==SMALL||index==LARGE)v.setOnLongClickListener(w->{select(index);removeSelectedImage();return true;});
+   v.setOnKeyListener((w,k,e)->handleKey(e));}
   loadPhoto(large,true);loadPhoto(small,false);
  }
  private ImageView image(boolean isLarge){
@@ -59,6 +61,7 @@ public class WelcomeDesignerActivity extends Activity {
   if(k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_DOWN){select((selected+1)%targets.length);return true;}
   if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP){select((selected+targets.length-1)%targets.length);return true;}
   if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER||k==KeyEvent.KEYCODE_NUMPAD_ENTER){editSelected();return true;}
+  if(k==KeyEvent.KEYCODE_DEL||k==KeyEvent.KEYCODE_FORWARD_DEL||k==KeyEvent.KEYCODE_BACKSPACE){if(selected==SMALL||selected==LARGE){removeSelectedImage();return true;}}
   if(k==KeyEvent.KEYCODE_BACK){finish();return true;}return false;
  }
  private void layoutTargets(){
@@ -106,6 +109,12 @@ public class WelcomeDesignerActivity extends Activity {
    .setNeutralButton("حذف",(d,w)->{store.edit().putString(key,"").apply();((TextView)targets[index]).setText("");targets[index].setVisibility(View.GONE);})
    .setNegativeButton("إلغاء",null).create();
   dialog.show();
+ }
+ private void removeSelectedImage(){
+  boolean isLarge=selected==LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
+  new AlertDialog.Builder(this).setMessage("حذف الصورة من شاشة الترحيب؟")
+   .setPositiveButton("حذف",(d,w)->{receiver.edit().remove(prefix+"uri").remove(prefix+"rotation").remove(prefix+"zoom").remove(prefix+"pan_x").remove(prefix+"pan_y").apply();(isLarge?large:small).setImageDrawable(null);(isLarge?large:small).setVisibility(View.GONE);})
+   .setNegativeButton("إلغاء",null).show();
  }
  private void pick(int request){
   Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.addCategory(Intent.CATEGORY_OPENABLE);i.setType("image/*");
