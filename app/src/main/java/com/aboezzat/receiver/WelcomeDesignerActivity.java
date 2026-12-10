@@ -69,8 +69,7 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private boolean handleKey(KeyEvent e){
   if(e.getAction()!=KeyEvent.ACTION_DOWN)return false;int k=e.getKeyCode();
-  if(k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_DOWN){moveSelection(1);return true;}
-  if(k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP){moveSelection(-1);return true;}
+  if(k==KeyEvent.KEYCODE_DPAD_RIGHT||k==KeyEvent.KEYCODE_DPAD_DOWN||k==KeyEvent.KEYCODE_DPAD_LEFT||k==KeyEvent.KEYCODE_DPAD_UP){moveSelection(k);return true;}
   if(k==KeyEvent.KEYCODE_DPAD_CENTER||k==KeyEvent.KEYCODE_ENTER||k==KeyEvent.KEYCODE_NUMPAD_ENTER){editSelected();return true;}
   if(k==KeyEvent.KEYCODE_DEL||k==KeyEvent.KEYCODE_FORWARD_DEL){if(selected==SMALL||selected==LARGE){removeSelectedImage();return true;}}
   if(k==KeyEvent.KEYCODE_BACK){finish();return true;}return false;
@@ -92,12 +91,24 @@ public class WelcomeDesignerActivity extends Activity {
   p.gravity=Gravity.TOP|Gravity.LEFT;v.setLayoutParams(p);v.setX(art.getWidth()*x);v.setY(art.getHeight()*y);
   if(v instanceof TextView){((TextView)v).setTextSize(0,Math.max(dp(10),art.getWidth()*font));((TextView)v).setSingleLine(true);((TextView)v).setEllipsize(android.text.TextUtils.TruncateAt.END);}
  }
- private void moveSelection(int direction){
-  int candidate=selected;
-  for(int i=0;i<targets.length;i++){
-   candidate=(candidate+direction+targets.length)%targets.length;
-   if(candidate==BG||targets[candidate].getVisibility()==View.VISIBLE){select(candidate);return;}
+ private void moveSelection(int keyCode){
+  if(art==null)return;
+  View current=targets[selected];float cx=current==art?art.getWidth()/2f:current.getX()+current.getWidth()/2f;
+  float cy=current==art?art.getHeight()/2f:current.getY()+current.getHeight()/2f;
+  int best=-1;double bestScore=Double.MAX_VALUE;
+  for(int i=1;i<targets.length;i++){
+   View candidate=targets[i];if(i==selected||candidate.getVisibility()!=View.VISIBLE)continue;
+   float dx=candidate.getX()+candidate.getWidth()/2f-cx;
+   float dy=candidate.getY()+candidate.getHeight()/2f-cy;
+   float primary,cross;
+   if(keyCode==KeyEvent.KEYCODE_DPAD_RIGHT){if(dx<=dp(4))continue;primary=dx;cross=Math.abs(dy);}
+   else if(keyCode==KeyEvent.KEYCODE_DPAD_LEFT){if(dx>=-dp(4))continue;primary=-dx;cross=Math.abs(dy);}
+   else if(keyCode==KeyEvent.KEYCODE_DPAD_DOWN){if(dy<=dp(4))continue;primary=dy;cross=Math.abs(dx);}
+   else {if(dy>=-dp(4))continue;primary=-dy;cross=Math.abs(dx);}
+   double score=primary+cross*1.65;
+   if(score<bestScore){bestScore=score;best=i;}
   }
+  if(best>=0)select(best);
  }
  private void select(int index){
   if(index!=BG&&targets[index].getVisibility()!=View.VISIBLE){moveSelection(1);return;}
