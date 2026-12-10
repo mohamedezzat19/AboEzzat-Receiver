@@ -111,7 +111,7 @@ public class WelcomeDesignerActivity extends Activity {
   if(best>=0)select(best);
  }
  private void select(int index){
-  if(index!=BG&&targets[index].getVisibility()!=View.VISIBLE){moveSelection(1);return;}
+  if(index!=BG&&targets[index].getVisibility()!=View.VISIBLE)return;
   selected=index;
   for(int i=1;i<targets.length;i++){
    View v=targets[i];boolean active=i==selected;GradientDrawable glow=new GradientDrawable();
