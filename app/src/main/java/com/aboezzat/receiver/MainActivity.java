@@ -2577,8 +2577,10 @@ public class MainActivity extends Activity {
             // Outside video playback it remains visible as before.
             boolean videoPlayerActive = playerView != null
                     && playerView.getVisibility() == View.VISIBLE;
+            boolean smallPortraitHidden = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                    .getBoolean("brand_portrait_hidden", false);
             persistentBrandBadge.setVisibility(
-                    !videoPlayerActive || playerControllerVisible ? View.VISIBLE : View.GONE);
+                    !smallPortraitHidden && (!videoPlayerActive || playerControllerVisible) ? View.VISIBLE : View.GONE);
             if (persistentBrandBadge.getVisibility() == View.VISIBLE) {
                 persistentBrandBadge.bringToFront();
             }
@@ -10506,7 +10508,11 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
         String savedUri = prefs.getString(prefix + "uri", "");
         if (savedUri == null || savedUri.isEmpty()) {
-            if (!welcomePortrait) target.setImageResource(R.drawable.app_icon);
+            if (!welcomePortrait) {
+                target.setImageResource(R.drawable.app_icon);
+                boolean hidden = prefs.getBoolean("brand_portrait_hidden", false);
+                if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(hidden ? View.GONE : View.VISIBLE);
+            }
             return;
         }
         try {
