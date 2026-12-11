@@ -59,6 +59,7 @@
         </receiver>
 
         <activity android:name=".WelcomeDesignerActivity" android:exported="false" />
+        <activity android:name=".OverlayHudEditorActivity" android:exported="false" />
 
         <activity
             android:name=".MainActivity"
