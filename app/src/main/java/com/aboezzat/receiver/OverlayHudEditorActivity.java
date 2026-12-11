@@ -3,6 +3,10 @@ package com.aboezzat.receiver;
 import android.app.Activity;
 import android.content.SharedPreferences;
 import android.graphics.Color;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -68,8 +72,9 @@ public class OverlayHudEditorActivity extends Activity {
         preview.setBackgroundColor(Color.rgb(3, 12, 32));
 
         ImageView background = new ImageView(this);
-        background.setImageResource(R.drawable.welcome_background);
         background.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        background.setAdjustViewBounds(true);
+        loadCurrentWelcomeBackground(background);
         preview.addView(background, new FrameLayout.LayoutParams(-1, -1));
 
         renderer = new OverlayHudRenderer(this);
@@ -84,6 +89,32 @@ public class OverlayHudEditorActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1.85f));
 
         setContentView(page);
+    }
+
+    private void loadCurrentWelcomeBackground(ImageView target) {
+        SharedPreferences design = getSharedPreferences("welcome_designer", MODE_PRIVATE);
+        String asset = design.getString("background_asset", "");
+        String uri = design.getString("background", "");
+
+        if (asset != null && !asset.isEmpty()) {
+            try (java.io.InputStream input = getAssets().open("welcome_backgrounds/" + asset)) {
+                Bitmap bitmap = BitmapFactory.decodeStream(input);
+                if (bitmap != null) {
+                    target.setImageDrawable(new BitmapDrawable(getResources(), bitmap));
+                    return;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
+        if (uri != null && !uri.isEmpty()) {
+            try {
+                target.setImageURI(Uri.parse(uri));
+                if (target.getDrawable() != null) return;
+            } catch (Exception ignored) {
+            }
+        }
+        target.setImageResource(R.drawable.welcome_background);
     }
 
     private void toggleHomeDesign() {
