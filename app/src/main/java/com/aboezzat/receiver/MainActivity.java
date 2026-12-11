@@ -10525,10 +10525,11 @@ public class MainActivity extends Activity {
                     android.graphics.Shader.TileMode.CLAMP));
             canvas.drawRoundRect(r, d(15), d(15), paint);
             paint.setShader(null);
-            paint.setStrokeWidth(d(0.85f));
-            paint.setColor(0xFFFFE8A7);
-            android.graphics.RectF inner = new RectF(r.left + d(6), r.top + d(6), r.right - d(6), r.bottom - d(6));
-            canvas.drawRoundRect(inner, d(10), d(10), paint);
+            // Remove the redundant thin inner outline. Use a continuous gold botanical
+            // arabesque around the outside edge instead of a second plain frame.
+            WelcomeFloralFrameDrawable arabesque = new WelcomeFloralFrameDrawable(density, 1);
+            arabesque.setBounds(b);
+            arabesque.draw(canvas);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(d(1.35f));
             // Restrained corner flourishes: refined, balanced, and scaled with the label.
