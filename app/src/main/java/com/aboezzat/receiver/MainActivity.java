@@ -2824,25 +2824,25 @@ public class MainActivity extends Activity {
         // The portrait is a separate circular layer over the portrait aperture in
         // welcome_background.png. This keeps the original artwork and gold frame intact.
         welcomePortraitFrame = new FrameLayout(this);
+        // The outer frame must NOT clip its own ornament. Clip only the photo inside it.
+        welcomePortraitFrame.setBackgroundColor(Color.TRANSPARENT);
+        welcomePortraitFrame.setClipToOutline(false);
+        welcomePortraitFrame.setForeground(new WelcomeFloralFrameDrawable(
+                getResources().getDisplayMetrics().density, 0));
+        FrameLayout portraitPhotoClip = new FrameLayout(this);
         android.graphics.drawable.GradientDrawable portraitClip = new android.graphics.drawable.GradientDrawable();
         portraitClip.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         portraitClip.setColor(Color.TRANSPARENT);
-        welcomePortraitFrame.setBackground(portraitClip);
-        welcomePortraitFrame.setClipToOutline(true);
-        // A single gold edge; the leafy wreath follows the exact circular photo boundary.
-        android.graphics.drawable.GradientDrawable outerPortraitRing = new android.graphics.drawable.GradientDrawable();
-        outerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        outerPortraitRing.setColor(Color.TRANSPARENT);
-        outerPortraitRing.setStroke(dp(4), Color.rgb(196, 137, 48));
-        // A single outer gold leafy garland replaces both plain circular outlines.
-        welcomePortraitFrame.setForeground(new WelcomeFloralFrameDrawable(
-                getResources().getDisplayMetrics().density, 0));
-        welcomePortraitImage = new ImageView(this);
-        welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        portraitPhotoClip.setBackground(portraitClip);
+        portraitPhotoClip.setClipToOutline(true);
         FrameLayout.LayoutParams portraitImageParams = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-        portraitImageParams.setMargins(dp(7), dp(7), dp(7), dp(7));
-        welcomePortraitFrame.addView(welcomePortraitImage, portraitImageParams);
+        portraitImageParams.setMargins(dp(22), dp(22), dp(22), dp(22));
+        welcomePortraitImage = new ImageView(this);
+        welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        portraitPhotoClip.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        welcomePortraitFrame.addView(portraitPhotoClip, portraitImageParams);
         welcomePortraitFrame.setVisibility(View.GONE);
         root.addView(welcomePortraitFrame, new FrameLayout.LayoutParams(1, 1));
         welcomeBackground.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
@@ -2881,7 +2881,7 @@ public class MainActivity extends Activity {
         welcomeStatusHeadingOverlay.setCompoundDrawablesRelative(wifiGlyph, null, null, null);
         welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(5));
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
-                .getString("status_hint", "في انتظار الرابط من جهازك..."), Color.rgb(230, 235, 245), false);
+                .getString("status_hint", "في انتظار الرابط من جهازك الصغير..."), Color.rgb(230, 235, 245), false);
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"), Color.rgb(255, 218, 133), true);
         welcomeRemembranceOverlay.setShadowLayer(dp(3), 0, dp(2), Color.BLACK);
@@ -10330,7 +10330,10 @@ public class MainActivity extends Activity {
 
     private void setWelcomeTextLayerVisibility(TextView layer, boolean artworkVisible) {
         if (layer == null) return;
-        layer.setVisibility(artworkVisible && layer.getText() != null && layer.getText().length() > 0
+        boolean hasDrawableArtwork = layer == welcomeBrandTvIconOverlay
+                && layer.getBackground() != null;
+        boolean hasText = layer.getText() != null && layer.getText().length() > 0;
+        layer.setVisibility(artworkVisible && (hasText || hasDrawableArtwork)
                 ? View.VISIBLE : View.GONE);
     }
 
@@ -10374,7 +10377,7 @@ public class MainActivity extends Activity {
         placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .098f, .113f, .046f, .060f, .024f);
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .155f, .169f, .190f, .035f, .015f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .125f, .235f, .052f, .019f);
-        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .174f, .255f, .060f, .015f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .720f, .164f, .285f, .078f, .017f);
         placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .755f, .112f, .50f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         // Keep artwork ordering inside the Home layer only; never promote Home
@@ -10486,27 +10489,36 @@ public class MainActivity extends Activity {
             float scale=Math.max(.65f,Math.min(1.35f,Math.min(b.width(),b.height())/d(120)));
             if(style==0){
                 float cx=b.exactCenterX(),cy=b.exactCenterY(),rx=b.width()*.475f,ry=b.height()*.475f;
-                for(int i=0;i<72;i++){
-                    double a=Math.PI*2*i/64d;
-                    float x=cx+(float)Math.cos(a)*rx,y=cy+(float)Math.sin(a)*ry;
+                // A broad embossed gold rim under a dense branching leafy wreath.
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(d(4.2f)*scale);
+                paint.setColor(0xFFD39A32);
+                c.drawOval(new RectF(cx-rx,cy-ry,cx+rx,cy+ry),paint);
+                paint.setStrokeWidth(d(1.35f)*scale);
+                paint.setColor(0xFFFFE6A0);
+                c.drawOval(new RectF(cx-rx+d(3),cy-ry+d(3),cx+rx-d(3),cy+ry-d(3)),paint);
+                for(int i=0;i<88;i++){
+                    double a=Math.PI*2*i/88d;
+                    float x=cx+(float)Math.cos(a)*(rx-d(2));
+                    float y=cy+(float)Math.sin(a)*(ry-d(2));
                     float tangent=(float)(a*180d/Math.PI)+90f;
-                    sprig(c,x,y,tangent+(i%2==0?42:-42),scale*.78f);
+                    sprig(c,x,y,tangent+(i%2==0?48:-48),scale*1.18f);
                 }
                 return;
             }
             float inset=d(7),l=b.left+inset,t=b.top+inset,r=b.right-inset,bot=b.bottom-inset;
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.2f)*scale);paint.setColor(0xFFD7A13C);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(3.2f)*scale);paint.setColor(0xFFD39A32);
             Path vine=new Path();vine.moveTo(l,t+d(12));vine.cubicTo(l+d(26),t-d(5),r-d(26),t-d(5),r,t+d(12));
             vine.lineTo(r,bot-d(12));vine.cubicTo(r-d(26),bot+d(5),l+d(26),bot+d(5),l,bot-d(12));c.drawPath(vine,paint);
-            int count= Math.max(8,Math.min(22,(int)(b.width()/d(22))));
+            int count= Math.max(12,Math.min(34,(int)(b.width()/d(15))));
             for(int i=0;i<=count;i++){
                 float x=l+(r-l)*i/count;
-                sprig(c,x,t+d(3),90,scale*.68f);sprig(c,x,bot-d(3),-90,scale*.68f);
+                sprig(c,x,t+d(3),90,scale*1.02f);sprig(c,x,bot-d(3),-90,scale*1.02f);
             }
             int sideCount=Math.max(3,Math.min(10,(int)(b.height()/d(22))));
             for(int i=1;i<sideCount;i++){
                 float y=t+(bot-t)*i/sideCount;
-                sprig(c,l+d(3),y,0,scale*.65f);sprig(c,r-d(3),y,180,scale*.65f);
+                sprig(c,l+d(3),y,0,scale*.98f);sprig(c,r-d(3),y,180,scale*.98f);
             }
             // The lower edge carries the richer, hanging gold arabesque accent.
             lowerOrnament(c,(l+r)/2f,bot-d(1),scale*.9f);
