@@ -10376,7 +10376,7 @@ public class MainActivity extends Activity {
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .155f, .169f, .190f, .035f, .015f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .125f, .235f, .052f, .019f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .174f, .255f, .060f, .015f);
-        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .720f, .112f, .50f, .043f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .755f, .112f, .50f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         // Keep artwork ordering inside the Home layer only; never promote Home
         // siblings above the video PlayerView.
