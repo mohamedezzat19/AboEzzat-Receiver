@@ -134,7 +134,10 @@ public class WelcomeDesignerActivity extends Activity {
    c.drawOval(-sx,-sy,sx,sy,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.65f));p.setColor(0xffffe7a0);
    c.drawLine(0,-sy*.72f,0,sy*.72f,p);c.restore();
   }
-  private void flower(Canvas c,float x,float y,float scale){\n   c.save();c.translate(x,y);for(int i=0;i<8;i++){c.save();c.rotate(i*45);p.setStyle(Paint.Style.FILL);p.setColor((i%2==0)?0xffd7a348:0xfff0ca70);c.drawOval(-2.2f*scale,-8f*scale,2.2f*scale,-2.5f*scale,p);c.restore();}p.setColor(0xffffe7a0);c.drawCircle(0,0,2.3f*scale,p);c.restore();\n  }\n  private void curl(Canvas c,float x,float y,float sx,float sy){
+  private void flower(Canvas c,float x,float y,float scale){
+   c.save();c.translate(x,y);for(int i=0;i<8;i++){c.save();c.rotate(i*45);p.setStyle(Paint.Style.FILL);p.setColor((i%2==0)?0xffd7a348:0xfff0ca70);c.drawOval(-2.2f*scale,-8f*scale,2.2f*scale,-2.5f*scale,p);c.restore();}p.setColor(0xffffe7a0);c.drawCircle(0,0,2.3f*scale,p);c.restore();
+  }
+  private void curl(Canvas c,float x,float y,float sx,float sy){
    c.save();c.translate(x,y);c.scale(sx,sy);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,getResources().getDisplayMetrics().density*1.3f));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xffffd978);
    Path q=new Path();q.moveTo(0,18);q.cubicTo(1,7,10,1,22,0);q.cubicTo(15,1,13,11,6,12);q.cubicTo(1,12,1,6,7,6);c.drawPath(q,p);
    leaf(c,11,5,38,2.2f,5f);leaf(c,7,13,-42,2.2f,5f);
