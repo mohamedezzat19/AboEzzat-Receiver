@@ -10448,179 +10448,105 @@ public class MainActivity extends Activity {
     /** Gold Islamic arabesque foliage and blossoms for portrait and text frames. */
     /** Gold leafy Islamic ornamental garland. No pink flowers or inner rings. */
     private static final class WelcomeFloralFrameDrawable extends android.graphics.drawable.Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float density;
-        private final int style;
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density; private final int style;
         WelcomeFloralFrameDrawable(float density,int style){this.density=density;this.style=style;}
         private float d(float v){return v*density;}
-        private void leaf(Canvas c,float x,float y,float angle,float scale){
-            c.save();c.rotate(angle,x,y);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFD49A2F);
-            RectF r=new RectF(x-d(3.5f)*scale,y-d(11f)*scale,x+d(3.5f)*scale,y+d(1.5f)*scale);
-            c.drawOval(r,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.0f)*scale);
-            paint.setColor(0xFFFFE7A0);
-            c.drawLine(x,y-d(9f)*scale,x,y,paint);
-            c.restore();
-        }
-        private void sprig(Canvas c,float x,float y,float angle,float scale){
-            c.save();c.rotate(angle,x,y);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.8f)*scale);
-            paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(0xFFD5A03A);
-            Path p=new Path();p.moveTo(-d(17)*scale,d(13)*scale);
-            p.cubicTo(-d(8)*scale,d(7)*scale,d(3)*scale,-d(5)*scale,d(17)*scale,-d(15)*scale);
-            c.drawPath(p,paint);
-            leaf(c,-d(9)*scale,d(7)*scale,-52,scale);
-            leaf(c,-d(2)*scale,d(1)*scale,48,scale*1.08f);
-            leaf(c,d(6)*scale,-d(6)*scale,-48,scale);
-            leaf(c,d(13)*scale,-d(12)*scale,42,scale*.92f);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFFFD77E);
-            c.drawCircle(d(17)*scale,-d(15)*scale,d(1.8f)*scale,paint);
-            c.restore();
-        }
-        private void lowerOrnament(Canvas c,float cx,float y,float scale){
-            c.save();c.translate(cx,y);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.3f)*scale);
-            paint.setColor(0xFFE0B24F);paint.setStrokeCap(Paint.Cap.ROUND);
-            Path p=new Path();p.moveTo(-d(58)*scale,0);
-            p.cubicTo(-d(34)*scale,-d(2)*scale,-d(24)*scale,d(15)*scale,0,d(18)*scale);
-            p.cubicTo(d(24)*scale,d(15)*scale,d(34)*scale,-d(2)*scale,d(58)*scale,0);
-            c.drawPath(p,paint);
-            sprig(c,-d(34)*scale,d(3)*scale,-24,scale*.9f);
-            sprig(c,d(34)*scale,d(3)*scale,204,scale*.9f);
-            Path diamond=new Path();diamond.moveTo(0,-d(7)*scale);diamond.lineTo(d(6)*scale,0);
-            diamond.lineTo(0,d(7)*scale);diamond.lineTo(-d(6)*scale,0);diamond.close();
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFFFD77E);c.drawPath(diamond,paint);
-            c.restore();
-        }
-        @Override public void draw(Canvas c){
-            Rect b=getBounds();if(b.width()<=0||b.height()<=0)return;
-            float scale=style==0?Math.max(1.05f,Math.min(2.15f,Math.min(b.width(),b.height())/d(105))):Math.max(.95f,Math.min(1.75f,Math.min(b.height(),d(88))/d(42)));
-            if(style==0){
-                float cx=b.exactCenterX(),cy=b.exactCenterY(),rx=b.width()*.475f,ry=b.height()*.475f;
-                // A broad embossed gold rim under a dense branching leafy wreath.
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(d(8.0f)*scale);
-                paint.setColor(0xFFD39A32);
-                c.drawOval(new RectF(cx-rx,cy-ry,cx+rx,cy+ry),paint);
-                paint.setStrokeWidth(d(1.8f)*scale);
-                paint.setColor(0xFFFFE6A0);
-                c.drawOval(new RectF(cx-rx+d(1.4f),cy-ry+d(1.4f),cx+rx-d(1.4f),cy+ry-d(1.4f)),paint);
-                for(int i=0;i<76;i++){
-                    double a=Math.PI*2*i/76d;
-                    float x=cx+(float)Math.cos(a)*(rx-d(2));
-                    float y=cy+(float)Math.sin(a)*(ry-d(2));
-                    float tangent=(float)(a*180d/Math.PI)+90f;
-                    sprig(c,x,y,tangent+(i%2==0?38:-38),scale*1.32f);
-                }
-                return;
-            }
-            float inset=d(7),l=b.left+inset,t=b.top+inset,r=b.right-inset,bot=b.bottom-inset;
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(5.4f)*scale);paint.setColor(0xFFD39A32);
-            Path vine=new Path();vine.moveTo(l,t+d(12));vine.cubicTo(l+d(26),t-d(5),r-d(26),t-d(5),r,t+d(12));
-            vine.lineTo(r,bot-d(12));vine.cubicTo(r-d(26),bot+d(5),l+d(26),bot+d(5),l,bot-d(12));c.drawPath(vine,paint);
-            int count= Math.max(12,Math.min(42,(int)(b.width()/d(12))));
-            for(int i=0;i<=count;i++){
-                float x=l+(r-l)*i/count;
-                sprig(c,x,t+d(3),90,scale*1.12f);sprig(c,x,bot-d(3),-90,scale*1.12f);
-            }
-            int sideCount=Math.max(3,Math.min(10,(int)(b.height()/d(22))));
-            for(int i=1;i<sideCount;i++){
-                float y=t+(bot-t)*i/sideCount;
-                sprig(c,l+d(3),y,0,scale*1.10f);sprig(c,r-d(3),y,180,scale*1.10f);
-            }
-            // The lower edge carries the richer, hanging gold arabesque accent.
-            lowerOrnament(c,(l+r)/2f,bot-d(1),scale*1.12f);
-        }
-        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
-        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
-        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-    }
-
-    /** One outer gold frame with a leafy garland and a richer lower arabesque. */
-    private static final class WelcomeOrnamentPanelDrawable extends android.graphics.drawable.Drawable {
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final float density;
-        WelcomeOrnamentPanelDrawable(float density){this.density=density;}
-        private float d(float v){return v*density;}
-        private void corner(Canvas c,float x,float y,float sx,float sy){
-            c.save();c.translate(x,y);c.scale(sx,sy);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(d(1.7f));paint.setColor(0xFFFFD978);
-            Path curl=new Path();curl.moveTo(0,d(17));
-            curl.cubicTo(d(1),d(7),d(5),d(2),d(17),0);
-            curl.cubicTo(d(12),d(8),d(9),d(11),d(0),d(17));
-            c.drawPath(curl,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFFFD978);
-            c.drawCircle(d(2),d(16),d(2.1f),paint);
-            sprig(c,d(12),d(10),-42,0.78f);
-            c.restore();
-        }
-        private void sprig(Canvas c,float x,float y,float angle,float scale){
-            c.save();c.rotate(angle,x,y);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.35f)*scale);
-            paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(0xFFD6A13A);
-            Path stem=new Path();stem.moveTo(-d(9)*scale,d(7)*scale);
-            stem.cubicTo(-d(3)*scale,d(3)*scale,d(3)*scale,-d(3)*scale,d(10)*scale,-d(8)*scale);
-            c.drawPath(stem,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFD6A13A);
-            c.drawOval(new RectF(x-d(3)*scale,y-d(7)*scale,x+d(1)*scale,y-d(1)*scale),paint);
-            c.drawOval(new RectF(x+d(1)*scale,y-d(3)*scale,x+d(7)*scale,y+d(1)*scale),paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(.65f)*scale);paint.setColor(0xFFFFE7A0);
-            c.drawLine(x-d(1)*scale,y-d(6)*scale,x,y-d(2)*scale,paint);
-            c.restore();
+        private void leaf(Canvas canvas,float x,float y,float angle,float size){
+            canvas.save();canvas.translate(x,y);canvas.rotate(angle);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xFFD6A13A);
+            canvas.drawOval(new RectF(-d(2.2f)*size,-d(6.5f)*size,d(2.2f)*size,d(1.5f)*size),p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(.65f)*size);p.setColor(0xFFFFE8A5);
+            canvas.drawLine(0,-d(5.5f)*size,0,d(.7f)*size,p);canvas.restore();
         }
         @Override public void draw(Canvas canvas){
             Rect b=getBounds();if(b.width()<=0||b.height()<=0)return;
-            float d=density;
-            RectF fill=new RectF(b.left+d*5,b.top+d*5,b.right-d*5,b.bottom-d*5);
-            paint.setShader(new android.graphics.LinearGradient(fill.left,fill.top,fill.right,fill.bottom,
-                    new int[]{0xD9091A30,0xE51B304B,0xD9091A30},null,android.graphics.Shader.TileMode.CLAMP));
-            paint.setStyle(Paint.Style.FILL);canvas.drawRect(fill,paint);paint.setShader(null);
-            float inset=d*8;
-            RectF frame=new RectF(b.left+inset,b.top+inset,b.right-inset,b.bottom-inset);
-            // Crisp rectangular gold frame: straight edges, never pill-shaped or rounded.
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeJoin(Paint.Join.MITER);
-            paint.setStrokeWidth(d*3.2f);paint.setColor(0xFFD49A32);
-            canvas.drawRect(frame,paint);
-            paint.setStrokeWidth(d*.9f);paint.setColor(0xFFFFE6A0);
-            canvas.drawRect(new RectF(frame.left+d*2,frame.top+d*2,frame.right-d*2,frame.bottom-d*2),paint);
-            // Small, separated leafy branches keep the center clear for readable text.
-            int across=Math.max(3,Math.min(9,(int)(frame.width()/d(34))));
-            for(int i=1;i<across;i++){
-                float x=frame.left+frame.width()*i/across;
-                sprig(canvas,x,frame.top+d*2,90,0.82f);
-                sprig(canvas,x,frame.bottom-d*2,-90,0.82f);
+            if(style==0){
+                float cx=b.exactCenterX(),cy=b.exactCenterY();
+                float radius=Math.min(b.width(),b.height())*.5f-d(2);
+                // A clean, continuous double gold ring; the portrait opening stays unobstructed.
+                p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(5.5f));p.setColor(0xFFD39A32);
+                canvas.drawCircle(cx,cy,radius-d(1),p);
+                p.setStrokeWidth(d(1.25f));p.setColor(0xFFFFE8A5);
+                canvas.drawCircle(cx,cy,radius-d(5),p);
+                p.setStrokeWidth(d(1.0f));p.setColor(0xFFB98225);
+                canvas.drawCircle(cx,cy,radius-d(9),p);
+                // Small paired leaves sit in the outer decorative band, never over the photo.
+                float leafRadius=radius-d(15);
+                for(int i=0;i<32;i++){
+                    double angle=(Math.PI*2*i/32d)-Math.PI/2d;
+                    float x=cx+(float)Math.cos(angle)*leafRadius;
+                    float y=cy+(float)Math.sin(angle)*leafRadius;
+                    float tangent=(float)(angle*180d/Math.PI)+90f;
+                    leaf(canvas,x,y,tangent-34f,.68f);
+                    leaf(canvas,x,y,tangent+34f,.68f);
+                }
+                return;
             }
-            int sides=Math.max(1,Math.min(4,(int)(frame.height()/d(34))));
-            for(int i=1;i<=sides;i++){
-                float y=frame.top+frame.height()*i/(sides+1);
-                sprig(canvas,frame.left+d*2,y,0,0.82f);
-                sprig(canvas,frame.right-d*2,y,180,0.82f);
-            }
-            corner(canvas,frame.left,frame.top,1,1);
-            corner(canvas,frame.right,frame.top,-1,1);
-            corner(canvas,frame.left,frame.bottom,1,-1);
-            corner(canvas,frame.right,frame.bottom,-1,-1);
-            // A decorative arabesque flourish centered under the text.
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d*1.35f);
-            paint.setColor(0xFFFFD978);
-            Path flourish=new Path();
-            float cx=frame.centerX(),fy=frame.bottom-d*1.5f;
-            flourish.moveTo(cx-d*42,fy);
-            flourish.cubicTo(cx-d*25,fy-d*8,cx-d*15,fy+d*7,cx,fy+d*8);
-            flourish.cubicTo(cx+d*15,fy+d*7,cx+d*25,fy-d*8,cx+d*42,fy);
-            canvas.drawPath(flourish,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFFFD978);
-            canvas.drawCircle(cx,fy+d*5,d*2,paint);
+            // Rectangular panel variant: restrained linear border and corner leaves.
+            float inset=d(5);RectF r=new RectF(b.left+inset,b.top+inset,b.right-inset,b.bottom-inset);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(2.2f));p.setColor(0xFFD39A32);
+            canvas.drawRect(r,p);p.setStrokeWidth(d(.8f));p.setColor(0xFFFFE8A5);
+            canvas.drawRect(new RectF(r.left+d(2),r.top+d(2),r.right-d(2),r.bottom-d(2)),p);
+            float[][] corners={{r.left+ d(4),r.top+d(4),45},{r.right-d(4),r.top+d(4),135},
+                    {r.left+d(4),r.bottom-d(4),-45},{r.right-d(4),r.bottom-d(4),-135}};
+            for(float[] q:corners){leaf(canvas,q[0],q[1],q[2],.72f);leaf(canvas,q[0],q[1],q[2]+75,.62f);}
         }
-        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
-        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
+        @Override public void setAlpha(int alpha){p.setAlpha(alpha);invalidateSelf();}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);invalidateSelf();}
         @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
 
-    private android.graphics.drawable.Drawable createWelcomeLuxuryPanel() {
+    private static final class WelcomeOrnamentPanelDrawable extends android.graphics.drawable.Drawable {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);private final float density;
+        WelcomeOrnamentPanelDrawable(float density){this.density=density;}
+        private float d(float v){return v*density;}
+        private void leaf(Canvas c,float x,float y,float angle,float size){
+            c.save();c.translate(x,y);c.rotate(angle);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xFFD6A13A);
+            c.drawOval(new RectF(-d(2)*size,-d(6)*size,d(2)*size,d(1)*size),p);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(.65f)*size);p.setColor(0xFFFFE8A5);
+            c.drawLine(0,-d(5)*size,0,0,p);c.restore();
+        }
+        private void corner(Canvas c,float x,float y,float sx,float sy){
+            c.save();c.translate(x,y);c.scale(sx,sy);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1.4f));p.setStrokeCap(Paint.Cap.ROUND);
+            p.setColor(0xFFFFD978);Path curl=new Path();curl.moveTo(0,d(13));
+            curl.cubicTo(d(2),d(5),d(6),d(2),d(14),0);curl.cubicTo(d(10),d(6),d(7),d(10),0,d(13));
+            c.drawPath(curl,p);leaf(c,d(9),d(7),-42,.8f);leaf(c,d(5),d(11),-72,.68f);c.restore();
+        }
+        @Override public void draw(Canvas canvas){
+            Rect b=getBounds();if(b.width()<=0||b.height()<=0)return;
+            RectF fill=new RectF(b.left+d(4),b.top+d(4),b.right-d(4),b.bottom-d(4));
+            p.setShader(new android.graphics.LinearGradient(fill.left,fill.top,fill.right,fill.bottom,
+                    new int[]{0xE5091A30,0xF01B304B,0xE5091A30},null,android.graphics.Shader.TileMode.CLAMP));
+            p.setStyle(Paint.Style.FILL);canvas.drawRect(fill,p);p.setShader(null);
+            // Square-corner rectangular frame; no oval, capsule or curved outer contour.
+            RectF frame=new RectF(b.left+d(5),b.top+d(5),b.right-d(5),b.bottom-d(5));
+            p.setStyle(Paint.Style.STROKE);p.setStrokeJoin(Paint.Join.MITER);
+            p.setStrokeWidth(d(2.7f));p.setColor(0xFFD39A32);canvas.drawRect(frame,p);
+            p.setStrokeWidth(d(.8f));p.setColor(0xFFFFE8A5);
+            canvas.drawRect(new RectF(frame.left+d(2),frame.top+d(2),frame.right-d(2),frame.bottom-d(2)),p);
+            // Four compact corner flourishes, kept inside the frame band.
+            corner(canvas,frame.left+d(2),frame.top+d(2),1,1);
+            corner(canvas,frame.right-d(2),frame.top+d(2),-1,1);
+            corner(canvas,frame.left+d(2),frame.bottom-d(2),1,-1);
+            corner(canvas,frame.right-d(2),frame.bottom-d(2),-1,-1);
+            // A single fine arabesque centered on the lower border, not across the lettering.
+            float cx=frame.centerX(),y=frame.bottom-d(1);
+            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1.1f));p.setColor(0xFFFFD978);
+            Path flourish=new Path();flourish.moveTo(cx-d(28),y);
+            flourish.cubicTo(cx-d(18),y-d(5),cx-d(9),y+d(4),cx,y+d(4));
+            flourish.cubicTo(cx+d(9),y+d(4),cx+d(18),y-d(5),cx+d(28),y);
+            canvas.drawPath(flourish,p);
+            p.setStyle(Paint.Style.FILL);p.setColor(0xFFFFD978);canvas.drawCircle(cx,y+d(2),d(1.5f),p);
+        }
+        @Override public void setAlpha(int alpha){p.setAlpha(alpha);invalidateSelf();}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter){p.setColorFilter(filter);invalidateSelf();}
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+    }
+
+        private android.graphics.drawable.Drawable createWelcomeLuxuryPanel() {
         return new WelcomeOrnamentPanelDrawable(getResources().getDisplayMetrics().density);
     }
 
