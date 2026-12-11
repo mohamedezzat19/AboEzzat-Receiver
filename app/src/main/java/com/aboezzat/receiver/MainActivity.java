@@ -2842,7 +2842,10 @@ public class MainActivity extends Activity {
                 new android.graphics.drawable.Drawable[]{outerPortraitRing, innerPortraitRing});
         portraitRings.setLayerInset(0, dp(3), dp(3), dp(3), dp(3));
         portraitRings.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
-        welcomePortraitFrame.setForeground(portraitRings);
+        android.graphics.drawable.LayerDrawable portraitDecoration = new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[]{portraitRings,
+                        new WelcomeFloralFrameDrawable(getResources().getDisplayMetrics().density, 0)});
+        welcomePortraitFrame.setForeground(portraitDecoration);
         welcomePortraitImage = new ImageView(this);
         welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
         welcomePortraitFrame.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
@@ -2857,7 +2860,7 @@ public class MainActivity extends Activity {
         String welcomeGreetingOverride = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                 .getString("welcome_greeting_override", "");
         welcomeGreetingOverlay.setText(welcomeGreetingOverride.isEmpty()
-                ? "أهلاً بك يا أبو عزت" : welcomeGreetingOverride);
+                ? "أهلاً بك يا أبو آدم" : welcomeGreetingOverride);
         welcomeGreetingOverlay.setVisibility(editableWelcomeArtwork && !welcomeGreetingOverlay.getText().toString().isEmpty() ? View.VISIBLE : View.GONE);
         welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
@@ -10260,7 +10263,7 @@ public class MainActivity extends Activity {
         view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         view.setGravity(Gravity.CENTER);
         view.setIncludeFontPadding(false);
-        view.setPadding(dp(12), dp(5), dp(12), dp(5));
+        view.setPadding(dp(6), dp(2), dp(6), dp(2));
         view.setShadowLayer(dp(2), 0f, dp(1), Color.argb(150, 0, 0, 0));
         view.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         view.setVisibility(editableWelcomeArtwork ? View.VISIBLE : View.GONE);
@@ -10352,14 +10355,14 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
-        int diameter = Math.round(image.width() * 0.338f);
+        int diameter = Math.round(image.width() * 0.355f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
         // Match the editor preview to the approved 1344x756 artwork's clear inner aperture.
         welcomePortraitFrame.setX(left + image.width() * 0.328f);
-        welcomePortraitFrame.setY(top + image.height() * 0.106f);
+        welcomePortraitFrame.setY(top + image.height() * 0.075f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
@@ -10369,13 +10372,13 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
-        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .151f, .112f, .180f, .070f, .031f);
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .112f, .215f, .070f, .029f);
         // A drawn TV pictogram, aligned immediately beside the brand title.
         placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .098f, .113f, .046f, .060f, .024f);
-        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .166f, .169f, .145f, .035f, .017f);
+        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .155f, .169f, .190f, .035f, .015f);
         placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .125f, .235f, .052f, .019f);
         placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .735f, .174f, .255f, .060f, .015f);
-        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .720f, .112f, .84f, .043f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .720f, .112f, .50f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         // Keep artwork ordering inside the Home layer only; never promote Home
         // siblings above the video PlayerView.
@@ -10608,9 +10611,9 @@ public class MainActivity extends Activity {
         if (measured > available && measured > 0) {
             float scale = available / measured;
             view.setTextSize(TypedValue.COMPLEX_UNIT_PX,
-                    Math.max(dp(13), width * fontScale * scale));
+                    Math.max(dp(9), width * fontScale * scale));
         } else {
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(13), width * fontScale));
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(9), width * fontScale));
         }
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(targetWidth,
                 Math.max(dp(42), Math.round(height * h)));
@@ -10636,10 +10639,10 @@ public class MainActivity extends Activity {
         // Fit single-line labels into their own visual area instead of clipping the final words.
         if (view != welcomeBrandOverlay && view.getText() != null) {
             float measured = view.getPaint().measureText(view.getText().toString());
-            float available = Math.max(dp(18), vw - dp(10));
+            float available = Math.max(dp(12), vw - dp(18));
             if (measured > available && measured > 0f) {
                 float fitted = view.getTextSize() * available / measured;
-                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(10), fitted));
+                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(8), fitted));
             }
         }
         view.setEllipsize(null);
