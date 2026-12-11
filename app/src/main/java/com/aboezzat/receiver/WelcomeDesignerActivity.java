@@ -134,7 +134,7 @@ public class WelcomeDesignerActivity extends Activity {
    c.drawOval(-sx,-sy,sx,sy,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.65f));p.setColor(0xffffe7a0);
    c.drawLine(0,-sy*.72f,0,sy*.72f,p);c.restore();
   }
-  private void curl(Canvas c,float x,float y,float sx,float sy){
+  private void flower(Canvas c,float x,float y,float scale){\n   c.save();c.translate(x,y);for(int i=0;i<8;i++){c.save();c.rotate(i*45);p.setStyle(Paint.Style.FILL);p.setColor((i%2==0)?0xffd7a348:0xfff0ca70);c.drawOval(-2.2f*scale,-8f*scale,2.2f*scale,-2.5f*scale,p);c.restore();}p.setColor(0xffffe7a0);c.drawCircle(0,0,2.3f*scale,p);c.restore();\n  }\n  private void curl(Canvas c,float x,float y,float sx,float sy){
    c.save();c.translate(x,y);c.scale(sx,sy);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.2f,getResources().getDisplayMetrics().density*1.3f));p.setStrokeCap(Paint.Cap.ROUND);p.setColor(0xffffd978);
    Path q=new Path();q.moveTo(0,18);q.cubicTo(1,7,10,1,22,0);q.cubicTo(15,1,13,11,6,12);q.cubicTo(1,12,1,6,7,6);c.drawPath(q,p);
    leaf(c,11,5,38,2.2f,5f);leaf(c,7,13,-42,2.2f,5f);
@@ -143,16 +143,16 @@ public class WelcomeDesignerActivity extends Activity {
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight();if(w<2||h<2)return;
    float inset=Math.max(4f,getResources().getDisplayMetrics().density*5f);
-   if(circular){float cx=w/2f,cy=h/2f,r=Math.min(w,h)/2f-inset;
+   if(circular){float cx=w/2f,cy=h/2f,r=Math.min(w,h)/2f-inset;float scale=Math.max(.8f,Math.min(w,h)/120f);
     p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawCircle(cx,cy,r,p);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawCircle(cx,cy,r-3,p);
-    for(int i=0;i<56;i++){double a=Math.PI*2*i/56;float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);float angle=(float)Math.toDegrees(a)+90;leaf(c,x,y,angle-40,2f,5f);leaf(c,x,y,angle+40,1.7f,4.5f);}
-    for(int i=0;i<8;i++){double a=Math.PI*2*i/8;float x=cx+(float)Math.cos(a)*(r-1),y=cy+(float)Math.sin(a)*(r-1);p.setStyle(Paint.Style.FILL);p.setColor(0xffe2b14e);c.drawCircle(x,y,Math.max(2f,getResources().getDisplayMetrics().density*2.2f),p);}
+    for(int i=0;i<56;i++){double a=Math.PI*2*i/56;float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);float angle=(float)Math.toDegrees(a)+90;leaf(c,x,y,angle-40,2f*scale,5f*scale);leaf(c,x,y,angle+40,1.7f*scale,4.5f*scale);}
+    for(int i=0;i<8;i++){double a=Math.PI*2*i/8;float x=cx+(float)Math.cos(a)*(r-1),y=cy+(float)Math.sin(a)*(r-1);flower(c,x,y,scale*.85f);}
     return;}
    RectF r=new RectF(inset,inset,w-inset,h-inset);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawRoundRect(r,8,8,p);
    p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawRoundRect(new RectF(r.left+3,r.top+3,r.right-3,r.bottom-3),6,6,p);
-   float step=Math.max(18f,getResources().getDisplayMetrics().density*22f);
-   for(float x=r.left+step;x<r.right-step*.5f;x+=step){leaf(c,x,r.top+4,90,2.1f,5f);leaf(c,x,r.top+4,-90,2.1f,5f);leaf(c,x,r.bottom-4,90,2.1f,5f);leaf(c,x,r.bottom-4,-90,2.1f,5f);}
+   float scale=Math.max(.8f,Math.min(w,h)/100f);float step=Math.max(18f,getResources().getDisplayMetrics().density*22f);
+   for(float x=r.left+step;x<r.right-step*.5f;x+=step){leaf(c,x,r.top+4,90,2.1f*scale,5f*scale);leaf(c,x,r.top+4,-90,2.1f*scale,5f*scale);leaf(c,x,r.bottom-4,90,2.1f*scale,5f*scale);leaf(c,x,r.bottom-4,-90,2.1f*scale,5f*scale);}
    curl(c,r.left+3,r.top+3,1,1);curl(c,r.right-3,r.top+3,-1,1);curl(c,r.left+3,r.bottom-3,1,-1);curl(c,r.right-3,r.bottom-3,-1,-1);
   }
  }
