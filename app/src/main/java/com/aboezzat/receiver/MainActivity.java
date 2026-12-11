@@ -2338,7 +2338,7 @@ public class MainActivity extends Activity {
         // Apply the greeting edited in the welcome designer immediately on return.
         if (connectionHeadingText != null) {
             connectionHeadingText.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                    .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
+                    .getString("welcome_greeting_override", "أهلاً بك يا أبو آدم"));
         }
         android.content.SharedPreferences visibilityPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
         if (connectionBrandText != null) connectionBrandText.setVisibility(visibilityPrefs.getBoolean("hide_card_brand", false) ? View.GONE : View.VISIBLE);
@@ -2365,7 +2365,7 @@ public class MainActivity extends Activity {
             if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setText(cardPrefs.getString("status_heading", "جهاز الاستقبال جاهز"));
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
-            if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"));
+            if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو آدم"));
             // Home is a persistent underlay. Media surfaces are added above it;
             // never toggle or reconstruct the Home artwork during playback/resume.
             boolean mediaSurfaceVisible = isMediaSurfaceVisible();
@@ -2883,6 +2883,10 @@ public class MainActivity extends Activity {
                 .getString("brand_subtitle", "R E C E I V E R"), Color.rgb(232, 236, 245), false);
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
+        WelcomeWifiDrawable wifiGlyph = new WelcomeWifiDrawable(getResources().getDisplayMetrics().density);
+        wifiGlyph.setBounds(0, 0, dp(22), dp(22));
+        welcomeStatusHeadingOverlay.setCompoundDrawables(wifiGlyph, null, null, null);
+        welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(5));
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_hint", "في انتظار الرابط من جهازك..."), Color.rgb(230, 235, 245), false);
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -10382,6 +10386,32 @@ public class MainActivity extends Activity {
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         // Keep artwork ordering inside the Home layer only; never promote Home
         // siblings above the video PlayerView.
+    }
+
+    /** Small gold Wi-Fi glyph beside the editable ready/status heading. */
+    private static final class WelcomeWifiDrawable extends android.graphics.drawable.Drawable {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final float density;
+        WelcomeWifiDrawable(float density) { this.density = density; }
+        @Override public void draw(Canvas canvas) {
+            android.graphics.Rect b = getBounds();
+            float cx = b.exactCenterX(), cy = b.top + b.height() * .43f;
+            float radius = Math.min(b.width(), b.height()) * .43f;
+            paint.setColor(0xFFF7C452);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1.6f, density * 1.8f));
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            for (float factor : new float[]{1f, .68f, .36f}) {
+                RectF arc = new RectF(cx - radius * factor, cy - radius * factor,
+                        cx + radius * factor, cy + radius * factor);
+                canvas.drawArc(arc, 225f, 90f, false, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            canvas.drawCircle(cx, b.bottom - radius * .28f, Math.max(1.7f, density * 1.8f), paint);
+        }
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     /** Gold television pictogram drawn as vector artwork, not a text label. */
