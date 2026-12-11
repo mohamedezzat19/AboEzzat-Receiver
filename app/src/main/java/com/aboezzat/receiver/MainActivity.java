@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
     private LinearLayout welcomeScreen;
 
     private ImageView welcomeBackground;
+    private OverlayHudRenderer overlayHudHomeRenderer;
     // Avoid re-decoding/replacing the Home artwork on every pause/resume cycle.
     private String appliedWelcomeBackgroundUri = null;
     private String appliedWelcomePortraitUri = null;
@@ -797,7 +798,8 @@ public class MainActivity extends Activity {
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
                 "🖼️  تغيير الصورة الكبيرة",
                 "👤  تغيير الصورة الصغيرة",
-                "🎨  محرر شاشة الترحيب"
+                "🎨  محرر شاشة الترحيب",
+                "🧩  محرر واجهة Gemini (HUD)"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -829,7 +831,8 @@ public class MainActivity extends Activity {
                 () -> showDeviceModePicker(false),
                 () -> chooseCustomPortrait(true),
                 () -> chooseCustomPortrait(false),
-                () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class))
+                () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
+                () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class))
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -2401,6 +2404,7 @@ public class MainActivity extends Activity {
         }
         applySavedPortrait(persistentBrandPortrait, false);
         keepPersistentBrandBadgeOnTop();
+        applyOverlayHudHomeState();
         new AppUpdater(this).verifyPendingInstallAfterResume();
     }
 
@@ -10305,6 +10309,7 @@ public class MainActivity extends Activity {
             if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setVisibility(View.GONE);
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setVisibility(View.GONE);
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setVisibility(View.GONE);
+            if (overlayHudHomeRenderer != null) overlayHudHomeRenderer.setVisibility(View.GONE);
             if (welcomeScreen != null) welcomeScreen.setVisibility(View.GONE);
             if (connectionCard != null) connectionCard.setVisibility(View.GONE);
             if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
@@ -10323,12 +10328,54 @@ public class MainActivity extends Activity {
         if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(
                 portrait == null || portrait.isEmpty() ? View.GONE : View.VISIBLE);
         setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+        boolean hudEnabled = getSharedPreferences(OverlayHudRenderer.PREFS_NAME, MODE_PRIVATE)
+                .getBoolean("show_on_home", false);
+        if (overlayHudHomeRenderer != null) {
+            overlayHudHomeRenderer.setVisibility(hudEnabled ? View.VISIBLE : View.GONE);
+        }
+        if (hudEnabled) setEditableWelcomeLayersVisible(false);
         if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.VISIBLE);
         if (persistentBrandBadge != null) keepPersistentBrandBadgeOnTop();
         for (View element : customWelcomeElements) {
             if (element != null) element.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void applyOverlayHudHomeState() {
+        if (root == null) return;
+        android.content.SharedPreferences hudPrefs =
+                getSharedPreferences(OverlayHudRenderer.PREFS_NAME, MODE_PRIVATE);
+        boolean enabled = hudPrefs.getBoolean("show_on_home", false);
+        if (!enabled) {
+            if (overlayHudHomeRenderer != null) {
+                root.removeView(overlayHudHomeRenderer);
+                overlayHudHomeRenderer = null;
+            }
+            if (!isMediaSurfaceVisible()) {
+                setEditableWelcomeLayersVisible(editableWelcomeArtwork);
+            }
+            return;
+        }
+
+        if (overlayHudHomeRenderer == null) {
+            overlayHudHomeRenderer = new OverlayHudRenderer(this);
+            overlayHudHomeRenderer.setEditMode(false);
+            int insertAt = connectionCard != null && connectionCard.getParent() == root
+                    ? root.indexOfChild(connectionCard) : root.getChildCount();
+            root.addView(overlayHudHomeRenderer, Math.max(0, insertAt),
+                    new FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT));
+        }
+
+        boolean mediaVisible = isMediaSurfaceVisible();
+        overlayHudHomeRenderer.setVisibility(mediaVisible ? View.GONE : View.VISIBLE);
+        if (!mediaVisible) {
+            // The HUD replaces the editable text layer only; the original background,
+            // user-selected portraits, floral photo frames, and connection card remain.
+            setEditableWelcomeLayersVisible(false);
         }
     }
 
