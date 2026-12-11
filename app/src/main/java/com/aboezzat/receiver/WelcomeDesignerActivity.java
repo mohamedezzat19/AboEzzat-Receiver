@@ -27,7 +27,10 @@ public class WelcomeDesignerActivity extends Activity {
   root=new FrameLayout(this);root.setBackgroundColor(Color.rgb(3,12,32));
   art=new FrameLayout(this);art.setFocusable(true);art.setFocusableInTouchMode(true);
   bg=new ImageView(this);bg.setScaleType(ImageView.ScaleType.FIT_CENTER);bg.setAdjustViewBounds(true);
-  String uri=design.getString("background","");if(uri.isEmpty())bg.setImageResource(R.drawable.welcome_background);else try{bg.setImageURI(Uri.parse(uri));}catch(Exception e){bg.setImageResource(R.drawable.welcome_background);}
+  String bundled=design.getString("background_asset","");String uri=design.getString("background","");
+  if(!bundled.isEmpty()&&!loadBundledBackground(bundled))bg.setImageResource(R.drawable.welcome_background);
+  else if(bundled.isEmpty()&&uri.isEmpty())bg.setImageResource(R.drawable.welcome_background);
+  else if(bundled.isEmpty())try{bg.setImageURI(Uri.parse(uri));}catch(Exception e){bg.setImageResource(R.drawable.welcome_background);}
   art.addView(bg,new FrameLayout.LayoutParams(-1,-1));root.addView(art,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
   buildTargets();setContentView(root);
   root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->syncArtworkBounds());
@@ -36,6 +39,29 @@ public class WelcomeDesignerActivity extends Activity {
   art.setOnKeyListener((v,key,event)->handleKey(event));
  }
 
+ private String[] bundledBackgrounds(){
+  try{String[] files=getAssets().list("welcome_backgrounds");java.util.ArrayList<String> valid=new java.util.ArrayList<>();
+   if(files!=null)for(String file:files){String lower=file.toLowerCase(java.util.Locale.ROOT);
+    if(lower.endsWith(".png")||lower.endsWith(".jpg")||lower.endsWith(".jpeg")||lower.endsWith(".webp"))valid.add(file);}
+   java.util.Collections.sort(valid,String.CASE_INSENSITIVE_ORDER);return valid.toArray(new String[0]);
+  }catch(Exception e){return new String[0];}
+ }
+ private boolean loadBundledBackground(String file){
+  try(java.io.InputStream in=getAssets().open("welcome_backgrounds/"+file)){
+   Bitmap bitmap=BitmapFactory.decodeStream(in);if(bitmap==null)return false;
+   bg.setImageDrawable(new BitmapDrawable(getResources(),bitmap));return true;
+  }catch(Exception e){return false;}
+ }
+ private void chooseBackgroundSource(){
+  String[] files=bundledBackgrounds();String[] items=new String[files.length+2];items[0]="الخلفية الأصلية";
+  for(int i=0;i<files.length;i++)items[i+1]=files[i];items[items.length-1]="اختيار صورة من المعرض";
+  new AlertDialog.Builder(this).setTitle("اختيار خلفية الشاشة").setItems(items,(dialog,which)->{
+   if(which==0){design.edit().remove("background_asset").remove("background").apply();bg.setImageResource(R.drawable.welcome_background);syncArtworkBounds();return;}
+   if(which==items.length-1){pick(PICK_BG);return;}
+   String file=files[which-1];if(loadBundledBackground(file)){design.edit().putString("background_asset",file).remove("background").apply();syncArtworkBounds();}
+   else Toast.makeText(this,"تعذر فتح الخلفية "+file,Toast.LENGTH_LONG).show();
+  }).show();
+ }
  private void syncArtworkBounds(){
   if(root==null||art==null||bg==null||root.getWidth()<=0)return;
   android.graphics.drawable.Drawable drawable=bg.getDrawable();
@@ -99,14 +125,14 @@ public class WelcomeDesignerActivity extends Activity {
   float portraitHeight=.320f*art.getWidth()/Math.max(1f,art.getHeight());
   place(large,.340f,.075f,.320f,portraitHeight,.034f);
   place(small,.043f,.066f,.069f,.108f,.020f);
-  place(brand,.145f,.112f,.180f,.070f,.031f);
+  place(brand,.145f,.108f,.225f,.078f,.036f);
   place(subtitle,.166f,.169f,.145f,.035f,.017f);
-  place(tvIcon,.092f,.116f,.042f,.054f,.010f);
-  place(wifiIcon,.910f,.142f,.070f,.098f,0f);
-  place(status,.755f,.125f,.235f,.052f,.015f);
-  place(hint,.735f,.174f,.255f,.060f,.014f);
-  fitSingleLine(status,art.getWidth()*.205f);
-  fitSingleLine(hint,art.getWidth()*.255f);
+  place(tvIcon,.092f,.106f,.050f,.070f,.014f);
+  place(wifiIcon,.910f,.120f,.075f,.110f,0f);
+  place(status,.735f,.112f,.275f,.075f,.026f);
+  place(hint,.700f,.174f,.310f,.090f,.022f);
+  fitSingleLine(status,art.getWidth()*.260f);
+  fitSingleLine(hint,art.getWidth()*.300f);
   fitSingleLine(brand,art.getWidth()*.190f);
   fitSingleLine(subtitle,art.getWidth()*.165f);
   float greetingW=contentWidth(greeting,.82f,.30f);
@@ -170,7 +196,7 @@ public class WelcomeDesignerActivity extends Activity {
   GradientDrawable edge=new GradientDrawable();edge.setColor(Color.TRANSPARENT);edge.setStroke(selected==BG?dp(3):0,0xffffd34f);art.setForeground(edge);
   targets[selected].requestFocus();
  }
- private void editSelected(){if(selected==BG)pick(PICK_BG);else if(selected==LARGE)pick(PICK_LARGE);else if(selected==SMALL)pick(PICK_SMALL);else editText(selected);}
+ private void editSelected(){if(selected==BG)chooseBackgroundSource();else if(selected==LARGE)pick(PICK_LARGE);else if(selected==SMALL)pick(PICK_SMALL);else editText(selected);}
  private void editText(int index){
   final String key,initial;final SharedPreferences store;
   switch(index){
@@ -214,7 +240,7 @@ public class WelcomeDesignerActivity extends Activity {
   if(request==PICK_BG){
    Uri permanent=copyBackgroundToPrivateStorage(data.getData());
    if(permanent==null){Toast.makeText(this,"تعذر حفظ الخلفية داخل التطبيق",Toast.LENGTH_LONG).show();return;}
-   design.edit().putString("background",permanent.toString()).apply();
+   design.edit().putString("background",permanent.toString()).remove("background_asset").apply();
    bg.setImageURI(permanent);syncArtworkBounds();
   }
   else if(request==PICK_LARGE||request==PICK_SMALL){
