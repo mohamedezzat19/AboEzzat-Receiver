@@ -53,14 +53,66 @@ public class WelcomeDesignerActivity extends Activity {
   }catch(Exception e){return false;}
  }
  private void chooseBackgroundSource(){
-  String[] files=bundledBackgrounds();String[] items=new String[files.length+2];items[0]="الخلفية الأصلية";
-  for(int i=0;i<files.length;i++)items[i+1]=files[i];items[items.length-1]="اختيار صورة من المعرض";
-  new AlertDialog.Builder(this).setTitle("اختيار خلفية الشاشة").setItems(items,(dialog,which)->{
+  Toast.makeText(this,"جاري تحميل قائمة خلفيات GitHub...",Toast.LENGTH_SHORT).show();
+  new Thread(()->{
+   java.util.ArrayList<String> names=new java.util.ArrayList<>();
+   java.util.ArrayList<String> urls=new java.util.ArrayList<>();
+   try{
+    java.net.HttpURLConnection connection=(java.net.HttpURLConnection)new java.net.URL(
+     "https://api.github.com/repos/mohamedezzat19/AboEzzat-Receiver/contents/app/src/main/assets/welcome_backgrounds").openConnection();
+    connection.setConnectTimeout(8000);connection.setReadTimeout(10000);connection.setRequestProperty("User-Agent","AboEzzat-Receiver");
+    try(java.io.InputStream in=connection.getInputStream();java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream()){
+     byte[] buffer=new byte[8192];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);
+     org.json.JSONArray array=new org.json.JSONArray(new String(out.toByteArray(),java.nio.charset.StandardCharsets.UTF_8));
+     for(int i=0;i<array.length();i++){
+      org.json.JSONObject item=array.getJSONObject(i);String name=item.optString("name","");
+      String lower=name.toLowerCase(java.util.Locale.ROOT);
+      if(lower.endsWith(".png")||lower.endsWith(".jpg")||lower.endsWith(".jpeg")||lower.endsWith(".webp")){
+       names.add(name);urls.add(item.optString("download_url",""));
+      }
+     }
+    }finally{connection.disconnect();}
+   }catch(Exception ignored){}
+   runOnUiThread(()->showBackgroundChoices(names,urls));
+  }).start();
+ }
+ private void showBackgroundChoices(java.util.ArrayList<String> remoteNames,java.util.ArrayList<String> remoteUrls){
+  String[] local=bundledBackgrounds();
+  java.util.ArrayList<String> labels=new java.util.ArrayList<>();
+  labels.add("الخلفية الأصلية");
+  for(String name:remoteNames)labels.add("من GitHub: "+name);
+  for(String name:local)labels.add("داخل التطبيق: "+name);
+  labels.add("اختيار صورة من المعرض");
+  new AlertDialog.Builder(this).setTitle("اختيار خلفية الشاشة").setItems(labels.toArray(new String[0]),(dialog,which)->{
    if(which==0){design.edit().remove("background_asset").remove("background").apply();bg.setImageResource(R.drawable.welcome_background);syncArtworkBounds();return;}
-   if(which==items.length-1){pick(PICK_BG);return;}
-   String file=files[which-1];if(loadBundledBackground(file)){design.edit().putString("background_asset",file).remove("background").apply();syncArtworkBounds();}
+   if(which==labels.size()-1){pick(PICK_BG);return;}
+   if(which<=remoteNames.size()){downloadRemoteBackground(remoteNames.get(which-1),remoteUrls.get(which-1));return;}
+   String file=local[which-1-remoteNames.size()];
+   if(loadBundledBackground(file)){design.edit().putString("background_asset",file).remove("background").apply();syncArtworkBounds();}
    else Toast.makeText(this,"تعذر فتح الخلفية "+file,Toast.LENGTH_LONG).show();
   }).show();
+ }
+ private void downloadRemoteBackground(String name,String url){
+  if(url==null||url.isEmpty()){Toast.makeText(this,"رابط الخلفية غير متاح",Toast.LENGTH_LONG).show();return;}
+  Toast.makeText(this,"جاري تنزيل الخلفية...",Toast.LENGTH_SHORT).show();
+  new Thread(()->{
+   java.io.File target=new java.io.File(getFilesDir(),"welcome_background_"+name.replaceAll("[^A-Za-z0-9._-]","_"));
+   java.io.File temp=new java.io.File(target.getAbsolutePath()+".tmp");boolean ok=false;
+   try{
+    java.net.HttpURLConnection connection=(java.net.HttpURLConnection)new java.net.URL(url).openConnection();
+    connection.setConnectTimeout(10000);connection.setReadTimeout(20000);connection.setRequestProperty("User-Agent","AboEzzat-Receiver");
+    try(java.io.InputStream in=connection.getInputStream();java.io.OutputStream out=new java.io.FileOutputStream(temp)){
+     byte[] buffer=new byte[16384];int n;while((n=in.read(buffer))!=-1)out.write(buffer,0,n);out.flush();ok=temp.length()>0;
+    }finally{connection.disconnect();}
+    if(ok){if(target.exists())target.delete();ok=temp.renameTo(target);}
+   }catch(Exception ignored){temp.delete();}
+   final boolean success=ok;
+   runOnUiThread(()->{
+    if(!success){Toast.makeText(this,"تعذر تنزيل الخلفية من GitHub",Toast.LENGTH_LONG).show();return;}
+    Uri saved=Uri.fromFile(target);design.edit().putString("background",saved.toString()).remove("background_asset").apply();
+    bg.setImageURI(saved);syncArtworkBounds();Toast.makeText(this,"تم حفظ الخلفية واختيارها",Toast.LENGTH_SHORT).show();
+   });
+  }).start();
  }
  private void syncArtworkBounds(){
   if(root==null||art==null||bg==null||root.getWidth()<=0)return;
