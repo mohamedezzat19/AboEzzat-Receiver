@@ -2370,20 +2370,17 @@ public class MainActivity extends Activity {
             // never toggle or reconstruct the Home artwork during playback/resume.
             boolean mediaSurfaceVisible = isMediaSurfaceVisible();
             if (connectionCard != null) connectionCard.setVisibility(mediaSurfaceVisible ? View.GONE : View.VISIBLE);
-            String normalizedBackgroundUri = (customBackground == null || customBackground.isEmpty())
-                    ? "@default" : customBackground;
+            String bundledBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE).getString("background_asset", "");
+            String normalizedBackgroundUri = !bundledBackground.isEmpty() ? "@asset:" + bundledBackground
+                    : ((customBackground == null || customBackground.isEmpty()) ? "@default" : customBackground);
             if (!normalizedBackgroundUri.equals(appliedWelcomeBackgroundUri)) {
-                if ("@default".equals(normalizedBackgroundUri)) {
-                    welcomeBackground.setImageResource(R.drawable.welcome_background);
-                } else {
-                    try {
-                        welcomeBackground.setImageURI(Uri.parse(customBackground));
-                        if (welcomeBackground.getDrawable() == null) {
-                            welcomeBackground.setImageResource(R.drawable.welcome_background);
-                        }
-                    } catch (Exception ignored) {
-                        welcomeBackground.setImageResource(R.drawable.welcome_background);
-                    }
+                if (normalizedBackgroundUri.startsWith("@asset:")) {
+                    if (!loadBundledWelcomeBackground(bundledBackground)) welcomeBackground.setImageResource(R.drawable.welcome_background);
+                } else if ("@default".equals(normalizedBackgroundUri)) welcomeBackground.setImageResource(R.drawable.welcome_background);
+                else {
+                    try { welcomeBackground.setImageURI(Uri.parse(customBackground));
+                        if (welcomeBackground.getDrawable() == null) welcomeBackground.setImageResource(R.drawable.welcome_background);
+                    } catch (Exception ignored) { welcomeBackground.setImageResource(R.drawable.welcome_background); }
                 }
                 appliedWelcomeBackgroundUri = normalizedBackgroundUri;
             }
@@ -2781,26 +2778,33 @@ public class MainActivity extends Activity {
         return getSharedPreferences("receiver_settings", MODE_PRIVATE);
     }
 
+    private boolean loadBundledWelcomeBackground(String fileName) {
+        if (fileName == null || fileName.isEmpty() || welcomeBackground == null) return false;
+        try (java.io.InputStream input = getAssets().open("welcome_backgrounds/" + fileName)) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input);
+            if (bitmap == null) return false;
+            welcomeBackground.setImageDrawable(new android.graphics.drawable.BitmapDrawable(getResources(), bitmap));
+            return true;
+        } catch (Exception ignored) { return false; }
+    }
+
     private void buildScreen() {
         root = new FrameLayout(this);
         root.setBackgroundColor(Color.rgb(3, 12, 32));
 
         // صورة الترحيب في أعلى الشاشة، كاملة بلا قص أو تمديد.
         welcomeBackground = new ImageView(this);
-        String customWelcomeBackground = getSharedPreferences("welcome_designer", MODE_PRIVATE)
-                .getString("background", "");
-        editableWelcomeArtwork = customWelcomeBackground != null && !customWelcomeBackground.isEmpty();
-        if (customWelcomeBackground == null || customWelcomeBackground.isEmpty()) {
+        android.content.SharedPreferences welcomePrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
+        String customWelcomeBackground = welcomePrefs.getString("background", "");
+        String bundledWelcomeBackground = welcomePrefs.getString("background_asset", "");
+        editableWelcomeArtwork = !customWelcomeBackground.isEmpty() || !bundledWelcomeBackground.isEmpty();
+        if (!bundledWelcomeBackground.isEmpty() && loadBundledWelcomeBackground(bundledWelcomeBackground)) {
+        } else if (customWelcomeBackground.isEmpty()) {
             welcomeBackground.setImageResource(R.drawable.welcome_background);
         } else {
-            try {
-                welcomeBackground.setImageURI(Uri.parse(customWelcomeBackground));
-                if (welcomeBackground.getDrawable() == null) {
-                    welcomeBackground.setImageResource(R.drawable.welcome_background);
-                }
-            } catch (Exception ignored) {
-                welcomeBackground.setImageResource(R.drawable.welcome_background);
-            }
+            try { welcomeBackground.setImageURI(Uri.parse(customWelcomeBackground));
+                if (welcomeBackground.getDrawable() == null) welcomeBackground.setImageResource(R.drawable.welcome_background);
+            } catch (Exception ignored) { welcomeBackground.setImageResource(R.drawable.welcome_background); }
         }
         welcomeBackground.setScaleType(
                 ImageView.ScaleType.FIT_CENTER
@@ -2877,9 +2881,9 @@ public class MainActivity extends Activity {
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
         WelcomeWifiDrawable wifiGlyph = new WelcomeWifiDrawable(getResources().getDisplayMetrics().density);
-        wifiGlyph.setBounds(0, 0, dp(22), dp(22));
+        wifiGlyph.setBounds(0, 0, dp(38), dp(38));
         welcomeStatusHeadingOverlay.setCompoundDrawablesRelative(wifiGlyph, null, null, null);
-        welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(5));
+        welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(10));
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_hint", "في انتظار الرابط من جهازك الصغير..."), Color.rgb(230, 235, 245), false);
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -10372,12 +10376,12 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.655f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
-        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .112f, .215f, .070f, .029f);
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .108f, .225f, .078f, .036f);
         // A drawn TV pictogram, aligned immediately beside the brand title.
-        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .098f, .113f, .046f, .060f, .024f);
+        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .092f, .106f, .050f, .070f, .028f);
         placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .155f, .169f, .190f, .035f, .015f);
-        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .755f, .125f, .235f, .052f, .019f);
-        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .720f, .164f, .285f, .078f, .017f);
+        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .735f, .112f, .275f, .075f, .027f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .700f, .174f, .310f, .090f, .023f);
         placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .755f, .112f, .50f, .043f);
         placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
         // Keep artwork ordering inside the Home layer only; never promote Home
