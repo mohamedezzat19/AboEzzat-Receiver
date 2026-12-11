@@ -10471,18 +10471,56 @@ public class MainActivity extends Activity {
             if (b.width() <= 0 || b.height() <= 0) return;
             float scale = Math.max(.55f, Math.min(1.15f, Math.min(b.width(), b.height()) / d(110)));
             if (style == 0 || style == 3) {
+                // Dense floral wreath around the complete circular portrait frame.
                 float cx = b.exactCenterX(), cy = b.exactCenterY();
-                flower(canvas, cx, b.top + d(8), scale * .7f);
-                flower(canvas, cx, b.bottom - d(8), scale * .7f);
-                flower(canvas, b.left + d(8), cy, scale * .7f);
-                flower(canvas, b.right - d(8), cy, scale * .7f);
+                float rx = b.width() * .465f, ry = b.height() * .465f;
+                Path wreath = new Path();
+                wreath.addOval(new RectF(cx - rx, cy - ry, cx + rx, cy + ry), Path.Direction.CW);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(d(1.15f));
+                paint.setColor(0xFFE4B45B);
+                canvas.drawPath(wreath, paint);
+                for (int i = 0; i < 24; i++) {
+                    double a = Math.PI * 2d * i / 24d;
+                    float fx = cx + (float)Math.cos(a) * rx;
+                    float fy = cy + (float)Math.sin(a) * ry;
+                    flower(canvas, fx, fy, scale * (i % 3 == 0 ? .82f : .58f));
+                    if ((i & 1) == 0) {
+                        paint.setStyle(Paint.Style.FILL);
+                        paint.setColor(0xFF9DBB83);
+                        canvas.save();
+                        canvas.rotate((float)(a * 180d / Math.PI), fx, fy);
+                        canvas.drawOval(new RectF(fx - d(1.5f), fy - d(6f), fx + d(1.5f), fy - d(1f)), paint);
+                        canvas.restore();
+                    }
+                }
                 return;
             }
-            float inset = d(8);
-            corner(canvas, b.left + inset, b.top + inset, 1, 1, scale);
-            corner(canvas, b.right - inset, b.top + inset, -1, 1, scale);
-            corner(canvas, b.left + inset, b.bottom - inset, 1, -1, scale);
-            corner(canvas, b.right - inset, b.bottom - inset, -1, -1, scale);
+            // Continuous fine vine on all four sides, with repeating blossoms and leaves.
+            float inset = d(9);
+            float l = b.left + inset, t = b.top + inset, r = b.right - inset, bot = b.bottom - inset;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(d(1.05f) * scale);
+            paint.setColor(0xFFE4B45B);
+            Path borderVine = new Path();
+            borderVine.moveTo(l, t + d(12));
+            borderVine.cubicTo(l + d(20), t - d(2), r - d(20), t - d(2), r, t + d(12));
+            borderVine.lineTo(r, bot - d(12));
+            borderVine.cubicTo(r - d(20), bot + d(2), l + d(20), bot + d(2), l, bot - d(12));
+            borderVine.close();
+            canvas.drawPath(borderVine, paint);
+            for (int i = 0; i <= 6; i++) {
+                float x = l + (r - l) * i / 6f;
+                float y = t + (bot - t) * i / 6f;
+                flower(canvas, x, t + d(2), scale * .62f);
+                flower(canvas, x, bot - d(2), scale * .62f);
+                flower(canvas, l + d(2), y, scale * .62f);
+                flower(canvas, r - d(2), y, scale * .62f);
+            }
+            corner(canvas, l, t, 1, 1, scale);
+            corner(canvas, r, t, -1, 1, scale);
+            corner(canvas, l, bot, 1, -1, scale);
+            corner(canvas, r, bot, -1, -1, scale);
         }
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
