@@ -10460,20 +10460,20 @@ public class MainActivity extends Activity {
             RectF oval = new RectF(cx - d(2.2f) * scale, cy - d(5.0f) * scale,
                     cx + d(2.2f) * scale, cy + d(1.0f) * scale);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFE9B85C);
+            paint.setColor(0xFFE85D9E);
             canvas.drawOval(oval, paint);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(.55f));
-            paint.setColor(0xFFFFE9B0);
+            paint.setStrokeWidth(d(.65f));
+            paint.setColor(0xFFFFC4DF);
             canvas.drawOval(oval, paint);
             canvas.restore();
         }
         private void flower(Canvas canvas, float cx, float cy, float scale) {
             for (int i = 0; i < 8; i++) petal(canvas, cx, cy, i * 45f, scale);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFFFE8A2);
-            canvas.drawCircle(cx, cy, d(1.7f) * scale, paint);
-            paint.setColor(0xFF9A672D);
+            paint.setColor(0xFFFFD0E4);
+            canvas.drawCircle(cx, cy, d(1.9f) * scale, paint);
+            paint.setColor(0xFFB97835);
             canvas.drawCircle(cx, cy, d(.75f) * scale, paint);
         }
         private void corner(Canvas canvas, float x, float y, int sx, int sy, float scale) {
@@ -10481,8 +10481,8 @@ public class MainActivity extends Activity {
             canvas.translate(x, y);
             canvas.scale(sx, sy);
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(1.0f) * scale);
-            paint.setColor(0xFFE4B45B);
+            paint.setStrokeWidth(d(1.25f) * scale);
+            paint.setColor(0xFFCF4D89);
             Path vine = new Path();
             vine.moveTo(0, d(19) * scale);
             vine.cubicTo(d(2) * scale, d(8) * scale, d(8) * scale, d(3) * scale,
@@ -10510,11 +10510,11 @@ public class MainActivity extends Activity {
                 Path wreath = new Path();
                 wreath.addOval(new RectF(cx - rx, cy - ry, cx + rx, cy + ry), Path.Direction.CW);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(d(1.15f));
-                paint.setColor(0xFFE4B45B);
+                paint.setStrokeWidth(d(1.45f));
+                paint.setColor(0xFFCF4D89);
                 canvas.drawPath(wreath, paint);
-                for (int i = 0; i < 24; i++) {
-                    double a = Math.PI * 2d * i / 24d;
+                for (int i = 0; i < 32; i++) {
+                    double a = Math.PI * 2d * i / 32d;
                     float fx = cx + (float)Math.cos(a) * rx;
                     float fy = cy + (float)Math.sin(a) * ry;
                     flower(canvas, fx, fy, scale * (i % 3 == 0 ? .82f : .58f));
@@ -10533,8 +10533,8 @@ public class MainActivity extends Activity {
             float inset = d(9);
             float l = b.left + inset, t = b.top + inset, r = b.right - inset, bot = b.bottom - inset;
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(1.05f) * scale);
-            paint.setColor(0xFFE4B45B);
+            paint.setStrokeWidth(d(1.3f) * scale);
+            paint.setColor(0xFFCF4D89);
             Path borderVine = new Path();
             borderVine.moveTo(l, t + d(12));
             borderVine.cubicTo(l + d(20), t - d(2), r - d(20), t - d(2), r, t + d(12));
@@ -10542,9 +10542,9 @@ public class MainActivity extends Activity {
             borderVine.cubicTo(r - d(20), bot + d(2), l + d(20), bot + d(2), l, bot - d(12));
             borderVine.close();
             canvas.drawPath(borderVine, paint);
-            for (int i = 0; i <= 6; i++) {
-                float x = l + (r - l) * i / 6f;
-                float y = t + (bot - t) * i / 6f;
+            for (int i = 0; i <= 9; i++) {
+                float x = l + (r - l) * i / 9f;
+                float y = t + (bot - t) * i / 9f;
                 flower(canvas, x, t + d(2), scale * .62f);
                 flower(canvas, x, bot - d(2), scale * .62f);
                 flower(canvas, l + d(2), y, scale * .62f);
@@ -10665,6 +10665,22 @@ public class MainActivity extends Activity {
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(10), width * fontScale));
         view.setMaxLines(view == welcomeBrandOverlay ? 2 : 1);
         view.setSingleLine(view != welcomeBrandOverlay);
+        view.setIncludeFontPadding(false);
+        // Keep every editable label inside its own artwork slot. Account for compound
+        // icons (Wi-Fi) and padding before reducing the type size to the real inner width.
+        view.post(() -> {
+            if (view.getWidth() <= 0) return;
+            float available = Math.max(dp(18), view.getWidth() - view.getCompoundPaddingLeft()
+                    - view.getCompoundPaddingRight() - dp(6));
+            CharSequence label = view.getText();
+            if (label == null || label.length() == 0) return;
+            float measured = view.getPaint().measureText(label.toString());
+            if (measured > available && measured > 0f) {
+                float current = view.getTextSize();
+                view.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                        Math.max(dp(8), current * available / measured * .96f));
+            }
+        });
         if (view == welcomeStatusHintOverlay) view.setTextDirection(View.TEXT_DIRECTION_RTL);
         // Fit single-line labels into their own visual area instead of clipping the final words.
         if (view != welcomeBrandOverlay && view.getText() != null) {
