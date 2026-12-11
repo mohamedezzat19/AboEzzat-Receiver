@@ -126,7 +126,9 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private static class OrnamentView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final boolean circular;\n  OrnamentView(Activity c){this(c,false);}\n  OrnamentView(Activity c,boolean circle){super(c);circular=circle;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+  private final boolean circular;
+  OrnamentView(Activity c){this(c,false);}
+  OrnamentView(Activity c,boolean circle){super(c);circular=circle;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private void leaf(Canvas c,float x,float y,float angle,float sx,float sy){
    c.save();c.translate(x,y);c.rotate(angle);p.setStyle(Paint.Style.FILL);p.setColor(0xffc58b32);
    c.drawOval(-sx,-sy,sx,sy,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.65f));p.setColor(0xffffe7a0);
@@ -141,7 +143,12 @@ public class WelcomeDesignerActivity extends Activity {
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight();if(w<2||h<2)return;
    float inset=Math.max(4f,getResources().getDisplayMetrics().density*5f);
-   if(circular){float cx=w/2f,cy=h/2f,r=Math.min(w,h)/2f-inset;\n    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawCircle(cx,cy,r,p);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawCircle(cx,cy,r-3,p);\n    for(int i=0;i<56;i++){double a=Math.PI*2*i/56;float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);float angle=(float)Math.toDegrees(a)+90;leaf(c,x,y,angle-40,2f,5f);leaf(c,x,y,angle+40,1.7f,4.5f);}\n    for(int i=0;i<8;i++){double a=Math.PI*2*i/8;float x=cx+(float)Math.cos(a)*(r-1),y=cy+(float)Math.sin(a)*(r-1);p.setStyle(Paint.Style.FILL);p.setColor(0xffe2b14e);c.drawCircle(x,y,Math.max(2f,getResources().getDisplayMetrics().density*2.2f),p);}\n    return;}\n   RectF r=new RectF(inset,inset,w-inset,h-inset);
+   if(circular){float cx=w/2f,cy=h/2f,r=Math.min(w,h)/2f-inset;
+    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawCircle(cx,cy,r,p);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawCircle(cx,cy,r-3,p);
+    for(int i=0;i<56;i++){double a=Math.PI*2*i/56;float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);float angle=(float)Math.toDegrees(a)+90;leaf(c,x,y,angle-40,2f,5f);leaf(c,x,y,angle+40,1.7f,4.5f);}
+    for(int i=0;i<8;i++){double a=Math.PI*2*i/8;float x=cx+(float)Math.cos(a)*(r-1),y=cy+(float)Math.sin(a)*(r-1);p.setStyle(Paint.Style.FILL);p.setColor(0xffe2b14e);c.drawCircle(x,y,Math.max(2f,getResources().getDisplayMetrics().density*2.2f),p);}
+    return;}
+   RectF r=new RectF(inset,inset,w-inset,h-inset);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawRoundRect(r,8,8,p);
    p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawRoundRect(new RectF(r.left+3,r.top+3,r.right-3,r.bottom-3),6,6,p);
    float step=Math.max(18f,getResources().getDisplayMetrics().density*22f);
@@ -192,8 +199,10 @@ public class WelcomeDesignerActivity extends Activity {
  private void layoutTargets(){
   if(art==null||art.getWidth()==0||art.getHeight()==0)return;
   float portraitHeight=.320f*art.getWidth()/Math.max(1f,art.getHeight());
-  place(large,.340f,.075f,.320f,portraitHeight,.034f);\n  place(largeFrameOrnament,.323f,.058f,.354f,portraitHeight+.034f,0f);
-  place(small,.043f,.066f,.069f,.108f,.020f);\n  place(smallFrameOrnament,.032f,.052f,.091f,.136f,0f);
+  place(large,.340f,.075f,.320f,portraitHeight,.034f);
+  place(largeFrameOrnament,.323f,.058f,.354f,portraitHeight+.034f,0f);
+  place(small,.043f,.066f,.069f,.108f,.020f);
+  place(smallFrameOrnament,.032f,.052f,.091f,.136f,0f);
   place(brand,.145f,.108f,.225f,.078f,.036f);
   place(subtitle,.166f,.169f,.145f,.035f,.017f);
   place(tvIcon,.092f,.106f,.050f,.070f,.014f);
@@ -211,10 +220,14 @@ public class WelcomeDesignerActivity extends Activity {
   place(greeting,.5f-greetingW*.47f,.690f,greetingW*.94f,.112f,.043f);
   place(dhikrOrnament,.5f-dhikrW*.55f,.864f,dhikrW*1.10f,.105f,0f);
   place(dhikr,.5f-dhikrW*.50f,.872f,dhikrW,.075f,.029f);
-  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();\n  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
-  small.bringToFront(); tvIcon.bringToFront();\n  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();
+  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();
+  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
+  small.bringToFront(); tvIcon.bringToFront();
+  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();
   greetingFrame.bringToFront(); greeting.bringToFront();
-  for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();\n  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();\n  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
+  for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();
+  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();
+  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
  }
  private float contentWidth(TextView v,float maxFraction,float minFraction){
   String value=v.getText()==null?"":v.getText().toString();
