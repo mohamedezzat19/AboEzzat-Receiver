@@ -10527,11 +10527,19 @@ public class MainActivity extends Activity {
             p.setStrokeWidth(d(2.7f));p.setColor(0xFFD39A32);canvas.drawRect(frame,p);
             p.setStrokeWidth(d(.8f));p.setColor(0xFFFFE8A5);
             canvas.drawRect(new RectF(frame.left+d(2),frame.top+d(2),frame.right-d(2),frame.bottom-d(2)),p);
-            // Four compact corner flourishes, kept inside the frame band.
+            // Four ornate leafy corner flourishes, fully contained in the border band.
             corner(canvas,frame.left+d(2),frame.top+d(2),1,1);
             corner(canvas,frame.right-d(2),frame.top+d(2),-1,1);
             corner(canvas,frame.left+d(2),frame.bottom-d(2),1,-1);
             corner(canvas,frame.right-d(2),frame.bottom-d(2),-1,-1);
+            // Paired gold leaves decorate the long edges without entering the text field.
+            for(int i=1;i<=3;i++){
+                float x=frame.left+frame.width()*i/4f;
+                leaf(canvas,x,frame.top+d(2),90,.82f);
+                leaf(canvas,x,frame.top+d(2),-90,.82f);
+                leaf(canvas,x,frame.bottom-d(2),90,.82f);
+                leaf(canvas,x,frame.bottom-d(2),-90,.82f);
+            }
             // A single fine arabesque centered on the lower border, not across the lettering.
             float cx=frame.centerX(),y=frame.bottom-d(1);
             p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(d(1.1f));p.setColor(0xFFFFD978);
