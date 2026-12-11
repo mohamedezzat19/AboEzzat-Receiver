@@ -10611,7 +10611,9 @@ public class MainActivity extends Activity {
                 outline.setStroke(frame ? dp(style == 4 ? 2 : 5) : dp(1),
                         style == 3 ? Color.LTGRAY : Color.rgb(238, 177, 55));
                 element.setBackground(outline);
-                element.setClipToOutline(true);
+                // Keep the decorative frame outside the clipping boundary; photoClip
+                // below is responsible for clipping only the actual photograph.
+                element.setClipToOutline(false);
                 // Ornamental floral corners are drawn above both photo and text frames.
                 element.setForeground(new WelcomeFloralFrameDrawable(
                         getResources().getDisplayMetrics().density, style));
