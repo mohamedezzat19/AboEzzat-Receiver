@@ -211,13 +211,35 @@ public class WelcomeDesignerActivity extends Activity {
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);if(result!=RESULT_OK||data==null||data.getData()==null)return;
   Uri uri=savePickedImage(data.getData());if(uri==null){Toast.makeText(this,"تعذر قراءة الصورة المختارة",Toast.LENGTH_LONG).show();return;}
-  if(request==PICK_BG){design.edit().putString("background",uri.toString()).apply();bg.setImageURI(uri);syncArtworkBounds();}
+  if(request==PICK_BG){
+   Uri permanent=copyBackgroundToPrivateStorage(data.getData());
+   if(permanent==null){Toast.makeText(this,"تعذر حفظ الخلفية داخل التطبيق",Toast.LENGTH_LONG).show();return;}
+   design.edit().putString("background",permanent.toString()).apply();
+   bg.setImageURI(permanent);syncArtworkBounds();
+  }
   else if(request==PICK_LARGE||request==PICK_SMALL){
    boolean isLarge=request==PICK_LARGE;String prefix=isLarge?"welcome_portrait_":"brand_portrait_";
    receiver.edit().putString(prefix+"uri",uri.toString()).putBoolean("brand_portrait_hidden",false).putFloat(prefix+"rotation",0f).putFloat(prefix+"zoom",1f).putFloat(prefix+"pan_x",0f).putFloat(prefix+"pan_y",0f).apply();
    loadPhoto(isLarge?large:small,isLarge);
   }
   layoutTargets();select(selected);
+ }
+ private Uri copyBackgroundToPrivateStorage(Uri source){
+  if(source==null)return null;
+  java.io.File target=new java.io.File(getFilesDir(),"welcome_background_custom.img");
+  java.io.File temp=new java.io.File(getFilesDir(),"welcome_background_custom.tmp");
+  try(java.io.InputStream in=getContentResolver().openInputStream(source);
+      java.io.OutputStream out=new java.io.FileOutputStream(temp)){
+   if(in==null)return null;byte[] buffer=new byte[16384];int count;
+   while((count=in.read(buffer))!=-1)out.write(buffer,0,count);
+   out.flush();
+   if(target.exists()&&!target.delete())return null;
+   if(!temp.renameTo(target)){try(java.io.InputStream copy=new java.io.FileInputStream(temp);
+       java.io.OutputStream dest=new java.io.FileOutputStream(target)){
+       byte[] data=new byte[16384];int n;while((n=copy.read(data))!=-1)dest.write(data,0,n);
+   }temp.delete();}
+   return target.exists()&&target.length()>0?Uri.fromFile(target):null;
+  }catch(Exception e){temp.delete();return null;}
  }
  private Uri savePickedImage(Uri source){
   if(source==null)return null;
