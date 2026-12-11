@@ -1430,7 +1430,7 @@ public class OverlayHudRenderer extends View {
 
     private String formatArabicBidi(String raw) {
         if (raw == null || raw.isEmpty()) return "";
-        return bidiFormatter.unicodeWrap(raw, TextDirectionHeuristics.FIRSTSTRONG_RTL, true);
+        return bidiFormatter.unicodeWrap(raw, true);
     }
 
     @SuppressWarnings("deprecation")
