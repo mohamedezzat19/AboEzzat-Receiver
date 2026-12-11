@@ -2942,7 +2942,7 @@ public class MainActivity extends Activity {
 
         connectionHeadingText = makeText(
                 getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                        .getString("welcome_greeting_override", "أهلاً بك يا أبو عزت"),
+                        .getString("welcome_greeting_override", "أهلاً بك يا أبو آدم"),
                 15,
                 Color.WHITE,
                 true
