@@ -10455,22 +10455,28 @@ public class MainActivity extends Activity {
         private float d(float v){return v*density;}
         private void leaf(Canvas c,float x,float y,float angle,float scale){
             c.save();c.rotate(angle,x,y);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFD6A13A);
-            RectF r=new RectF(x-d(2.3f)*scale,y-d(7f)*scale,x+d(2.3f)*scale,y+d(1f)*scale);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0xFFD49A2F);
+            RectF r=new RectF(x-d(3.5f)*scale,y-d(11f)*scale,x+d(3.5f)*scale,y+d(1.5f)*scale);
             c.drawOval(r,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(.65f)*scale);paint.setColor(0xFFFFE8A4);
-            c.drawLine(x,y-d(6f)*scale,x,y,paint);c.restore();
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.0f)*scale);
+            paint.setColor(0xFFFFE7A0);
+            c.drawLine(x,y-d(9f)*scale,x,y,paint);
+            c.restore();
         }
         private void sprig(Canvas c,float x,float y,float angle,float scale){
             c.save();c.rotate(angle,x,y);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.05f)*scale);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.8f)*scale);
             paint.setStrokeCap(Paint.Cap.ROUND);paint.setColor(0xFFD5A03A);
-            Path p=new Path();p.moveTo(-d(11)*scale,d(9)*scale);
-            p.cubicTo(-d(5)*scale,d(4)*scale,d(1)*scale,-d(3)*scale,d(11)*scale,-d(10)*scale);
+            Path p=new Path();p.moveTo(-d(17)*scale,d(13)*scale);
+            p.cubicTo(-d(8)*scale,d(7)*scale,d(3)*scale,-d(5)*scale,d(17)*scale,-d(15)*scale);
             c.drawPath(p,paint);
-            leaf(c,-d(5)*scale,d(4)*scale,-48,scale);
-            leaf(c,d(1)*scale,-d(1)*scale,48,scale);
-            leaf(c,d(7)*scale,-d(7)*scale,-42,scale*.9f);
+            leaf(c,-d(9)*scale,d(7)*scale,-52,scale);
+            leaf(c,-d(2)*scale,d(1)*scale,48,scale*1.08f);
+            leaf(c,d(6)*scale,-d(6)*scale,-48,scale);
+            leaf(c,d(13)*scale,-d(12)*scale,42,scale*.92f);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFFFFD77E);
+            c.drawCircle(d(17)*scale,-d(15)*scale,d(1.8f)*scale,paint);
             c.restore();
         }
         private void lowerOrnament(Canvas c,float cx,float y,float scale){
@@ -10490,42 +10496,42 @@ public class MainActivity extends Activity {
         }
         @Override public void draw(Canvas c){
             Rect b=getBounds();if(b.width()<=0||b.height()<=0)return;
-            float scale=Math.max(.65f,Math.min(1.35f,Math.min(b.width(),b.height())/d(120)));
+            float scale=style==0?Math.max(1.05f,Math.min(2.15f,Math.min(b.width(),b.height())/d(105))):Math.max(.95f,Math.min(1.75f,Math.min(b.height(),d(88))/d(42)));
             if(style==0){
                 float cx=b.exactCenterX(),cy=b.exactCenterY(),rx=b.width()*.475f,ry=b.height()*.475f;
                 // A broad embossed gold rim under a dense branching leafy wreath.
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(d(4.2f)*scale);
+                paint.setStrokeWidth(d(8.0f)*scale);
                 paint.setColor(0xFFD39A32);
                 c.drawOval(new RectF(cx-rx,cy-ry,cx+rx,cy+ry),paint);
-                paint.setStrokeWidth(d(1.35f)*scale);
+                paint.setStrokeWidth(d(1.8f)*scale);
                 paint.setColor(0xFFFFE6A0);
-                c.drawOval(new RectF(cx-rx+d(3),cy-ry+d(3),cx+rx-d(3),cy+ry-d(3)),paint);
-                for(int i=0;i<88;i++){
-                    double a=Math.PI*2*i/88d;
+                c.drawOval(new RectF(cx-rx+d(1.4f),cy-ry+d(1.4f),cx+rx-d(1.4f),cy+ry-d(1.4f)),paint);
+                for(int i=0;i<76;i++){
+                    double a=Math.PI*2*i/76d;
                     float x=cx+(float)Math.cos(a)*(rx-d(2));
                     float y=cy+(float)Math.sin(a)*(ry-d(2));
                     float tangent=(float)(a*180d/Math.PI)+90f;
-                    sprig(c,x,y,tangent+(i%2==0?48:-48),scale*1.18f);
+                    sprig(c,x,y,tangent+(i%2==0?38:-38),scale*1.32f);
                 }
                 return;
             }
             float inset=d(7),l=b.left+inset,t=b.top+inset,r=b.right-inset,bot=b.bottom-inset;
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(3.2f)*scale);paint.setColor(0xFFD39A32);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(5.4f)*scale);paint.setColor(0xFFD39A32);
             Path vine=new Path();vine.moveTo(l,t+d(12));vine.cubicTo(l+d(26),t-d(5),r-d(26),t-d(5),r,t+d(12));
             vine.lineTo(r,bot-d(12));vine.cubicTo(r-d(26),bot+d(5),l+d(26),bot+d(5),l,bot-d(12));c.drawPath(vine,paint);
-            int count= Math.max(12,Math.min(34,(int)(b.width()/d(15))));
+            int count= Math.max(12,Math.min(42,(int)(b.width()/d(12))));
             for(int i=0;i<=count;i++){
                 float x=l+(r-l)*i/count;
-                sprig(c,x,t+d(3),90,scale*1.02f);sprig(c,x,bot-d(3),-90,scale*1.02f);
+                sprig(c,x,t+d(3),90,scale*1.12f);sprig(c,x,bot-d(3),-90,scale*1.12f);
             }
             int sideCount=Math.max(3,Math.min(10,(int)(b.height()/d(22))));
             for(int i=1;i<sideCount;i++){
                 float y=t+(bot-t)*i/sideCount;
-                sprig(c,l+d(3),y,0,scale*.98f);sprig(c,r-d(3),y,180,scale*.98f);
+                sprig(c,l+d(3),y,0,scale*1.10f);sprig(c,r-d(3),y,180,scale*1.10f);
             }
             // The lower edge carries the richer, hanging gold arabesque accent.
-            lowerOrnament(c,(l+r)/2f,bot-d(1),scale*.9f);
+            lowerOrnament(c,(l+r)/2f,bot-d(1),scale*1.12f);
         }
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
         @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
