@@ -126,7 +126,7 @@ public class WelcomeDesignerActivity extends Activity {
  }
  private static class OrnamentView extends View {
   private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
-  OrnamentView(Activity c){super(c);setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
+  private final boolean circular;\n  OrnamentView(Activity c){this(c,false);}\n  OrnamentView(Activity c,boolean circle){super(c);circular=circle;setLayerType(View.LAYER_TYPE_SOFTWARE,null);}
   private void leaf(Canvas c,float x,float y,float angle,float sx,float sy){
    c.save();c.translate(x,y);c.rotate(angle);p.setStyle(Paint.Style.FILL);p.setColor(0xffc58b32);
    c.drawOval(-sx,-sy,sx,sy,p);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.65f));p.setColor(0xffffe7a0);
@@ -141,7 +141,7 @@ public class WelcomeDesignerActivity extends Activity {
   @Override protected void onDraw(Canvas c){
    super.onDraw(c);float w=getWidth(),h=getHeight();if(w<2||h<2)return;
    float inset=Math.max(4f,getResources().getDisplayMetrics().density*5f);
-   RectF r=new RectF(inset,inset,w-inset,h-inset);
+   if(circular){float cx=w/2f,cy=h/2f,r=Math.min(w,h)/2f-inset;\n    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawCircle(cx,cy,r,p);p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawCircle(cx,cy,r-3,p);\n    for(int i=0;i<56;i++){double a=Math.PI*2*i/56;float x=cx+(float)Math.cos(a)*(r-5),y=cy+(float)Math.sin(a)*(r-5);float angle=(float)Math.toDegrees(a)+90;leaf(c,x,y,angle-40,2f,5f);leaf(c,x,y,angle+40,1.7f,4.5f);}\n    for(int i=0;i<8;i++){double a=Math.PI*2*i/8;float x=cx+(float)Math.cos(a)*(r-1),y=cy+(float)Math.sin(a)*(r-1);p.setStyle(Paint.Style.FILL);p.setColor(0xffe2b14e);c.drawCircle(x,y,Math.max(2f,getResources().getDisplayMetrics().density*2.2f),p);}\n    return;}\n   RectF r=new RectF(inset,inset,w-inset,h-inset);
    p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(Math.max(1.5f,getResources().getDisplayMetrics().density*2f));p.setColor(0xffc58b32);c.drawRoundRect(r,8,8,p);
    p.setStrokeWidth(Math.max(1f,getResources().getDisplayMetrics().density*.8f));p.setColor(0xffffe7a0);c.drawRoundRect(new RectF(r.left+3,r.top+3,r.right-3,r.bottom-3),6,6,p);
    float step=Math.max(18f,getResources().getDisplayMetrics().density*22f);
@@ -158,7 +158,7 @@ public class WelcomeDesignerActivity extends Activity {
   }
  }
  private void buildTargets(){
-  large=image(true);small=image(false); largeFrameOrnament=new OrnamentView(this); art.addView(largeFrameOrnament); smallFrameOrnament=new OrnamentView(this); art.addView(smallFrameOrnament);
+  large=image(true);small=image(false); largeFrameOrnament=new OrnamentView(this,true); art.addView(largeFrameOrnament); smallFrameOrnament=new OrnamentView(this,true); art.addView(smallFrameOrnament);
   brand=makeText(design.getString("brand_text","Abo Ezzat"),0xfff7c452,true);
   subtitle=makeText(design.getString("brand_subtitle","R E C E I V E R"),0xffe8ecf5,false);
   status=makeText(design.getString("status_heading","جهاز الاستقبال جاهز"),Color.WHITE,true);
@@ -214,7 +214,7 @@ public class WelcomeDesignerActivity extends Activity {
   largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();\n  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
   small.bringToFront(); tvIcon.bringToFront();\n  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();
   greetingFrame.bringToFront(); greeting.bringToFront();
-  for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();
+  for(int i=1;i<targets.length;i++)if(targets[i]!=null)targets[i].bringToFront();\n  largeFrameOrnament.bringToFront(); smallFrameOrnament.bringToFront();\n  greetingOrnament.bringToFront(); dhikrOrnament.bringToFront();
  }
  private float contentWidth(TextView v,float maxFraction,float minFraction){
   String value=v.getText()==null?"":v.getText().toString();
