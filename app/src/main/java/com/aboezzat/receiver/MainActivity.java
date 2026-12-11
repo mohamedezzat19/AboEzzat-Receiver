@@ -2881,9 +2881,9 @@ public class MainActivity extends Activity {
         welcomeStatusHeadingOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
         WelcomeWifiDrawable wifiGlyph = new WelcomeWifiDrawable(getResources().getDisplayMetrics().density);
-        wifiGlyph.setBounds(0, 0, dp(38), dp(38));
+        wifiGlyph.setBounds(0, 0, dp(30), dp(30));
         welcomeStatusHeadingOverlay.setCompoundDrawablesRelative(wifiGlyph, null, null, null);
-        welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(10));
+        welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(4));
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_hint", "في انتظار الرابط من جهازك الصغير..."), Color.rgb(230, 235, 245), false);
         welcomeRemembranceOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
@@ -10359,14 +10359,14 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
-        int diameter = Math.round(image.width() * 0.385f);
+        int diameter = Math.round(image.width() * 0.370f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
         // Match the editor preview to the approved 1344x756 artwork's clear inner aperture.
-        welcomePortraitFrame.setX(left + image.width() * 0.304f);
-        welcomePortraitFrame.setY(top + image.height() * 0.078f);
+        welcomePortraitFrame.setX(left + image.width() * 0.315f);
+        welcomePortraitFrame.setY(top + image.height() * 0.045f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
@@ -10376,14 +10376,14 @@ public class MainActivity extends Activity {
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
         welcomeGreetingOverlay.setY(top + image.height() * 0.655f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
-        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .108f, .225f, .078f, .036f);
+        placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .125f, .285f, .085f, .050f);
         // A drawn TV pictogram, aligned immediately beside the brand title.
-        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .092f, .106f, .050f, .070f, .028f);
-        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .155f, .169f, .190f, .035f, .015f);
-        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .735f, .112f, .275f, .075f, .027f);
-        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .700f, .174f, .310f, .090f, .023f);
-        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .755f, .112f, .50f, .043f);
-        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .872f, .085f, .92f, .029f);
+        placeWelcomeText(welcomeBrandTvIconOverlay, left, top, image.width(), image.height(), .092f, .132f, .047f, .064f, .028f);
+        placeWelcomeText(welcomeBrandSubtitleOverlay, left, top, image.width(), image.height(), .145f, .207f, .285f, .050f, .026f);
+        placeWelcomeText(welcomeStatusHeadingOverlay, left, top, image.width(), image.height(), .625f, .112f, .355f, .075f, .043f);
+        placeWelcomeText(welcomeStatusHintOverlay, left, top, image.width(), image.height(), .610f, .188f, .385f, .070f, .034f);
+        placeAdaptiveWelcomeText(welcomeGreetingOverlay, left, top, image.width(), image.height(), .735f, .112f, .64f, .054f);
+        placeAdaptiveWelcomeText(welcomeRemembranceOverlay, left, top, image.width(), image.height(), .855f, .085f, .88f, .038f);
         // Keep artwork ordering inside the Home layer only; never promote Home
         // siblings above the video PlayerView.
     }
@@ -10556,19 +10556,13 @@ public class MainActivity extends Activity {
         view.setSingleLine(true);
         view.setMaxLines(1);
         view.setEllipsize(null);
-        float desired = view.getPaint().measureText(view.getText() == null ? "" : view.getText().toString())
-                + dp(48);
-        int maxWidth = Math.round(width * maxFraction);
-        int targetWidth = Math.max(dp(120), Math.min(maxWidth, Math.round(desired)));
+        // Keep the decorative panel deliberately wider than its lettering.
+        int targetWidth = Math.max(dp(180), Math.round(width * maxFraction));
         float measured = view.getPaint().measureText(view.getText() == null ? "" : view.getText().toString());
-        float available = Math.max(dp(24), targetWidth - dp(28));
-        if (measured > available && measured > 0) {
-            float scale = available / measured;
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX,
-                    Math.max(dp(9), width * fontScale * scale));
-        } else {
-            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(9), width * fontScale));
-        }
+        float available = Math.max(dp(36), targetWidth - dp(58));
+        float requested = Math.max(dp(12), width * fontScale);
+        float fitted = measured > 0 ? requested * Math.min(1f, available / measured) : requested;
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, Math.max(dp(12), fitted));
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(targetWidth,
                 Math.max(dp(42), Math.round(height * h)));
         params.gravity = Gravity.TOP | Gravity.LEFT;
