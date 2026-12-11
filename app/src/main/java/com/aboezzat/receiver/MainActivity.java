@@ -2834,16 +2834,15 @@ public class MainActivity extends Activity {
         outerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         outerPortraitRing.setColor(Color.TRANSPARENT);
         outerPortraitRing.setStroke(dp(4), Color.rgb(196, 137, 48));
-        // One bold gold rim only; the inner hairline is replaced by a full Islamic arabesque wreath.
-        android.graphics.drawable.LayerDrawable portraitDecoration = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{outerPortraitRing,
-                        new WelcomeFloralFrameDrawable(getResources().getDisplayMetrics().density, 0)});
-        portraitDecoration.setLayerInset(0, dp(3), dp(3), dp(3), dp(3));
-        welcomePortraitFrame.setForeground(portraitDecoration);
+        // A single outer gold leafy garland replaces both plain circular outlines.
+        welcomePortraitFrame.setForeground(new WelcomeFloralFrameDrawable(
+                getResources().getDisplayMetrics().density, 0));
         welcomePortraitImage = new ImageView(this);
         welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        welcomePortraitFrame.addView(welcomePortraitImage, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        FrameLayout.LayoutParams portraitImageParams = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        portraitImageParams.setMargins(dp(7), dp(7), dp(7), dp(7));
+        welcomePortraitFrame.addView(welcomePortraitImage, portraitImageParams);
         welcomePortraitFrame.setVisibility(View.GONE);
         root.addView(welcomePortraitFrame, new FrameLayout.LayoutParams(1, 1));
         welcomeBackground.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
@@ -2879,7 +2878,7 @@ public class MainActivity extends Activity {
                 .getString("status_heading", "جهاز الاستقبال جاهز"), Color.WHITE, true);
         WelcomeWifiDrawable wifiGlyph = new WelcomeWifiDrawable(getResources().getDisplayMetrics().density);
         wifiGlyph.setBounds(0, 0, dp(22), dp(22));
-        welcomeStatusHeadingOverlay.setCompoundDrawables(wifiGlyph, null, null, null);
+        welcomeStatusHeadingOverlay.setCompoundDrawablesRelative(wifiGlyph, null, null, null);
         welcomeStatusHeadingOverlay.setCompoundDrawablePadding(dp(5));
         welcomeStatusHintOverlay = createWelcomeTextLayer(getSharedPreferences("welcome_designer", MODE_PRIVATE)
                 .getString("status_hint", "في انتظار الرابط من جهازك..."), Color.rgb(230, 235, 245), false);
@@ -10353,14 +10352,14 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
-        int diameter = Math.round(image.width() * 0.348f);
+        int diameter = Math.round(image.width() * 0.385f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
         // Match the editor preview to the approved 1344x756 artwork's clear inner aperture.
-        welcomePortraitFrame.setX(left + image.width() * 0.322f);
-        welcomePortraitFrame.setY(top + image.height() * 0.098f);
+        welcomePortraitFrame.setX(left + image.width() * 0.304f);
+        welcomePortraitFrame.setY(top + image.height() * 0.078f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
@@ -10487,9 +10486,7 @@ public class MainActivity extends Activity {
             float scale=Math.max(.65f,Math.min(1.35f,Math.min(b.width(),b.height())/d(120)));
             if(style==0){
                 float cx=b.exactCenterX(),cy=b.exactCenterY(),rx=b.width()*.475f,ry=b.height()*.475f;
-                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d(1.5f));paint.setColor(0xFFD7A13C);
-                c.drawOval(new RectF(cx-rx,cy-ry,cx+rx,cy+ry),paint);
-                for(int i=0;i<64;i++){
+                for(int i=0;i<72;i++){
                     double a=Math.PI*2*i/64d;
                     float x=cx+(float)Math.cos(a)*rx,y=cy+(float)Math.sin(a)*ry;
                     float tangent=(float)(a*180d/Math.PI)+90f;
@@ -10531,8 +10528,7 @@ public class MainActivity extends Activity {
             paint.setShader(new android.graphics.LinearGradient(fill.left,fill.top,fill.right,fill.bottom,
                     new int[]{0xC9091A30,0xD91B304B,0xC9091A30},null,android.graphics.Shader.TileMode.CLAMP));
             paint.setStyle(Paint.Style.FILL);canvas.drawRoundRect(fill,d*9,d*9,paint);paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(d*2.1f);
-            paint.setColor(0xFFE0B04B);canvas.drawRoundRect(fill,d*9,d*9,paint);
+            // No second plain outline: the leafy gold garland is the only outer frame.
             WelcomeFloralFrameDrawable garland=new WelcomeFloralFrameDrawable(density,1);
             garland.setBounds(b);garland.draw(canvas);
         }
