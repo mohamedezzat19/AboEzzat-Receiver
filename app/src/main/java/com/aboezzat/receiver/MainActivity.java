@@ -2834,17 +2834,11 @@ public class MainActivity extends Activity {
         outerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
         outerPortraitRing.setColor(Color.TRANSPARENT);
         outerPortraitRing.setStroke(dp(4), Color.rgb(196, 137, 48));
-        android.graphics.drawable.GradientDrawable innerPortraitRing = new android.graphics.drawable.GradientDrawable();
-        innerPortraitRing.setShape(android.graphics.drawable.GradientDrawable.OVAL);
-        innerPortraitRing.setColor(Color.TRANSPARENT);
-        innerPortraitRing.setStroke(dp(1), Color.rgb(255, 238, 190));
-        android.graphics.drawable.LayerDrawable portraitRings = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{outerPortraitRing, innerPortraitRing});
-        portraitRings.setLayerInset(0, dp(3), dp(3), dp(3), dp(3));
-        portraitRings.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
+        // One bold gold rim only; the inner hairline is replaced by a full Islamic arabesque wreath.
         android.graphics.drawable.LayerDrawable portraitDecoration = new android.graphics.drawable.LayerDrawable(
-                new android.graphics.drawable.Drawable[]{portraitRings,
+                new android.graphics.drawable.Drawable[]{outerPortraitRing,
                         new WelcomeFloralFrameDrawable(getResources().getDisplayMetrics().density, 0)});
+        portraitDecoration.setLayerInset(0, dp(3), dp(3), dp(3), dp(3));
         welcomePortraitFrame.setForeground(portraitDecoration);
         welcomePortraitImage = new ImageView(this);
         welcomePortraitImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -10359,14 +10353,14 @@ public class MainActivity extends Activity {
         if (image.width() <= 0 || image.height() <= 0) return;
         int left = welcomeBackground.getLeft() + Math.round(image.left);
         int top = welcomeBackground.getTop() + Math.round(image.top);
-        int diameter = Math.round(image.width() * 0.355f);
+        int diameter = Math.round(image.width() * 0.395f);
         FrameLayout.LayoutParams portraitParams = new FrameLayout.LayoutParams(diameter, diameter);
         portraitParams.gravity = Gravity.TOP | Gravity.LEFT;
         // Use absolute coordinates instead of margins so RTL margin resolution cannot shift the photo.
         welcomePortraitFrame.setLayoutParams(portraitParams);
         // Match the editor preview to the approved 1344x756 artwork's clear inner aperture.
-        welcomePortraitFrame.setX(left + image.width() * 0.328f);
-        welcomePortraitFrame.setY(top + image.height() * 0.075f);
+        welcomePortraitFrame.setX(left + image.width() * 0.308f);
+        welcomePortraitFrame.setY(top + image.height() * 0.052f);
 
         int greetingWidth = Math.round(image.width() * 0.50f);
         int greetingHeight = Math.round(image.height() * 0.105f);
@@ -10374,7 +10368,7 @@ public class MainActivity extends Activity {
         greetingParams.gravity = Gravity.TOP | Gravity.LEFT;
         welcomeGreetingOverlay.setLayoutParams(greetingParams);
         welcomeGreetingOverlay.setX(left + image.width() * 0.25f);
-        welcomeGreetingOverlay.setY(top + image.height() * 0.615f);
+        welcomeGreetingOverlay.setY(top + image.height() * 0.655f);
         // Positions follow the original artwork: TV brand, Wi-Fi status, greeting band, dhikr band.
         placeWelcomeText(welcomeBrandOverlay, left, top, image.width(), image.height(), .145f, .112f, .215f, .070f, .029f);
         // A drawn TV pictogram, aligned immediately beside the brand title.
@@ -10445,119 +10439,69 @@ public class MainActivity extends Activity {
     }
 
     /** Fine gold floral corner-work for editable photo and text frames. */
+    /** Gold Islamic arabesque foliage and blossoms for portrait and text frames. */
     private static final class WelcomeFloralFrameDrawable extends android.graphics.drawable.Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
         private final int style;
-        WelcomeFloralFrameDrawable(float density, int style) {
-            this.density = density;
-            this.style = style;
+        WelcomeFloralFrameDrawable(float density, int style) { this.density=density; this.style=style; }
+        private float d(float v) { return v*density; }
+        private void leaf(Canvas c,float x,float y,float angle,float scale) {
+            c.save(); c.rotate(angle,x,y);
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xFFD9A441);
+            RectF r=new RectF(x-d(2.4f)*scale,y-d(6.5f)*scale,x+d(2.4f)*scale,y+d(1.5f)*scale);
+            c.drawOval(r,paint); paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(.65f)*scale);
+            paint.setColor(0xFFFFE6A0); c.drawLine(x,y-d(5.5f)*scale,x,y,paint); c.restore();
         }
-        private float d(float value) { return value * density; }
-        private void petal(Canvas canvas, float cx, float cy, float angle, float scale) {
-            canvas.save();
-            canvas.rotate(angle, cx, cy);
-            RectF oval = new RectF(cx - d(2.2f) * scale, cy - d(5.0f) * scale,
-                    cx + d(2.2f) * scale, cy + d(1.0f) * scale);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFE85D9E);
-            canvas.drawOval(oval, paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(.65f));
-            paint.setColor(0xFFFFC4DF);
-            canvas.drawOval(oval, paint);
-            canvas.restore();
+        private void flower(Canvas c,float x,float y,float scale) {
+            for(int i=0;i<8;i++){ c.save(); c.rotate(i*45f,x,y);
+                RectF p=new RectF(x-d(1.8f)*scale,y-d(6.2f)*scale,x+d(1.8f)*scale,y-d(.8f)*scale);
+                paint.setStyle(Paint.Style.FILL); paint.setColor(0xFFE5B653); c.drawOval(p,paint);
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(.55f)*scale);
+                paint.setColor(0xFFFFE9AC); c.drawOval(p,paint); c.restore(); }
+            paint.setStyle(Paint.Style.FILL); paint.setColor(0xFFFFE7A0); c.drawCircle(x,y,d(1.7f)*scale,paint);
+            paint.setColor(0xFF9B6728); c.drawCircle(x,y,d(.7f)*scale,paint);
         }
-        private void flower(Canvas canvas, float cx, float cy, float scale) {
-            for (int i = 0; i < 8; i++) petal(canvas, cx, cy, i * 45f, scale);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFFFFD0E4);
-            canvas.drawCircle(cx, cy, d(1.9f) * scale, paint);
-            paint.setColor(0xFFB97835);
-            canvas.drawCircle(cx, cy, d(.75f) * scale, paint);
+        private void arabesque(Canvas c,float x,float y,int sx,int sy,float scale) {
+            c.save(); c.translate(x,y); c.scale(sx,sy);
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1.15f)*scale); paint.setColor(0xFFD5A13E);
+            Path p=new Path(); p.moveTo(0,d(25)*scale);
+            p.cubicTo(d(2)*scale,d(9)*scale,d(11)*scale,d(3)*scale,d(25)*scale,0);
+            p.cubicTo(d(17)*scale,d(1)*scale,d(13)*scale,d(7)*scale,d(11)*scale,d(12)*scale);
+            p.cubicTo(d(7)*scale,d(17)*scale,d(4)*scale,d(21)*scale,0,d(25)*scale); c.drawPath(p,paint);
+            leaf(c,d(5)*scale,d(18)*scale,-35,scale*.85f); leaf(c,d(14)*scale,d(8)*scale,55,scale*.85f);
+            flower(c,d(24)*scale,0,scale*.8f); c.restore();
         }
-        private void corner(Canvas canvas, float x, float y, int sx, int sy, float scale) {
-            canvas.save();
-            canvas.translate(x, y);
-            canvas.scale(sx, sy);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(1.25f) * scale);
-            paint.setColor(0xFFCF4D89);
-            Path vine = new Path();
-            vine.moveTo(0, d(19) * scale);
-            vine.cubicTo(d(2) * scale, d(8) * scale, d(8) * scale, d(3) * scale,
-                    d(20) * scale, 0);
-            canvas.drawPath(vine, paint);
-            flower(canvas, d(7) * scale, d(8) * scale, scale);
-            flower(canvas, d(19) * scale, d(1) * scale, scale * .72f);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0xFF9DBB83);
-            canvas.save();
-            canvas.rotate(-35, d(3) * scale, d(15) * scale);
-            RectF leaf = new RectF(d(1) * scale, d(12) * scale, d(5) * scale, d(19) * scale);
-            canvas.drawOval(leaf, paint);
-            canvas.restore();
-            canvas.restore();
-        }
-        @Override public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            if (b.width() <= 0 || b.height() <= 0) return;
-            float scale = Math.max(.55f, Math.min(1.15f, Math.min(b.width(), b.height()) / d(110)));
-            if (style == 0 || style == 3) {
-                // Dense floral wreath around the complete circular portrait frame.
-                float cx = b.exactCenterX(), cy = b.exactCenterY();
-                float rx = b.width() * .465f, ry = b.height() * .465f;
-                Path wreath = new Path();
-                wreath.addOval(new RectF(cx - rx, cy - ry, cx + rx, cy + ry), Path.Direction.CW);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(d(1.45f));
-                paint.setColor(0xFFCF4D89);
-                canvas.drawPath(wreath, paint);
-                for (int i = 0; i < 32; i++) {
-                    double a = Math.PI * 2d * i / 32d;
-                    float fx = cx + (float)Math.cos(a) * rx;
-                    float fy = cy + (float)Math.sin(a) * ry;
-                    flower(canvas, fx, fy, scale * (i % 3 == 0 ? .82f : .58f));
-                    if ((i & 1) == 0) {
-                        paint.setStyle(Paint.Style.FILL);
-                        paint.setColor(0xFF9DBB83);
-                        canvas.save();
-                        canvas.rotate((float)(a * 180d / Math.PI), fx, fy);
-                        canvas.drawOval(new RectF(fx - d(1.5f), fy - d(6f), fx + d(1.5f), fy - d(1f)), paint);
-                        canvas.restore();
-                    }
-                }
-                return;
+        @Override public void draw(Canvas c) {
+            Rect b=getBounds(); if(b.width()<=0||b.height()<=0)return;
+            float scale=Math.max(.7f,Math.min(1.35f,Math.min(b.width(),b.height())/d(112)));
+            if(style==0||style==3) {
+                float cx=b.exactCenterX(),cy=b.exactCenterY(),rx=b.width()*.465f,ry=b.height()*.465f;
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1.5f)); paint.setColor(0xFFD5A13E);
+                c.drawOval(new RectF(cx-rx,cy-ry,cx+rx,cy+ry),paint);
+                for(int i=0;i<56;i++){ double a=Math.PI*2*i/56d;
+                    float x=cx+(float)Math.cos(a)*rx,y=cy+(float)Math.sin(a)*ry;
+                    float tangent=(float)(a*180d/Math.PI)+90f;
+                    leaf(c,x,y,tangent+(i%2==0?38f:-38f),scale*.82f);
+                    if(i%2==0) flower(c,x,y,scale*(i%6==0?.95f:.62f));
+                } return;
             }
-            // Continuous fine vine on all four sides, with repeating blossoms and leaves.
-            float inset = d(9);
-            float l = b.left + inset, t = b.top + inset, r = b.right - inset, bot = b.bottom - inset;
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(d(1.3f) * scale);
-            paint.setColor(0xFFCF4D89);
-            Path borderVine = new Path();
-            borderVine.moveTo(l, t + d(12));
-            borderVine.cubicTo(l + d(20), t - d(2), r - d(20), t - d(2), r, t + d(12));
-            borderVine.lineTo(r, bot - d(12));
-            borderVine.cubicTo(r - d(20), bot + d(2), l + d(20), bot + d(2), l, bot - d(12));
-            borderVine.close();
-            canvas.drawPath(borderVine, paint);
-            for (int i = 0; i <= 9; i++) {
-                float x = l + (r - l) * i / 9f;
-                float y = t + (bot - t) * i / 9f;
-                flower(canvas, x, t + d(2), scale * .62f);
-                flower(canvas, x, bot - d(2), scale * .62f);
-                flower(canvas, l + d(2), y, scale * .62f);
-                flower(canvas, r - d(2), y, scale * .62f);
+            float inset=d(8),l=b.left+inset,t=b.top+inset,r=b.right-inset,bot=b.bottom-inset;
+            paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(d(1.25f)*scale); paint.setColor(0xFFD5A13E);
+            Path vine=new Path(); vine.moveTo(l,t+d(13));
+            vine.cubicTo(l+d(25),t-d(3),r-d(25),t-d(3),r,t+d(13)); vine.lineTo(r,bot-d(13));
+            vine.cubicTo(r-d(25),bot+d(3),l+d(25),bot+d(3),l,bot-d(13)); vine.close(); c.drawPath(vine,paint);
+            for(int i=0;i<=12;i++){ float x=l+(r-l)*i/12f,y=t+(bot-t)*i/12f;
+                flower(c,x,t+d(2),scale*.55f); flower(c,x,bot-d(2),scale*.55f);
+                flower(c,l+d(2),y,scale*.55f); flower(c,r-d(2),y,scale*.55f);
+                if(i%2==0){leaf(c,x,t+d(3),90,scale*.8f);leaf(c,x,bot-d(3),-90,scale*.8f);}
             }
-            corner(canvas, l, t, 1, 1, scale);
-            corner(canvas, r, t, -1, 1, scale);
-            corner(canvas, l, bot, 1, -1, scale);
-            corner(canvas, r, bot, -1, -1, scale);
+            arabesque(c,l,t,1,1,scale); arabesque(c,r,t,-1,1,scale);
+            arabesque(c,l,bot,1,-1,scale); arabesque(c,r,bot,-1,-1,scale);
         }
-        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
-        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
-        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
+        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
     }
 
     private static final class WelcomeOrnamentPanelDrawable extends android.graphics.drawable.Drawable {
