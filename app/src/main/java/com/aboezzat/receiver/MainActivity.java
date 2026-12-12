@@ -1259,7 +1259,7 @@ public class MainActivity extends Activity {
                 fileBytes = compressed.toByteArray();
             }
             String encoded = android.util.Base64.encodeToString(fileBytes, android.util.Base64.NO_WRAP);
-            final int chunkSize = 300;
+            final int chunkSize = 650;
             final java.util.ArrayList<String> pages = new java.util.ArrayList<>();
             int total = Math.max(1, (encoded.length() + chunkSize - 1) / chunkSize);
             for (int i = 0; i < total; i++) {
@@ -1276,35 +1276,55 @@ public class MainActivity extends Activity {
     }
 
     private void showDlnaDiagnosticsQrPages(java.util.ArrayList<String> pages) {
-        final int[] page = {0};
+        final int[] group = {0};
+        final int perScreen = 4;
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
-        panel.setPadding(dp(8), dp(4), dp(8), dp(4));
+        panel.setPadding(dp(6), dp(4), dp(6), dp(4));
         panel.setBackgroundColor(Color.WHITE);
 
         TextView instructions = new TextView(this);
         instructions.setTextColor(Color.rgb(25, 40, 55));
-        instructions.setTextSize(16);
+        instructions.setTextSize(14);
         instructions.setGravity(Gravity.CENTER);
-        instructions.setText("صوّر كل صفحة QR بالترتيب وارفع الصور هنا");
+        instructions.setText("صوّر الرموز الأربعة معًا في صورة واحدة، ثم اضغط التالي");
         panel.addView(instructions, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        ImageView qrImage = new ImageView(this);
-        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrImage.setBackgroundColor(Color.WHITE);
-        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(
-                dp(230), dp(230));
-        qrParams.topMargin = dp(8);
-        qrParams.bottomMargin = dp(8);
-        panel.addView(qrImage, qrParams);
+        LinearLayout[] rows = new LinearLayout[2];
+        ImageView[] qrImages = new ImageView[4];
+        TextView[] labels = new TextView[4];
+        for (int r = 0; r < 2; r++) {
+            rows[r] = new LinearLayout(this);
+            rows[r].setOrientation(LinearLayout.HORIZONTAL);
+            rows[r].setGravity(Gravity.CENTER);
+            panel.addView(rows[r], new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        for (int i = 0; i < 4; i++) {
+            LinearLayout cell = new LinearLayout(this);
+            cell.setOrientation(LinearLayout.VERTICAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setPadding(dp(3), dp(2), dp(3), dp(2));
+            qrImages[i] = new ImageView(this);
+            qrImages[i].setScaleType(ImageView.ScaleType.FIT_CENTER);
+            qrImages[i].setBackgroundColor(Color.WHITE);
+            cell.addView(qrImages[i], new LinearLayout.LayoutParams(dp(148), dp(148)));
+            labels[i] = new TextView(this);
+            labels[i].setTextColor(Color.DKGRAY);
+            labels[i].setTextSize(11);
+            labels[i].setGravity(Gravity.CENTER);
+            cell.addView(labels[i]);
+            rows[i / 2].addView(cell, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
 
-        TextView pageLabel = new TextView(this);
-        pageLabel.setTextColor(Color.DKGRAY);
-        pageLabel.setTextSize(15);
-        pageLabel.setGravity(Gravity.CENTER);
-        panel.addView(pageLabel);
+        TextView groupLabel = new TextView(this);
+        groupLabel.setTextColor(Color.DKGRAY);
+        groupLabel.setTextSize(13);
+        groupLabel.setGravity(Gravity.CENTER);
+        panel.addView(groupLabel);
 
         LinearLayout navigation = new LinearLayout(this);
         navigation.setGravity(Gravity.CENTER);
@@ -1322,37 +1342,60 @@ public class MainActivity extends Activity {
                 .setNegativeButton("إغلاق", null)
                 .create();
 
-        Runnable renderPage = () -> {
-            try {
-                String payload = pages.get(page[0]);
-                java.util.Map<com.google.zxing.EncodeHintType, Object> hints = new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
-                hints.put(com.google.zxing.EncodeHintType.MARGIN, 1);
-                hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
-                com.google.zxing.common.BitMatrix matrix = new com.google.zxing.qrcode.QRCodeWriter()
-                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 600, 600, hints);
-                Bitmap bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.RGB_565);
-                for (int y = 0; y < 600; y++) {
-                    for (int x = 0; x < 600; x++) {
-                        bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+        Runnable renderGroup = () -> {
+            int first = group[0] * perScreen;
+            int last = Math.min(pages.size(), first + perScreen);
+            for (int i = 0; i < 4; i++) {
+                int index = first + i;
+                if (index < last) {
+                    try {
+                        String payload = pages.get(index);
+                        java.util.Map<com.google.zxing.EncodeHintType, Object> hints =
+                                new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
+                        hints.put(com.google.zxing.EncodeHintType.MARGIN, 2);
+                        hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION,
+                                com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
+                        com.google.zxing.common.BitMatrix matrix =
+                                new com.google.zxing.qrcode.QRCodeWriter().encode(
+                                        payload, com.google.zxing.BarcodeFormat.QR_CODE, 420, 420, hints);
+                        Bitmap bitmap = Bitmap.createBitmap(420, 420, Bitmap.Config.RGB_565);
+                        for (int y = 0; y < 420; y++) {
+                            for (int x = 0; x < 420; x++) {
+                                bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                            }
+                        }
+                        qrImages[i].setImageBitmap(bitmap);
+                        qrImages[i].setVisibility(View.VISIBLE);
+                        labels[i].setText("QR " + (index + 1));
+                        labels[i].setVisibility(View.VISIBLE);
+                    } catch (Exception e) {
+                        Log.e(TAG, "QR tile render failed", e);
+                        qrImages[i].setImageDrawable(null);
+                        labels[i].setText("خطأ في QR " + (index + 1));
                     }
+                } else {
+                    qrImages[i].setImageDrawable(null);
+                    qrImages[i].setVisibility(View.INVISIBLE);
+                    labels[i].setVisibility(View.INVISIBLE);
                 }
-                qrImage.setImageBitmap(bitmap);
-                pageLabel.setText("الصفحة " + (page[0] + 1) + " من " + pages.size());
-                previous.setEnabled(page[0] > 0);
-                next.setEnabled(page[0] < pages.size() - 1);
-                next.setText(page[0] == pages.size() - 1 ? "آخر صفحة" : "التالي");
-            } catch (Exception e) {
-                Log.e(TAG, "QR page render failed", e);
-                Toast.makeText(this, "تعذر عرض صفحة QR", Toast.LENGTH_SHORT).show();
             }
+            groupLabel.setText("المجموعة " + (group[0] + 1) + " من "
+                    + ((pages.size() + perScreen - 1) / perScreen)
+                    + " — الرموز " + (first + 1) + " إلى " + last
+                    + " من " + pages.size());
+            previous.setEnabled(group[0] > 0);
+            next.setEnabled(last < pages.size());
         };
         previous.setOnClickListener(v -> {
-            if (page[0] > 0) { page[0]--; renderPage.run(); }
+            if (group[0] > 0) { group[0]--; renderGroup.run(); }
         });
         next.setOnClickListener(v -> {
-            if (page[0] < pages.size() - 1) { page[0]++; renderPage.run(); }
+            if ((group[0] + 1) * perScreen < pages.size()) {
+                group[0]++;
+                renderGroup.run();
+            }
         });
-        dialog.setOnShowListener(d -> renderPage.run());
+        dialog.setOnShowListener(d -> renderGroup.run());
         dialog.show();
     }
 
