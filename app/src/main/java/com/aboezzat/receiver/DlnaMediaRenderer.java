@@ -786,19 +786,37 @@ public final class DlnaMediaRenderer {
     }
     private String lanIpForPeer(InetAddress peer) {
         try {
+            if (!(peer instanceof Inet4Address)) return lanIp();
             byte[] remote = peer.getAddress();
             for (NetworkInterface ni : findLanInterfaces()) {
-                Enumeration<InetAddress> addresses = ni.getInetAddresses();
-                while (addresses.hasMoreElements()) {
-                    InetAddress local = addresses.nextElement();
-                    if (!(local instanceof Inet4Address) || !local.isSiteLocalAddress()) continue;
-                    byte[] own = local.getAddress();
+                for (InterfaceAddress address : ni.getInterfaceAddresses()) {
+                    InetAddress candidate = address.getAddress();
+                    if (!(candidate instanceof Inet4Address) || !candidate.isSiteLocalAddress()) continue;
+                    byte[] own = candidate.getAddress();
                     if (own.length != remote.length) continue;
+                    int prefix = address.getNetworkPrefixLength();
+                    if (prefix < 1 || prefix > 32) continue;
+                    int wholeBytes = prefix / 8;
+                    int remainingBits = prefix % 8;
                     boolean sameSubnet = true;
-                    for (int i = 0; i < 3; i++) if (own[i] != remote[i]) sameSubnet = false;
-                    if (sameSubnet) return local.getHostAddress();
+                    for (int i = 0; i < wholeBytes; i++) {
+                        if (own[i] != remote[i]) { sameSubnet = false; break; }
+                    }
+                    if (sameSubnet && remainingBits > 0) {
+                        int mask = (0xFF << (8 - remainingBits)) & 0xFF;
+                        sameSubnet = ((own[wholeBytes] & 0xFF) & mask)
+                                == ((remote[wholeBytes] & 0xFF) & mask);
+                    }
+                    if (sameSubnet) {
+                        String selected = candidate.getHostAddress();
+                        diagnostic("SSDP peer " + peer.getHostAddress() + " mapped to "
+                                + ni.getName() + "/" + selected + "/" + prefix);
+                        return selected;
+                    }
                 }
             }
+            diagnostic("No local subnet match for SSDP peer " + peer.getHostAddress()
+                    + "; using primary LAN address");
         } catch (Exception e) { diagnostic("Peer interface selection failed: " + e); }
         return lanIp();
     }
