@@ -1275,7 +1275,7 @@ public class MainActivity extends Activity {
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setGravity(Gravity.CENTER);
-        panel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        panel.setPadding(dp(8), dp(4), dp(8), dp(4));
         panel.setBackgroundColor(Color.WHITE);
 
         TextView instructions = new TextView(this);
@@ -1290,7 +1290,7 @@ public class MainActivity extends Activity {
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
         qrImage.setBackgroundColor(Color.WHITE);
         LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(
-                dp(320), dp(320));
+                dp(230), dp(230));
         qrParams.topMargin = dp(8);
         qrParams.bottomMargin = dp(8);
         panel.addView(qrImage, qrParams);
@@ -1324,10 +1324,10 @@ public class MainActivity extends Activity {
                 hints.put(com.google.zxing.EncodeHintType.MARGIN, 1);
                 hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
                 com.google.zxing.common.BitMatrix matrix = new com.google.zxing.qrcode.QRCodeWriter()
-                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 900, 900, hints);
-                Bitmap bitmap = Bitmap.createBitmap(900, 900, Bitmap.Config.RGB_565);
-                for (int y = 0; y < 900; y++) {
-                    for (int x = 0; x < 900; x++) {
+                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 600, 600, hints);
+                Bitmap bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.RGB_565);
+                for (int y = 0; y < 600; y++) {
+                    for (int x = 0; x < 600; x++) {
                         bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
                     }
                 }
