@@ -1032,8 +1032,8 @@ public class OverlayHudRenderer extends View {
 
     private boolean isPointOnRingBand(HudElement el, float x, float y) {
         if (el.ringOuterRadius <= 0f) return false;
-        float dx = x - el.ringCenterX;
-        float dy = y - el.ringCenterY;
+        float dx = (x - el.ringCenterX) / Math.max(0.01f, el.widthScale);
+        float dy = (y - el.ringCenterY) / Math.max(0.01f, el.heightScale);
         float dist = (float) Math.hypot(dx, dy);
         return dist >= el.ringInnerRadius && dist <= el.ringOuterRadius;
     }
@@ -1590,6 +1590,16 @@ public class OverlayHudRenderer extends View {
         Button btnScaleDown = new Button(context); btnScaleDown.setText("تصغير (-)"); rowTextScale.addView(btnScaleDown);
         Button btnScaleUp = new Button(context); btnScaleUp.setText("تكبير (+)"); rowTextScale.addView(btnScaleUp);
 
+        TextView lblFrameSize = new TextView(context);
+        lblFrameSize.setText("أبعاد الإطار (منفصلة عن حجم الكتابة):");
+        lblFrameSize.setTextColor(Color.WHITE); lblFrameSize.setPadding(0, 10, 0, 4); root.addView(lblFrameSize);
+        LinearLayout frameSizeRow = new LinearLayout(context);
+        frameSizeRow.setOrientation(LinearLayout.HORIZONTAL); root.addView(frameSizeRow);
+        Button widthDown = new Button(context); widthDown.setText("تقليل العرض"); frameSizeRow.addView(widthDown);
+        Button widthUp = new Button(context); widthUp.setText("زيادة العرض"); frameSizeRow.addView(widthUp);
+        Button heightDown = new Button(context); heightDown.setText("تقليل الارتفاع"); frameSizeRow.addView(heightDown);
+        Button heightUp = new Button(context); heightUp.setText("زيادة الارتفاع"); frameSizeRow.addView(heightUp);
+
         TextView lblFont = new TextView(context);
         lblFont.setText("الخط والسمك والميل:");
         lblFont.setTextColor(Color.WHITE);
@@ -1861,6 +1871,11 @@ public class OverlayHudRenderer extends View {
                 if (sel != null) updateElementScale(sel.id, sel.scale + 0.1f, true);
             }
         });
+
+        widthDown.setOnClickListener(v -> { HudElement sel = getSelectedElement(); if (sel != null) updateElementFrameSize(sel.id, sel.widthScale - 0.05f, sel.heightScale, true); });
+        widthUp.setOnClickListener(v -> { HudElement sel = getSelectedElement(); if (sel != null) updateElementFrameSize(sel.id, sel.widthScale + 0.05f, sel.heightScale, true); });
+        heightDown.setOnClickListener(v -> { HudElement sel = getSelectedElement(); if (sel != null) updateElementFrameSize(sel.id, sel.widthScale, sel.heightScale - 0.05f, true); });
+        heightUp.setOnClickListener(v -> { HudElement sel = getSelectedElement(); if (sel != null) updateElementFrameSize(sel.id, sel.widthScale, sel.heightScale + 0.05f, true); });
 
         btnLeft.setOnClickListener(new OnClickListener() {
             @Override
