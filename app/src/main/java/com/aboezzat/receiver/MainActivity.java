@@ -1259,7 +1259,7 @@ public class MainActivity extends Activity {
                 fileBytes = compressed.toByteArray();
             }
             String encoded = android.util.Base64.encodeToString(fileBytes, android.util.Base64.NO_WRAP);
-            final int chunkSize = 1100;
+            final int chunkSize = 300;
             final java.util.ArrayList<String> pages = new java.util.ArrayList<>();
             int total = Math.max(1, (encoded.length() + chunkSize - 1) / chunkSize);
             for (int i = 0; i < total; i++) {
