@@ -796,8 +796,6 @@ public class MainActivity extends Activity {
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
                 "🔐  إظهار كود الربط مع كاست",
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
-                "🖼️  تغيير الصورة الكبيرة",
-                "👤  تغيير الصورة الصغيرة",
                 "🎨  محرر شاشة الترحيب",
                 "🧩  محرر واجهة Gemini (HUD)"
         };
@@ -829,8 +827,6 @@ public class MainActivity extends Activity {
                 () -> configureAutoForegroundPlayback(),
                 () -> showSharePairingCode(),
                 () -> showDeviceModePicker(false),
-                () -> chooseCustomPortrait(true),
-                () -> chooseCustomPortrait(false),
                 () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
                 () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class))
         };
