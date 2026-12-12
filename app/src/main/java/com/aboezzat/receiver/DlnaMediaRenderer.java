@@ -112,17 +112,30 @@ public final class DlnaMediaRenderer {
             socket.setReuseAddress(true);
             socket.bind(new InetSocketAddress(SSDP_PORT));
             InetAddress group = InetAddress.getByName(GROUP);
-            NetworkInterface ni = findLanInterface();
-            if (ni != null) {
-                socket.setNetworkInterface(ni);
-                socket.joinGroup(new InetSocketAddress(group, SSDP_PORT), ni);
-            } else {
+            List<NetworkInterface> lanInterfaces = findLanInterfaces();
+            if (lanInterfaces.isEmpty()) {
                 socket.joinGroup(group);
+                diagnostic("SSDP joined multicast group using system default interface");
+            } else {
+                // Join every usable Wi-Fi/SoftAP LAN interface. On hotspot-hosting
+                // phones Android may expose the AP as ap0/swlan0 rather than wlan0.
+                for (NetworkInterface ni : lanInterfaces) {
+                    try {
+                        socket.joinGroup(new InetSocketAddress(group, SSDP_PORT), ni);
+                        diagnostic("SSDP joined " + ni.getName());
+                    } catch (Exception joinError) {
+                        diagnostic("SSDP join failed on " + ni.getName() + ": " + joinError);
+                    }
+                }
+                socket.setNetworkInterface(lanInterfaces.get(0));
             }
             ssdpSocket = socket;
             ssdpThread = new Thread(() -> listenSsdp(socket), "AboEzzat-DLNA-SSDP");
             ssdpThread.setDaemon(true);
             ssdpThread.start();
+            // Remove legacy service-type cache entries created by older builds,
+            // then advertise the single canonical renderer identity.
+            announce("ssdp:byebye");
             announce("ssdp:alive");
         } catch (Exception e) {
             Log.e(TAG, "Unable to start SSDP listener", e);
@@ -148,6 +161,11 @@ public final class DlnaMediaRenderer {
                 if ("ssdp:all".equalsIgnoreCase(st)
                         || "upnp:rootdevice".equalsIgnoreCase(st)) {
                     targets.add("upnp:rootdevice");
+                } else if (DEVICE.equalsIgnoreCase(st)) {
+                    // Some DLNA controllers search specifically for MediaRenderer.
+                    // Answer that exact search without advertising service endpoints
+                    // as additional devices in the controller's device list.
+                    targets.add(DEVICE);
                 } else if (uuid.equalsIgnoreCase(st)) {
                     targets.add(uuid);
                 }
@@ -175,15 +193,22 @@ public final class DlnaMediaRenderer {
         if (socket == null || socket.isClosed()) return;
         try {
             InetAddress group = InetAddress.getByName(GROUP);
-            // One NOTIFY identity per physical renderer; services are listed in desc.xml.
-            String[] targets = {"upnp:rootdevice"};
+            // Purge identities announced by older builds so controllers do not
+            // retain several AboEzzat Receiver rows for the same physical device.
+            String[] targets = "ssdp:byebye".equalsIgnoreCase(nts)
+                    ? new String[] {"upnp:rootdevice", DEVICE, AVT, RCS, CM}
+                    : new String[] {"upnp:rootdevice"};
+            NetworkInterface outgoing = findLanInterface();
+            if (outgoing != null) socket.setNetworkInterface(outgoing);
+            String location = "http://" + lanIp(outgoing) + ":" + HTTP_PORT + "/desc.xml";
             for (String target : targets) {
+                String usn = uuid + (target.startsWith("uuid:") ? "" : "::" + target);
                 String msg = "NOTIFY * HTTP/1.1\r\nHOST: " + GROUP + ":" + SSDP_PORT
                         + "\r\nCACHE-CONTROL: max-age=1800\r\n"
-                        + "LOCATION: http://" + lanIp() + ":" + HTTP_PORT + "/desc.xml\r\n"
+                        + "LOCATION: " + location + "\r\n"
                         + "NT: " + target + "\r\nNTS: " + nts
                         + "\r\nSERVER: Android/1.0 UPnP/1.1 AboEzzatReceiver/1.0\r\n"
-                        + "USN: " + uuid + "::" + target + "\r\n\r\n";
+                        + "USN: " + usn + "\r\n\r\n";
                 byte[] data = msg.getBytes(StandardCharsets.US_ASCII);
                 socket.send(new DatagramPacket(data, data.length, group, SSDP_PORT));
             }
@@ -749,41 +774,88 @@ public final class DlnaMediaRenderer {
         }
         return null;
     }
-    private String lanIp() {
-        String fallback = null;
+    private boolean hasLanIpv4(NetworkInterface ni) {
+        try {
+            if (ni == null || !ni.isUp() || ni.isLoopback() || ni.isVirtual()) return false;
+            String n = ni.getName() == null ? "" : ni.getName().toLowerCase(Locale.ROOT);
+            if (n.contains("tun") || n.contains("tap") || n.contains("vpn")
+                    || n.contains("ppp") || n.contains("wg") || n.contains("rmnet")
+                    || n.contains("ccmni") || n.contains("pdp") || n.contains("wwan")
+                    || n.contains("dummy") || n.contains("clat")) return false;
+            Enumeration<InetAddress> ips = ni.getInetAddresses();
+            while (ips.hasMoreElements()) {
+                InetAddress ip = ips.nextElement();
+                if (ip instanceof Inet4Address && ip.isSiteLocalAddress()
+                        && !ip.isLoopbackAddress() && !ip.isLinkLocalAddress()) return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+    private List<NetworkInterface> findLanInterfaces() {
+        List<NetworkInterface> result = new ArrayList<>();
         try {
             Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces();
-            while (en.hasMoreElements()) {
+            while (en != null && en.hasMoreElements()) {
                 NetworkInterface ni = en.nextElement();
-                if (!ni.isUp() || ni.isLoopback() || ni.isVirtual()) continue;
+                if (!hasLanIpv4(ni)) continue;
                 String n = ni.getName().toLowerCase(Locale.ROOT);
-                if (n.contains("tun") || n.contains("tap") || n.contains("vpn")
-                        || n.contains("ppp") || n.contains("wg")) continue;
-                Enumeration<InetAddress> ips = ni.getInetAddresses();
-                while (ips.hasMoreElements()) {
-                    InetAddress ip = ips.nextElement();
-                    if (!(ip instanceof Inet4Address) || !ip.isSiteLocalAddress()
-                            || ip.isLoopbackAddress() || ip.isLinkLocalAddress()) continue;
-                    if (n.contains("wlan") || n.contains("wifi") || n.contains("eth")) {
-                        return ip.getHostAddress();
-                    }
-                    if (fallback == null) fallback = ip.getHostAddress();
+                // Include Android hotspot/AP interface names as well as normal Wi-Fi.
+                if (n.contains("wlan") || n.contains("wifi") || n.contains("eth")
+                        || n.contains("ap") || n.contains("softap") || n.contains("hostap")) {
+                    result.add(ni);
                 }
             }
         } catch (Exception ignored) {}
-        return fallback == null ? "0.0.0.0" : fallback;
+        if (result.isEmpty()) {
+            try {
+                Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces();
+                while (en != null && en.hasMoreElements()) {
+                    NetworkInterface ni = en.nextElement();
+                    if (hasLanIpv4(ni)) result.add(ni);
+                }
+            } catch (Exception ignored) {}
+        }
+        // Prefer SoftAP interfaces when present; otherwise use the first Wi-Fi/Ethernet LAN.
+        Collections.sort(result, (a, b) -> Integer.compare(interfacePriority(a), interfacePriority(b)));
+        return result;
+    }
+    private int interfacePriority(NetworkInterface ni) {
+        String n = ni.getName().toLowerCase(Locale.ROOT);
+        if (n.contains("ap") || n.contains("softap") || n.contains("hostap")) return 0;
+        if (n.contains("wlan") || n.contains("wifi")) return 1;
+        if (n.contains("eth")) return 2;
+        return 3;
     }
     private NetworkInterface findLanInterface() {
+        List<NetworkInterface> interfaces = findLanInterfaces();
+        return interfaces.isEmpty() ? null : interfaces.get(0);
+    }
+    private String lanIp() { return lanIp(findLanInterface()); }
+    private String lanIp(NetworkInterface preferred) {
         try {
-            Enumeration<NetworkInterface> en = NetworkInterface.getNetworkInterfaces();
-            while (en.hasMoreElements()) {
-                NetworkInterface ni = en.nextElement();
-                if (!ni.isUp() || ni.isLoopback()) continue;
-                String n = ni.getName().toLowerCase(Locale.ROOT);
-                if (n.contains("wlan") || n.contains("wifi") || n.contains("eth")) return ni;
+            if (hasLanIpv4(preferred)) {
+                Enumeration<InetAddress> ips = preferred.getInetAddresses();
+                while (ips.hasMoreElements()) {
+                    InetAddress ip = ips.nextElement();
+                    if (ip instanceof Inet4Address && ip.isSiteLocalAddress()
+                            && !ip.isLoopbackAddress() && !ip.isLinkLocalAddress()) {
+                        return ip.getHostAddress();
+                    }
+                }
+            }
+            List<NetworkInterface> interfaces = findLanInterfaces();
+            for (NetworkInterface ni : interfaces) {
+                Enumeration<InetAddress> ips = ni.getInetAddresses();
+                while (ips.hasMoreElements()) {
+                    InetAddress ip = ips.nextElement();
+                    if (ip instanceof Inet4Address && ip.isSiteLocalAddress()
+                            && !ip.isLoopbackAddress() && !ip.isLinkLocalAddress()) {
+                        return ip.getHostAddress();
+                    }
+                }
             }
         } catch (Exception ignored) {}
-        return null;
+        return "0.0.0.0";
     }
     private long playbackValue(String key, long fallback) {
         try { return appContext.getSharedPreferences("AboEzzatDlnaState", Context.MODE_PRIVATE).getLong(key, fallback); }
