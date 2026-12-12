@@ -1141,8 +1141,8 @@ public class OverlayHudRenderer extends View {
                     drawTopActionIcons(canvas, el, drawCx, drawCy, effScale);
                     break;
                 case TYPE_BANNER:
-                    float bannerW = Math.min(w - (safePadX * 2f), w * 0.64f);
-                    drawOrnamentalBanner(canvas, el, drawCx, drawCy, bannerW, 64f * effScale, 30f * effScale, effScale);
+                    float bannerW = Math.min(w - (safePadX * 2f), w * 0.64f) * el.widthScale;
+                    drawOrnamentalBanner(canvas, el, drawCx, drawCy, bannerW, 64f * effScale * el.heightScale, 30f * effScale, effScale);
                     break;
                 case TYPE_SINGLE_TEXT:
                 default:
@@ -1428,6 +1428,18 @@ public class OverlayHudRenderer extends View {
 
         drawSideScroll(canvas, el, left, cy, -1f, scale);
         drawSideScroll(canvas, el, right, cy, 1f, scale);
+
+        // Interlaced botanical vine and eight-point Islamic geometry along both rails.
+        leafPaint.setColor(el.accentColor);
+        float vineStep = Math.max(22f * scale, 30f * scale);
+        for (float x = left + 30f * scale; x < right - 24f * scale; x += vineStep) {
+            drawLeaf(canvas, x, top + 3f * scale, 35f, 7f * scale);
+            drawLeaf(canvas, x, top + 3f * scale, 145f, 7f * scale);
+            drawLeaf(canvas, x, bottom - 3f * scale, -35f, 7f * scale);
+            drawLeaf(canvas, x, bottom - 3f * scale, -145f, 7f * scale);
+            drawIslamicStar(canvas, x, top + 3f * scale, 4f * scale, el.secondaryColor);
+            drawIslamicStar(canvas, x, bottom - 3f * scale, 4f * scale, el.secondaryColor);
+        }
 
         configureTextPaint(el, textSize, scale);
         String formatted = formatArabicBidi(el.text);
