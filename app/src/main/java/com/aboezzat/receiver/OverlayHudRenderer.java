@@ -107,6 +107,8 @@ public class OverlayHudRenderer extends View {
         public float normX;
         public float normY;
         public float scale = 1.0f;
+        public float widthScale = 1.0f;
+        public float heightScale = 1.0f;
         public int zOrder = 0;
 
         public int primaryColor;
@@ -146,6 +148,8 @@ public class OverlayHudRenderer extends View {
                     id, type, label, text, normX, normY, scale, zOrder,
                     primaryColor, secondaryColor, accentColor, bgColor
             );
+            c.widthScale = widthScale;
+            c.heightScale = heightScale;
             c.visible = visible;
             c.deleted = deleted;
             c.fontFamily = sanitizeFont(fontFamily);
@@ -170,6 +174,8 @@ public class OverlayHudRenderer extends View {
             obj.put("normX", sanitizeNorm(normX, 0.5f));
             obj.put("normY", sanitizeNorm(normY, 0.5f));
             obj.put("scale", sanitizeScale(scale, 1.0f));
+            obj.put("widthScale", clamp(widthScale, 0.45f, 1.8f));
+            obj.put("heightScale", clamp(heightScale, 0.45f, 1.8f));
             obj.put("zOrder", zOrder);
             obj.put("primaryColor", primaryColor);
             obj.put("secondaryColor", secondaryColor);
@@ -207,6 +213,8 @@ public class OverlayHudRenderer extends View {
                     obj.optInt("accentColor", Color.parseColor("#D4AF37")),
                     obj.optInt("bgColor", Color.argb(205, 16, 22, 36))
             );
+            el.widthScale = sanitizeFloatFromJson(obj, "widthScale", 1.0f, 0.45f, 1.8f);
+            el.heightScale = sanitizeFloatFromJson(obj, "heightScale", 1.0f, 0.45f, 1.8f);
             el.visible = obj.optBoolean("visible", true);
             el.deleted = obj.optBoolean("deleted", false);
             el.fontFamily = sanitizeFont(obj.optString("fontFamily", FONT_SANS));
@@ -671,6 +679,17 @@ public class OverlayHudRenderer extends View {
         invalidate();
         if (saveNow) saveElements();
         notifyUpdated();
+    }
+
+    public void updateElementFrameSize(String id, float widthScale, float heightScale, boolean saveNow) {
+        HudElement el = findInternalById(id);
+        if (el == null || el.deleted) return;
+        float nw = clamp(widthScale, 0.45f, 1.8f);
+        float nh = clamp(heightScale, 0.45f, 1.8f);
+        if (Math.abs(nw - el.widthScale) < 0.0001f && Math.abs(nh - el.heightScale) < 0.0001f) return;
+        pushUndoSnapshot(); el.widthScale = nw; el.heightScale = nh;
+        invalidateRingShaderCache(); invalidate();
+        if (saveNow) saveElements(); notifyUpdated();
     }
 
     public void updateElementColors(String id, int primaryColor, int secondaryColor,
@@ -1146,21 +1165,21 @@ public class OverlayHudRenderer extends View {
             case TYPE_FLORAL_RING: {
                 float radius = Math.min(minDim * 0.29f, 220f * scale);
                 float pad = 32f * scale;
+                float rx = (radius + pad) * el.widthScale;
+                float ry = (radius + pad) * el.heightScale;
                 el.ringCenterX = cx;
                 el.ringCenterY = cy;
                 el.ringInnerRadius = Math.max(0f, radius - pad);
                 el.ringOuterRadius = radius + pad;
-                el.lastBounds.set(cx - radius - pad, cy - radius - pad, cx + radius + pad, cy + radius + pad);
+                el.lastBounds.set(cx - rx, cy - ry, cx + rx, cy + ry);
                 break;
             }
             case TYPE_TV_ICON: {
-                float badgeR = 19f * scale;
-                float badgeCx = cx - 42f * scale;
                 float tvW = 52f * scale;
                 float tvH = 36f * scale;
-                float tvLeft = badgeCx + badgeR + 12f * scale;
+                float tvLeft = cx - tvW * 0.5f;
                 float tvTop = cy - tvH * 0.5f;
-                el.lastBounds.set(badgeCx - badgeR - 4f, tvTop - 14f * scale, tvLeft + tvW + 6f, tvTop + tvH + 6f);
+                el.lastBounds.set(tvLeft - 8f * scale, tvTop - 14f * scale, tvLeft + tvW + 8f * scale, tvTop + tvH + 8f * scale);
                 break;
             }
             case TYPE_STATUS_TEXT: {
@@ -1187,8 +1206,8 @@ public class OverlayHudRenderer extends View {
                 break;
             }
             case TYPE_BANNER: {
-                float boxW = Math.min(w - (safePadX * 2f), w * 0.64f);
-                float boxH = 64f * scale;
+                float boxW = Math.min(w - (safePadX * 2f), w * 0.64f) * el.widthScale;
+                float boxH = 64f * scale * el.heightScale;
                 float left = cx - boxW * 0.5f;
                 float right = cx + boxW * 0.5f;
                 float top = cy - boxH * 0.5f;
@@ -1214,6 +1233,7 @@ public class OverlayHudRenderer extends View {
 
     private void drawCenterFloralRing(Canvas canvas, HudElement el, float cx, float cy, float minDim, float scale) {
         float radius = Math.min(minDim * 0.29f, 220f * scale);
+        canvas.save(); canvas.scale(el.widthScale, el.heightScale, cx, cy);
 
         haloPaint.setColor(Color.argb(45, Color.red(el.secondaryColor), Color.green(el.secondaryColor), Color.blue(el.secondaryColor)));
         haloPaint.setStrokeWidth(Math.max(8f, 14f * scale));
@@ -1242,7 +1262,23 @@ public class OverlayHudRenderer extends View {
             drawLeaf(canvas, fx, fy, deg + 35f, 22f * scale);
             drawLeaf(canvas, fx, fy, deg - 35f, 22f * scale);
             drawRoseFlower(canvas, fx, fy, 14f * scale);
+            drawIslamicStar(canvas, fx, fy, 7.5f * scale, el.accentColor);
         }
+        canvas.restore();
+    }
+
+    private void drawIslamicStar(Canvas canvas, float cx, float cy, float radius, int color) {
+        canvas.save(); canvas.translate(cx, cy);
+        strokePaint.setColor(color); strokePaint.setStrokeWidth(Math.max(1f, 1.4f * radius / 8f));
+        strokePaint.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < 2; i++) { canvas.save(); canvas.rotate(i * 45f);
+            Path star = new Path(); star.moveTo(0f, -radius);
+            star.lineTo(radius * .34f, -radius * .34f); star.lineTo(radius, 0f);
+            star.lineTo(radius * .34f, radius * .34f); star.lineTo(0f, radius);
+            star.lineTo(-radius * .34f, radius * .34f); star.lineTo(-radius, 0f);
+            star.lineTo(-radius * .34f, -radius * .34f); star.close();
+            canvas.drawPath(star, strokePaint); canvas.restore();
+        } canvas.restore();
     }
 
     private void drawLeaf(Canvas canvas, float x, float y, float deg, float size) {
@@ -1284,15 +1320,9 @@ public class OverlayHudRenderer extends View {
     }
 
     private void drawTopTvIcon(Canvas canvas, HudElement el, float cx, float cy, float scale) {
-        float badgeR = 19f * scale;
-        float badgeCx = cx - 42f * scale;
-        strokePaint.setColor(el.secondaryColor);
-        strokePaint.setStrokeWidth(Math.max(2.2f, 3f * scale));
-        canvas.drawCircle(badgeCx, cy, badgeR, strokePaint);
-
         float tvW = 52f * scale;
         float tvH = 36f * scale;
-        float tvLeft = badgeCx + badgeR + 12f * scale;
+        float tvLeft = cx - tvW * 0.5f;
         float tvTop = cy - tvH * 0.5f;
 
         strokePaint.setColor(el.primaryColor);
