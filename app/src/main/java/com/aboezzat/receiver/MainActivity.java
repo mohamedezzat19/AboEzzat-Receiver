@@ -1247,20 +1247,29 @@ public class MainActivity extends Activity {
         try {
             byte[] fileBytes;
             try (InputStream in = new java.io.FileInputStream(diagnostics);
-                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                 java.io.ByteArrayOutputStream raw = new java.io.ByteArrayOutputStream()) {
                 byte[] buffer = new byte[4096];
                 int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                fileBytes = out.toByteArray();
+                while ((count = in.read(buffer)) != -1) raw.write(buffer, 0, count);
+                try (java.util.zip.GZIPOutputStream gzip =
+                             new java.util.zip.GZIPOutputStream(new java.io.ByteArrayOutputStream())) {
+                    // Compress the complete diagnostic text before splitting it into QR pages.
+                }
+                java.io.ByteArrayOutputStream compressed = new java.io.ByteArrayOutputStream();
+                try (java.util.zip.GZIPOutputStream gzip =
+                             new java.util.zip.GZIPOutputStream(compressed)) {
+                    raw.writeTo(gzip);
+                }
+                fileBytes = compressed.toByteArray();
             }
             String encoded = android.util.Base64.encodeToString(fileBytes, android.util.Base64.NO_WRAP);
-            final int chunkSize = 850;
+            final int chunkSize = 1500;
             final java.util.ArrayList<String> pages = new java.util.ArrayList<>();
             int total = Math.max(1, (encoded.length() + chunkSize - 1) / chunkSize);
             for (int i = 0; i < total; i++) {
                 int start = i * chunkSize;
                 int end = Math.min(encoded.length(), start + chunkSize);
-                pages.add("ABOEZZAT_DLNA_DIAG|" + (i + 1) + "/" + total + "|"
+                pages.add("ABOEZZAT_DLNA_GZIP|" + (i + 1) + "/" + total + "|"
                         + encoded.substring(start, end));
             }
             showDlnaDiagnosticsQrPages(pages);
