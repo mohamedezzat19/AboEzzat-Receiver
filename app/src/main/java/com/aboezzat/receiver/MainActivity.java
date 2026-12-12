@@ -1240,26 +1240,115 @@ public class MainActivity extends Activity {
         File diagnostics = new File(getCacheDir(), "dlna-diagnostics.txt");
         if (!diagnostics.exists() || diagnostics.length() == 0L) {
             newReceiverDialogBuilder().setTitle("تشخيص اكتشاف Web Video Caster")
-                    .setMessage("لا يوجد سجل بعد. تأكد أن خدمة الاستقبال تعمل، ثم افتح Web Video Caster وحاول البحث عن الريسيفر من الموبايل الأول، وبعدها ارجع هنا واضغط مشاركة التشخيص.")
+                    .setMessage("لا يوجد سجل بعد. تأكد أن خدمة الاستقبال تعمل، ثم افتح Web Video Caster وحاول البحث عن الريسيفر من الموبايل الأول، وبعدها ارجع هنا.")
                     .setPositiveButton("حسنًا", null).show();
             return;
         }
         try {
-            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
-                    this, getPackageName() + ".fileprovider", diagnostics);
-            android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
-            share.setType("text/plain");
-            share.putExtra(android.content.Intent.EXTRA_SUBJECT,
-                    "AboEzzat Receiver - Web Video Caster SSDP diagnostics");
-            share.putExtra(android.content.Intent.EXTRA_TEXT,
-                    "سجل اكتشاف Web Video Caster من الموبايل الأول. راجع أسطر M-SEARCH وSSDP joined وpeer mapped.\n");
-            share.putExtra(android.content.Intent.EXTRA_STREAM, uri);
-            share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            startActivity(android.content.Intent.createChooser(share, "مشاركة تشخيص اكتشاف الريسيفر"));
+            byte[] fileBytes;
+            try (InputStream in = new java.io.FileInputStream(diagnostics);
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                fileBytes = out.toByteArray();
+            }
+            String encoded = android.util.Base64.encodeToString(fileBytes, android.util.Base64.NO_WRAP);
+            final int chunkSize = 850;
+            final java.util.ArrayList<String> pages = new java.util.ArrayList<>();
+            int total = Math.max(1, (encoded.length() + chunkSize - 1) / chunkSize);
+            for (int i = 0; i < total; i++) {
+                int start = i * chunkSize;
+                int end = Math.min(encoded.length(), start + chunkSize);
+                pages.add("ABOEZZAT_DLNA_DIAG|" + (i + 1) + "/" + total + "|"
+                        + encoded.substring(start, end));
+            }
+            showDlnaDiagnosticsQrPages(pages);
         } catch (Exception e) {
-            Log.e(TAG, "Could not share DLNA discovery diagnostics", e);
-            Toast.makeText(this, "تعذرت مشاركة ملف التشخيص", Toast.LENGTH_LONG).show();
+            Log.e(TAG, "Could not create DLNA diagnostics QR", e);
+            Toast.makeText(this, "تعذر إنشاء QR للتشخيص", Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void showDlnaDiagnosticsQrPages(java.util.ArrayList<String> pages) {
+        final int[] page = {0};
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setGravity(Gravity.CENTER);
+        panel.setPadding(dp(12), dp(8), dp(12), dp(8));
+        panel.setBackgroundColor(Color.WHITE);
+
+        TextView instructions = new TextView(this);
+        instructions.setTextColor(Color.rgb(25, 40, 55));
+        instructions.setTextSize(16);
+        instructions.setGravity(Gravity.CENTER);
+        instructions.setText("صوّر كل صفحة QR بالترتيب وارفع الصور هنا");
+        panel.addView(instructions, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ImageView qrImage = new ImageView(this);
+        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        qrImage.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams qrParams = new LinearLayout.LayoutParams(
+                dp(320), dp(320));
+        qrParams.topMargin = dp(8);
+        qrParams.bottomMargin = dp(8);
+        panel.addView(qrImage, qrParams);
+
+        TextView pageLabel = new TextView(this);
+        pageLabel.setTextColor(Color.DKGRAY);
+        pageLabel.setTextSize(15);
+        pageLabel.setGravity(Gravity.CENTER);
+        panel.addView(pageLabel);
+
+        LinearLayout navigation = new LinearLayout(this);
+        navigation.setGravity(Gravity.CENTER);
+        Button previous = new Button(this);
+        previous.setText("السابق");
+        Button next = new Button(this);
+        next.setText("التالي");
+        navigation.addView(previous);
+        navigation.addView(next);
+        panel.addView(navigation);
+
+        final AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("QR تشخيص Web Video Caster")
+                .setView(panel)
+                .setNegativeButton("إغلاق", null)
+                .create();
+
+        Runnable renderPage = () -> {
+            try {
+                String payload = pages.get(page[0]);
+                java.util.Map<com.google.zxing.EncodeHintType, Object> hints = new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
+                hints.put(com.google.zxing.EncodeHintType.MARGIN, 1);
+                hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
+                com.google.zxing.common.BitMatrix matrix = new com.google.zxing.qrcode.QRCodeWriter()
+                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 900, 900, hints);
+                Bitmap bitmap = Bitmap.createBitmap(900, 900, Bitmap.Config.RGB_565);
+                for (int y = 0; y < 900; y++) {
+                    for (int x = 0; x < 900; x++) {
+                        bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                    }
+                }
+                qrImage.setImageBitmap(bitmap);
+                pageLabel.setText("الصفحة " + (page[0] + 1) + " من " + pages.size());
+                previous.setEnabled(page[0] > 0);
+                next.setEnabled(page[0] < pages.size() - 1);
+                next.setText(page[0] == pages.size() - 1 ? "آخر صفحة" : "التالي");
+            } catch (Exception e) {
+                Log.e(TAG, "QR page render failed", e);
+                Toast.makeText(this, "تعذر عرض صفحة QR", Toast.LENGTH_SHORT).show();
+            }
+        };
+        previous.setOnClickListener(v -> {
+            if (page[0] > 0) { page[0]--; renderPage.run(); }
+        });
+        next.setOnClickListener(v -> {
+            if (page[0] < pages.size() - 1) { page[0]++; renderPage.run(); }
+        });
+        dialog.setOnShowListener(d -> renderPage.run());
+        dialog.show();
     }
 
     private void showConnectionDiagnostics() {
