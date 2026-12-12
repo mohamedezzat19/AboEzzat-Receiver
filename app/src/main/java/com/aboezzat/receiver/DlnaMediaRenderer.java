@@ -1,6 +1,7 @@
 package com.aboezzat.receiver;
 
 import android.util.Log;
+import android.net.wifi.WifiManager;
 import android.content.Context;
 import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserFactory;
@@ -38,6 +39,7 @@ public final class DlnaMediaRenderer {
     private volatile String state = "STOPPED";
     private volatile ServerSocket httpServer;
     private volatile MulticastSocket ssdpSocket;
+    private WifiManager.MulticastLock ssdpMulticastLock;
     private Thread httpThread;
     private Thread ssdpThread;
     private final ExecutorService clients = Executors.newFixedThreadPool(3);
@@ -108,6 +110,13 @@ public final class DlnaMediaRenderer {
 
     private void startSsdp() {
         try {
+            WifiManager wifi = (WifiManager) appContext.getSystemService(Context.WIFI_SERVICE);
+            if (wifi != null) {
+                ssdpMulticastLock = wifi.createMulticastLock("AboEzzatReceiver:SSDP");
+                ssdpMulticastLock.setReferenceCounted(false);
+                if (!ssdpMulticastLock.isHeld()) ssdpMulticastLock.acquire();
+                diagnostic("SSDP multicast lock acquired");
+            }
             MulticastSocket socket = new MulticastSocket(null);
             socket.setReuseAddress(true);
             socket.bind(new InetSocketAddress(SSDP_PORT));
@@ -152,6 +161,7 @@ public final class DlnaMediaRenderer {
                         packet.getLength(), StandardCharsets.US_ASCII);
                 if (!request.toUpperCase(Locale.ROOT).startsWith("M-SEARCH")) continue;
                 String st = header(request, "ST");
+                diagnostic("M-SEARCH from=" + packet.getAddress().getHostAddress() + ":" + packet.getPort() + " st=" + st);
                 if (st == null) continue;
                 List<String> targets = new ArrayList<>();
                 // Advertise one canonical device identity for broad discovery.
@@ -174,7 +184,7 @@ public final class DlnaMediaRenderer {
                     String response = "HTTP/1.1 200 OK\r\n"
                             + "CACHE-CONTROL: max-age=1800\r\n"
                             + "EXT:\r\n"
-                            + "LOCATION: http://" + lanIp() + ":" + HTTP_PORT + "/desc.xml\r\n"
+                            + "LOCATION: http://" + lanIpForPeer(packet.getAddress()) + ":" + HTTP_PORT + "/desc.xml\r\n"
                             + "SERVER: Android/1.0 UPnP/1.1 AboEzzatReceiver/1.0\r\n"
                             + "ST: " + target + "\r\nUSN: " + usn + "\r\n\r\n";
                     byte[] bytes = response.getBytes(StandardCharsets.US_ASCII);
@@ -774,6 +784,24 @@ public final class DlnaMediaRenderer {
         }
         return null;
     }
+    private String lanIpForPeer(InetAddress peer) {
+        try {
+            byte[] remote = peer.getAddress();
+            for (NetworkInterface ni : findLanInterfaces()) {
+                Enumeration<InetAddress> addresses = ni.getInetAddresses();
+                while (addresses.hasMoreElements()) {
+                    InetAddress local = addresses.nextElement();
+                    if (!(local instanceof Inet4Address) || !local.isSiteLocalAddress()) continue;
+                    byte[] own = local.getAddress();
+                    if (own.length != remote.length) continue;
+                    boolean sameSubnet = true;
+                    for (int i = 0; i < 3; i++) if (own[i] != remote[i]) sameSubnet = false;
+                    if (sameSubnet) return local.getHostAddress();
+                }
+            }
+        } catch (Exception e) { diagnostic("Peer interface selection failed: " + e); }
+        return lanIp();
+    }
     private boolean hasLanIpv4(NetworkInterface ni) {
         try {
             if (ni == null || !ni.isUp() || ni.isLoopback() || ni.isVirtual()) return false;
@@ -895,6 +923,8 @@ public final class DlnaMediaRenderer {
         announce("ssdp:byebye");
         try { if (ssdpSocket != null) ssdpSocket.close(); } catch (Exception ignored) {}
         try { if (httpServer != null) httpServer.close(); } catch (Exception ignored) {}
+        try { if (ssdpMulticastLock != null && ssdpMulticastLock.isHeld()) ssdpMulticastLock.release(); } catch (Exception ignored) {}
+        ssdpMulticastLock = null;
         if (ssdpThread != null) ssdpThread.interrupt();
         if (httpThread != null) httpThread.interrupt();
         subscriptions.clear();
