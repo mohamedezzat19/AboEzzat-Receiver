@@ -141,13 +141,13 @@ public final class DlnaMediaRenderer {
                 String st = header(request, "ST");
                 if (st == null) continue;
                 List<String> targets = new ArrayList<>();
-                if ("ssdp:all".equalsIgnoreCase(st)) {
-                    targets.add("upnp:rootdevice"); targets.add(DEVICE);
-                    targets.add(AVT); targets.add(RCS); targets.add(CM);
-                } else if ("upnp:rootdevice".equalsIgnoreCase(st)
-                        || DEVICE.equalsIgnoreCase(st) || AVT.equalsIgnoreCase(st)
-                        || RCS.equalsIgnoreCase(st) || CM.equalsIgnoreCase(st)) {
-                    targets.add(st);
+                // Advertise one canonical device identity for broad discovery.
+                // The device description already exposes AVTransport, RenderingControl
+                // and ConnectionManager; emitting one response per service makes some
+                // DLNA controllers show the same physical receiver several times.
+                if ("ssdp:all".equalsIgnoreCase(st)
+                        || "upnp:rootdevice".equalsIgnoreCase(st)) {
+                    targets.add("upnp:rootdevice");
                 } else if (uuid.equalsIgnoreCase(st)) {
                     targets.add(uuid);
                 }
@@ -175,7 +175,8 @@ public final class DlnaMediaRenderer {
         if (socket == null || socket.isClosed()) return;
         try {
             InetAddress group = InetAddress.getByName(GROUP);
-            String[] targets = {"upnp:rootdevice", DEVICE, AVT, RCS, CM};
+            // One NOTIFY identity per physical renderer; services are listed in desc.xml.
+            String[] targets = {"upnp:rootdevice"};
             for (String target : targets) {
                 String msg = "NOTIFY * HTTP/1.1\r\nHOST: " + GROUP + ":" + SSDP_PORT
                         + "\r\nCACHE-CONTROL: max-age=1800\r\n"
