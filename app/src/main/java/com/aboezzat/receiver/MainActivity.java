@@ -790,6 +790,7 @@ public class MainActivity extends Activity {
                 "🔌  إعدادات الاستقبال والبورت",
                 "♻  إعادة تشغيل خدمة الاستقبال",
                 "🧪  تشخيص الاتصال",
+                "📡  مشاركة تشخيص اكتشاف Web Video Caster",
                 "🕘  سجل المشاهدة",
                 "🧾  سجل الروابط الفاشلة والتشخيص",
                 "ℹ  معلومات الإصدار",
@@ -810,6 +811,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "جارٍ إعادة تشغيل خدمة الاستقبال…", Toast.LENGTH_LONG).show();
                 },
                 () -> showConnectionDiagnostics(),
+                () -> shareDlnaDiscoveryDiagnostics(),
                 () -> showPlaybackHistory(),
                 () -> showFailedMediaLog(),
                 () -> {
@@ -1232,6 +1234,32 @@ public class MainActivity extends Activity {
                             .remove("failed_attempts").apply();
                     showSharePairingCode();
                 }).show();
+    }
+
+    private void shareDlnaDiscoveryDiagnostics() {
+        File diagnostics = new File(getCacheDir(), "dlna-diagnostics.txt");
+        if (!diagnostics.exists() || diagnostics.length() == 0L) {
+            newReceiverDialogBuilder().setTitle("تشخيص اكتشاف Web Video Caster")
+                    .setMessage("لا يوجد سجل بعد. تأكد أن خدمة الاستقبال تعمل، ثم افتح Web Video Caster وحاول البحث عن الريسيفر من الموبايل الأول، وبعدها ارجع هنا واضغط مشاركة التشخيص.")
+                    .setPositiveButton("حسنًا", null).show();
+            return;
+        }
+        try {
+            android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                    this, getPackageName() + ".fileprovider", diagnostics);
+            android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+            share.setType("text/plain");
+            share.putExtra(android.content.Intent.EXTRA_SUBJECT,
+                    "AboEzzat Receiver - Web Video Caster SSDP diagnostics");
+            share.putExtra(android.content.Intent.EXTRA_TEXT,
+                    "سجل اكتشاف Web Video Caster من الموبايل الأول. راجع أسطر M-SEARCH وSSDP joined وpeer mapped.\n");
+            share.putExtra(android.content.Intent.EXTRA_STREAM, uri);
+            share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(android.content.Intent.createChooser(share, "مشاركة تشخيص اكتشاف الريسيفر"));
+        } catch (Exception e) {
+            Log.e(TAG, "Could not share DLNA discovery diagnostics", e);
+            Toast.makeText(this, "تعذرت مشاركة ملف التشخيص", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showConnectionDiagnostics() {
