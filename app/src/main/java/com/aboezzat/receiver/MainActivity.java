@@ -1470,6 +1470,44 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String getInternalShareDisplayName(java.io.File file) {
+        String name = file == null ? "" : file.getName();
+        int separator = name.indexOf('_');
+        if (separator > 0 && name.substring(0, separator).matches("[0-9]{10,}")) {
+            return name.substring(separator + 1);
+        }
+        return name;
+    }
+
+    private Bitmap createInternalShareThumbnail(java.io.File file, String mime) {
+        try {
+            if (mime.startsWith("image/")) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = Math.max(1, Math.min(16,
+                        Math.max(bounds.outWidth, bounds.outHeight) / Math.max(1, dp(96))));
+                options.inPreferredConfig = Bitmap.Config.RGB_565;
+                return BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            }
+            if (mime.startsWith("video/")) {
+                return android.media.ThumbnailUtils.createVideoThumbnail(
+                        file.getAbsolutePath(), android.provider.MediaStore.Images.Thumbnails.MINI_KIND);
+            }
+            if (mime.startsWith("audio/")) {
+                android.media.MediaMetadataRetriever retriever = new android.media.MediaMetadataRetriever();
+                try {
+                    retriever.setDataSource(file.getAbsolutePath());
+                    byte[] art = retriever.getEmbeddedPicture();
+                    if (art != null && art.length > 0)
+                        return BitmapFactory.decodeByteArray(art, 0, art.length);
+                } finally { retriever.release(); }
+            }
+        } catch (Exception ignored) { }
+        return null;
+    }
+
     private void showInternalShareInbox() {
         java.io.File directory = new java.io.File(getFilesDir(), "internal_share/incoming");
         java.io.File[] received = directory.listFiles(file -> file.isFile()
@@ -1482,18 +1520,59 @@ public class MainActivity extends Activity {
             return;
         }
         java.util.Arrays.sort(received, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        String[] labels = new String[received.length];
-        for (int i = 0; i < received.length; i++) {
-            java.io.File file = received[i];
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(12), dp(8), dp(12), dp(8));
+        for (java.io.File file : received) {
             String mime = getInternalShareMimeType(file);
             String kind = mime.startsWith("image/") ? "صورة" : mime.startsWith("video/") ? "فيديو"
                     : mime.startsWith("audio/") ? "صوت" : mime.equals("application/pdf") ? "PDF" : "ملف";
-            labels[i] = kind + "  •  " + file.getName() + "  •  "
-                    + android.text.format.Formatter.formatFileSize(this, file.length());
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(10), dp(9), dp(10), dp(9));
+            android.graphics.drawable.GradientDrawable card = new android.graphics.drawable.GradientDrawable();
+            card.setColor(Color.rgb(25, 39, 62));
+            card.setCornerRadius(dp(14));
+            card.setStroke(dp(1), Color.rgb(58, 82, 117));
+            row.setBackground(card);
+            ImageView preview = new ImageView(this);
+            preview.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            Bitmap thumbnail = createInternalShareThumbnail(file, mime);
+            if (thumbnail != null) preview.setImageBitmap(thumbnail);
+            else preview.setImageResource(mime.equals("application/pdf")
+                    ? android.R.drawable.ic_menu_save : android.R.drawable.ic_menu_agenda);
+            LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(dp(66), dp(66));
+            imageParams.setMargins(0, 0, dp(12), 0);
+            row.addView(preview, imageParams);
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            TextView name = makeText(getInternalShareDisplayName(file), 14, Color.WHITE, true);
+            name.setMaxLines(2);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            details.addView(name, new LinearLayout.LayoutParams(-1, -2));
+            TextView metadata = makeText(kind + "  •  "
+                    + android.text.format.Formatter.formatFileSize(this, file.length()), 12,
+                    Color.rgb(174, 194, 220), false);
+            LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(-1, -2);
+            metaParams.topMargin = dp(5);
+            details.addView(metadata, metaParams);
+            row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
+            row.setOnClickListener(v -> showInternalShareFileActions(file));
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = dp(8);
+            list.addView(row, rowParams);
         }
-        newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
-                .setItems(labels, (dialog, which) -> showInternalShareFileActions(received[which]))
-                .setNegativeButton("إغلاق", null).show();
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
+                .setView(scroll).setNegativeButton("إغلاق", null).create();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(620)),
+                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(680)));
+        }
     }
 
     private String getInternalShareMimeType(java.io.File file) {
@@ -1510,7 +1589,7 @@ public class MainActivity extends Activity {
     }
 
     private void showInternalShareFileActions(java.io.File file) {
-        newReceiverDialogBuilder().setTitle(file.getName())
+        newReceiverDialogBuilder().setTitle(getInternalShareDisplayName(file))
                 .setItems(new String[]{"فتح الملف", "مشاركة / تصدير الملف", "حذف الملف"}, (dialog, which) -> {
                     try {
                         android.net.Uri uri = getInternalShareUri(file);
@@ -1523,7 +1602,7 @@ public class MainActivity extends Activity {
                             android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
                             share.setType(getInternalShareMimeType(file));
                             share.putExtra(android.content.Intent.EXTRA_STREAM, uri);
-                            share.setClipData(android.content.ClipData.newUri(getContentResolver(), file.getName(), uri));
+                            share.setClipData(android.content.ClipData.newUri(getContentResolver(), getInternalShareDisplayName(file), uri));
                             share.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
                             startActivity(android.content.Intent.createChooser(share, "تصدير الملف"));
                         } else if (which == 2) {
