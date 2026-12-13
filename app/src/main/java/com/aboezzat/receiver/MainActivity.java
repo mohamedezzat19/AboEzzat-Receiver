@@ -955,19 +955,90 @@ public class MainActivity extends Activity {
                         pendingCastShareClientId = id;
                         pendingCastShareIp = device.optString("ip", "");
                         pendingCastShareFingerprint = device.optString("fingerprint", "");
-                        try {
-                            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-                            picker.addCategory(Intent.CATEGORY_OPENABLE);
-                            picker.setType("*/*");
-                            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
-                                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                            startActivityForResult(picker, REQUEST_INTERNAL_SHARE_TO_CAST);
-                        } catch (Exception error) {
-                            Toast.makeText(this, "تعذر فتح اختيار الملفات.", Toast.LENGTH_LONG).show();
-                        }
+                        newReceiverDialogBuilder().setTitle("إرسال إلى AboEzzat Cast")
+                                .setItems(new String[]{"اختيار ملف من الجهاز", "تصدير تقرير التشخيص الداخلي"},
+                                        (choiceDialog, action) -> {
+                                            if (action == 0) {
+                                                openInternalShareFilePicker();
+                                            } else {
+                                                exportReceiverDiagnosticsToCast();
+                                            }
+                                        }).setNegativeButton("إلغاء", null).show();
                     }).setNegativeButton("إلغاء", null).show();
         } catch (Exception error) {
             Toast.makeText(this, "تعذر قراءة أجهزة Cast المربوطة.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openInternalShareFilePicker() {
+        try {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("*/*");
+            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+            startActivityForResult(picker, REQUEST_INTERNAL_SHARE_TO_CAST);
+        } catch (Exception error) {
+            Toast.makeText(this, "تعذر فتح اختيار الملفات.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void exportReceiverDiagnosticsToCast() {
+        try {
+            JSONObject report = new JSONObject();
+            report.put("title", "AboEzzat Receiver - Internal Diagnostics");
+            report.put("generatedAt", System.currentTimeMillis());
+            report.put("device", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+            report.put("android", android.os.Build.VERSION.RELEASE);
+            try {
+                android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+                report.put("appVersion", info.versionName == null ? "unknown" : info.versionName);
+                report.put("versionCode", android.os.Build.VERSION.SDK_INT >= 28
+                        ? info.getLongVersionCode() : info.versionCode);
+            } catch (Exception ignored) { }
+
+            JSONArray safeFailures = new JSONArray();
+            JSONArray failures = readFailedMediaLog();
+            for (int i = 0; i < failures.length(); i++) {
+                JSONObject original = failures.optJSONObject(i);
+                if (original == null) continue;
+                JSONObject safe = new JSONObject(original.toString());
+                safe.put("requested_url", redactSensitiveUrl(original.optString("requested_url", "")));
+                safe.put("resolved_url", redactSensitiveUrl(original.optString("resolved_url", "")));
+                safeFailures.put(safe);
+            }
+            report.put("failedMediaEntries", safeFailures);
+
+            SharedPreferences tls = getSharedPreferences("ReceiverTlsDiagnostics", MODE_PRIVATE);
+            JSONObject tlsInfo = new JSONObject();
+            tlsInfo.put("lastResult", tls.getString("last_tls_result", "not recorded"));
+            tlsInfo.put("lastTime", tls.getLong("last_tls_time", 0L));
+            report.put("tls", tlsInfo);
+
+            SharedPreferences state = getSharedPreferences("AboEzzatReceiverState", MODE_PRIVATE);
+            JSONObject stateInfo = new JSONObject();
+            stateInfo.put("extracting", state.getBoolean("extracting", false));
+            stateInfo.put("attempt", state.getInt("attempt", 0));
+            stateInfo.put("status", state.getString("status", "idle"));
+            stateInfo.put("mediaActive", state.getBoolean("media_active", false));
+            stateInfo.put("mediaType", state.getString("media_type", "none"));
+            stateInfo.put("mediaStateUpdatedAt", state.getLong("media_state_updated_at", 0L));
+            report.put("receiverState", stateInfo);
+
+            File diagnostic = new File(getCacheDir(),
+                    "AboEzzat-Receiver-Diagnostics-" + System.currentTimeMillis() + ".json");
+            try (FileOutputStream out = new FileOutputStream(diagnostic)) {
+                out.write(report.toString(2).getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
+            }
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(this,
+                    getPackageName() + ".fileprovider", diagnostic);
+            uploadInternalShareFileToCast(uri);
+        } catch (Exception error) {
+            Log.e(TAG, "Could not export Receiver diagnostics to Cast", error);
+            Toast.makeText(this, "تعذر تجهيز تقرير التشخيص: " + error.getMessage(),
+                    Toast.LENGTH_LONG).show();
         }
     }
 
