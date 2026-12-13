@@ -1476,7 +1476,11 @@ public class MainActivity extends Activity {
         String[] labels = new String[received.length];
         for (int i = 0; i < received.length; i++) {
             java.io.File file = received[i];
-            labels[i] = file.getName() + "  •  " + android.text.format.Formatter.formatFileSize(this, file.length());
+            String mime = getInternalShareMimeType(file);
+            String kind = mime.startsWith("image/") ? "صورة" : mime.startsWith("video/") ? "فيديو"
+                    : mime.startsWith("audio/") ? "صوت" : mime.equals("application/pdf") ? "PDF" : "ملف";
+            labels[i] = kind + "  •  " + file.getName() + "  •  "
+                    + android.text.format.Formatter.formatFileSize(this, file.length());
         }
         newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
                 .setItems(labels, (dialog, which) -> showInternalShareFileActions(received[which]))
