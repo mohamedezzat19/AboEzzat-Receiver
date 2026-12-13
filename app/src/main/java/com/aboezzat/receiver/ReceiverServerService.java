@@ -997,7 +997,7 @@ public class ReceiverServerService extends Service {
         if (pairingRequest || shareChunkRequest || shareFinishRequest) {
             if ((shareChunkRequest || shareFinishRequest) && invalidMediaUrl) {
                 writeHttpResponse(socket, "400 Bad Request", "application/json; charset=utf-8",
-                        "{\\"ok\\":false,\\"error\\":\\"Invalid or incomplete transfer request\\"}");
+                        new JSONObject().put("ok", false).put("error", "Invalid or incomplete transfer request").toString());
             } else {
                 writeHttpResponse(socket, responseStatus, contentType, body);
             }

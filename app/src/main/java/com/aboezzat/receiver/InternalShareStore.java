@@ -16,7 +16,6 @@ final class InternalShareStore {
     static final int CHUNK_SIZE = 48 * 1024;
     private static final long MAX_FILE_SIZE = 8L * 1024L * 1024L * 1024L;
     private static final Object LOCK = new Object();
-
     private InternalShareStore() {}
 
     private static File root(Context context) throws IOException {
@@ -50,15 +49,14 @@ final class InternalShareStore {
 
     static void acceptChunk(Context context, String id, String name, int index,
                             int total, long size, String sha256, byte[] data) throws Exception {
-        if (!validId(id) || index < 0 || total < 1 || total > 180000
-                || index >= total || size < 1 || size > MAX_FILE_SIZE
-                || sha256 == null || !sha256.matches("[0-9a-fA-F]{64}")
-                || data == null || data.length < 1 || data.length > CHUNK_SIZE
+        if (!validId(id) || index < 0 || total < 1 || total > 180000 || index >= total
+                || size < 1 || size > MAX_FILE_SIZE || sha256 == null
+                || !sha256.matches("[0-9a-fA-F]{64}") || data == null
+                || data.length < 1 || data.length > CHUNK_SIZE
                 || total != (int)((size + CHUNK_SIZE - 1L) / CHUNK_SIZE)
                 || data.length != (index == total - 1
-                    ? (int)(size - (long)index * CHUNK_SIZE) : CHUNK_SIZE)) {
+                    ? (int)(size - (long)index * CHUNK_SIZE) : CHUNK_SIZE))
             throw new IOException("Invalid transfer metadata or chunk length");
-        }
         String cleanName = safeName(name);
         synchronized (LOCK) {
             File dir = root(context);
@@ -74,22 +72,18 @@ final class InternalShareStore {
             }
             JSONArray received;
             if (saved.length() > 0) {
-                if (!cleanName.equals(saved.optString("name"))
-                        || size != saved.optLong("size")
+                if (!cleanName.equals(saved.optString("name")) || size != saved.optLong("size")
                         || total != saved.optInt("total")
-                        || !sha256.equalsIgnoreCase(saved.optString("sha256"))) {
+                        || !sha256.equalsIgnoreCase(saved.optString("sha256")))
                     throw new IOException("Transfer metadata changed");
-                }
                 received = saved.optJSONArray("received");
-                if (received == null || received.length() != total) {
+                if (received == null || received.length() != total)
                     throw new IOException("Transfer state is invalid");
-                }
             } else {
                 received = new JSONArray();
                 for (int i = 0; i < total; i++) received.put(false);
                 saved.put("name", cleanName).put("size", size).put("total", total)
-                        .put("sha256", sha256.toLowerCase(Locale.ROOT))
-                        .put("received", received);
+                        .put("sha256", sha256.toLowerCase(Locale.ROOT)).put("received", received);
                 saveMeta(meta, saved);
             }
             try (RandomAccessFile file = new RandomAccessFile(part, "rw")) {
@@ -119,9 +113,8 @@ final class InternalShareStore {
             JSONArray received = saved.optJSONArray("received");
             int total = saved.getInt("total");
             if (received == null || received.length() != total) throw new IOException("Transfer state missing");
-            for (int i = 0; i < total; i++) {
+            for (int i = 0; i < total; i++)
                 if (!received.optBoolean(i, false)) throw new IOException("Missing chunk " + i);
-            }
             long expectedSize = saved.getLong("size");
             if (part.length() != expectedSize) throw new IOException("File size mismatch");
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
@@ -132,9 +125,8 @@ final class InternalShareStore {
             }
             StringBuilder actual = new StringBuilder(64);
             for (byte b : digest.digest()) actual.append(String.format(Locale.ROOT, "%02x", b & 255));
-            if (!actual.toString().equalsIgnoreCase(saved.getString("sha256"))) {
+            if (!actual.toString().equalsIgnoreCase(saved.getString("sha256")))
                 throw new IOException("SHA-256 verification failed");
-            }
             String name = safeName(saved.getString("name"));
             File destination = new File(dir, System.currentTimeMillis() + "_" + name);
             if (!part.renameTo(destination)) throw new IOException("Could not finalize received file");
