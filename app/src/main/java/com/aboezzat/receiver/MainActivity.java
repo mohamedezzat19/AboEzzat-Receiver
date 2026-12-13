@@ -108,6 +108,7 @@ public class MainActivity extends Activity {
     private String pendingCastShareClientId = "";
     private String pendingCastShareIp = "";
     private String pendingCastShareFingerprint = "";
+    private Uri pendingCastShareUri = null;
     private volatile boolean extractionInProgress = false;
     private volatile int extractionAttemptCount = 0;
     private volatile String extractionStatus = "idle";
@@ -933,11 +934,16 @@ public class MainActivity extends Activity {
 
 
     private void showPairedCastDevicesForShare() {
+        if (pendingCastShareUri == null) {
+            openInternalShareFilePicker();
+            return;
+        }
+        final Uri selectedUri = pendingCastShareUri;
         SharedPreferences pairing = getSharedPreferences("AboEzzatPairing", MODE_PRIVATE);
         try {
             JSONObject devices = new JSONObject(pairing.getString("receiver_client_devices_json", "{}"));
             java.util.ArrayList<String> ids = new java.util.ArrayList<>();
-            java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+            java.util.ArrayList<JSONObject> records = new java.util.ArrayList<>();
             java.util.Iterator<String> iterator = devices.keys();
             while (iterator.hasNext()) {
                 String id = iterator.next();
@@ -947,34 +953,76 @@ public class MainActivity extends Activity {
                 String pin = device.optString("fingerprint", "");
                 if (ip.isEmpty() || pin.isEmpty()) continue;
                 ids.add(id);
-                labels.add("AboEzzat Cast — " + ip);
+                records.add(device);
             }
             if (ids.isEmpty()) {
+                pendingCastShareUri = null;
                 newReceiverDialogBuilder().setTitle("إرسال ملف إلى Cast")
-                        .setMessage("مفيش جهاز Cast مربوط يدعم الاستقبال العكسي حتى الآن. حدّث Cast وReceiver ثم أعد الربط بمسح QR.")
+                        .setMessage("لا توجد أجهزة Cast مربوطة. اربط جهازًا أولًا باستخدام QR.")
                         .setPositiveButton("حسنًا", null).show();
                 return;
             }
-            String[] names = labels.toArray(new String[0]);
-            newReceiverDialogBuilder().setTitle("اختيار جهاز Cast")
-                    .setItems(names, (dialog, which) -> {
-                        String id = ids.get(which);
-                        JSONObject device = devices.optJSONObject(id);
-                        if (device == null) return;
-                        pendingCastShareClientId = id;
-                        pendingCastShareIp = device.optString("ip", "");
-                        pendingCastShareFingerprint = device.optString("fingerprint", "");
-                        newReceiverDialogBuilder().setTitle("إرسال إلى AboEzzat Cast")
-                                .setItems(new String[]{"اختيار ملف من الجهاز", "تصدير تقرير التشخيص الداخلي"},
-                                        (choiceDialog, action) -> {
-                                            if (action == 0) {
-                                                openInternalShareFilePicker();
-                                            } else {
-                                                exportReceiverDiagnosticsToCast();
-                                            }
-                                        }).setNegativeButton("إلغاء", null).show();
-                    }).setNegativeButton("إلغاء", null).show();
+
+            Toast.makeText(this, "جارٍ البحث عن أجهزة Cast المتصلة حاليًا…", Toast.LENGTH_SHORT).show();
+            AsyncTask.execute(() -> {
+                java.util.ArrayList<Integer> online = new java.util.ArrayList<>();
+                for (int i = 0; i < records.size(); i++) {
+                    JSONObject device = records.get(i);
+                    String ip = device.optString("ip", "");
+                    String pin = device.optString("fingerprint", "");
+                    try {
+                        OkHttpClient probeClient = createPinnedCastShareClient(ip, pin);
+                        okhttp3.Request probe = new okhttp3.Request.Builder()
+                                .url("https://" + ip + ":8088/").get().build();
+                        try (okhttp3.Response response = probeClient.newCall(probe).execute()) {
+                            // Any HTTP response from the pinned Cast endpoint proves the device is reachable.
+                            online.add(i);
+                        }
+                    } catch (Exception ignored) { }
+                }
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (pendingCastShareUri == null || !pendingCastShareUri.equals(selectedUri)) return;
+                    if (online.isEmpty()) {
+                        pendingCastShareUri = null;
+                        newReceiverDialogBuilder().setTitle("الأجهزة المتصلة")
+                                .setMessage("لم يتم العثور على جهاز AboEzzat Cast متصل الآن. تأكد أنه مفتوح وعلى نفس الشبكة، ثم أعد المحاولة.")
+                                .setPositiveButton("حسنًا", null).show();
+                        return;
+                    }
+                    java.util.ArrayList<String> onlineIds = new java.util.ArrayList<>();
+                    java.util.ArrayList<JSONObject> onlineRecords = new java.util.ArrayList<>();
+                    String[] labels = new String[online.size()];
+                    for (int j = 0; j < online.size(); j++) {
+                        int index = online.get(j);
+                        JSONObject device = records.get(index);
+                        onlineIds.add(ids.get(index));
+                        onlineRecords.add(device);
+                        labels[j] = "● متصل الآن — AboEzzat Cast — " + device.optString("ip", "");
+                    }
+                    newReceiverDialogBuilder().setTitle("الأجهزة المتصلة الآن")
+                            .setItems(labels, (dialog, which) -> {
+                                JSONObject device = onlineRecords.get(which);
+                                pendingCastShareClientId = onlineIds.get(which);
+                                pendingCastShareIp = device.optString("ip", "");
+                                pendingCastShareFingerprint = device.optString("fingerprint", "");
+                                newReceiverDialogBuilder().setTitle("إرسال إلى AboEzzat Cast")
+                                        .setItems(new String[]{"إرسال الملف المحدد", "تصدير تقرير التشخيص الداخلي"},
+                                                (choiceDialog, action) -> {
+                                                    if (action == 0) {
+                                                        Uri uri = pendingCastShareUri;
+                                                        pendingCastShareUri = null;
+                                                        uploadInternalShareFileToCast(uri);
+                                                    } else {
+                                                        pendingCastShareUri = null;
+                                                        exportReceiverDiagnosticsToCast();
+                                                    }
+                                                }).setNegativeButton("إلغاء", null).show();
+                            }).setNegativeButton("إلغاء", (d, w) -> pendingCastShareUri = null).show();
+                });
+            });
         } catch (Exception error) {
+            pendingCastShareUri = null;
             Toast.makeText(this, "تعذر قراءة أجهزة Cast المربوطة.", Toast.LENGTH_LONG).show();
         }
     }
@@ -1361,7 +1409,7 @@ public class MainActivity extends Activity {
             });
         }
 
-        send.setOnClickListener(v -> showPairedCastDevicesForShare());
+        send.setOnClickListener(v -> openInternalShareFilePicker());
         receive.setOnClickListener(v -> showGuestSharePortal());
         receivedFiles.setOnClickListener(v -> showInternalShareInbox());
         pair.setOnClickListener(v -> showSharePairingCode());
@@ -6264,8 +6312,15 @@ public class MainActivity extends Activity {
         }
         if (requestCode == REQUEST_INTERNAL_SHARE_TO_CAST) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
-                uploadInternalShareFileToCast(data.getData());
+                Uri selected = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(selected,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (Exception ignored) { }
+                pendingCastShareUri = selected;
+                showPairedCastDevicesForShare();
             } else {
+                pendingCastShareUri = null;
                 pendingCastShareClientId = "";
                 pendingCastShareIp = "";
                 pendingCastShareFingerprint = "";
