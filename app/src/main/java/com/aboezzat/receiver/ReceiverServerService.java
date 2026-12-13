@@ -725,6 +725,7 @@ public class ReceiverServerService extends Service {
             String authNonce = null;
             String authSignature = null;
             String authClientId = null;
+            String castTlsFingerprint = "";
             String requestContentType = null;
             String headerLine;
             while ((headerLine = readBoundedRequestLine(input)) != null && !headerLine.isEmpty()) {
@@ -793,6 +794,7 @@ public class ReceiverServerService extends Service {
                         JSONObject pairingPayload = new JSONObject(new String(requestBody, StandardCharsets.UTF_8));
                         suppliedCode = pairingPayload.optString("code", "");
                         authClientId = pairingPayload.optString("client_id", "");
+                        castTlsFingerprint = pairingPayload.optString("cast_fingerprint", "");
                     } catch (Exception malformedPairingBody) {
                         suppliedCode = "";
                     }
@@ -801,6 +803,26 @@ public class ReceiverServerService extends Service {
                     } else {
                         pairingResponse = createPairingResponse(suppliedCode, authClientId);
                         unauthorized = pairingResponse == null;
+                        if (pairingResponse != null && authClientId != null
+                                && authClientId.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}")
+                                && castTlsFingerprint.matches("[A-Za-z0-9_-]{43}")) {
+                            try {
+                                byte[] pinBytes = android.util.Base64.decode(castTlsFingerprint,
+                                        android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+                                if (pinBytes.length == 32) {
+                                    SharedPreferences peers = getSharedPreferences("AboEzzatPairing", MODE_PRIVATE);
+                                    JSONObject devices = new JSONObject(peers.getString("receiver_client_devices_json", "{}"));
+                                    JSONObject device = new JSONObject();
+                                    device.put("ip", client.getInetAddress().getHostAddress());
+                                    device.put("fingerprint", castTlsFingerprint);
+                                    device.put("updatedAt", System.currentTimeMillis());
+                                    devices.put(authClientId, device);
+                                    peers.edit().putString("receiver_client_devices_json", devices.toString()).commit();
+                                }
+                            } catch (Exception invalidCastPin) {
+                                Log.w(TAG, "Could not save paired Cast TLS identity");
+                            }
+                        }
                     }
                 }
             } else if (!invalidRequestMethod && !invalidMediaUrl) {
