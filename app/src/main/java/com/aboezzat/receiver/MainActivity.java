@@ -1321,17 +1321,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams bottomParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         grid.addView(bottomRow, bottomParams);
 
-        TextView[] tiles = {send, receive, receivedFiles, pair};
-        for (TextView tile : tiles) {
-            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1f);
-            tileParams.leftMargin = dp(6);
-            tileParams.rightMargin = dp(6);
-            topRow.addView(tile == send ? send : receive, tileParams);
-            break;
-        }
-        LinearLayout.LayoutParams sendParams = (LinearLayout.LayoutParams) send.getLayoutParams();
         // RTL row order: first tile is physically on the right.
-        topRow.removeAllViews();
         topRow.addView(send, new LinearLayout.LayoutParams(0, -1, 1f));
         LinearLayout.LayoutParams receiveParams = new LinearLayout.LayoutParams(0, -1, 1f);
         receiveParams.rightMargin = dp(10);
@@ -1385,7 +1375,7 @@ public class MainActivity extends Activity {
     private TextView createShareHubTile(String label, String description, int[] colors, int focusColor) {
         TextView tile = new TextView(this);
         tile.setId(View.generateViewId());
-        tile.setText(label + "\\n" + description);
+        tile.setText(label + "\n" + description);
         tile.setTextColor(Color.WHITE);
         tile.setTextSize(19);
         tile.setTypeface(null, Typeface.BOLD);
