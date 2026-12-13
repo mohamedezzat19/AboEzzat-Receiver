@@ -1629,9 +1629,9 @@ public class MainActivity extends Activity {
             rowParams.bottomMargin = dp(8);
             list.addView(row, rowParams);
         }
-        ScrollView scroll = new ScrollView(this);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(false);
-        scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
+        scroll.addView(list, new android.widget.ScrollView.LayoutParams(-1, -2));
         AlertDialog dialog = newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
                 .setView(scroll).setNegativeButton("إغلاق", null).create();
         dialog.show();
