@@ -1556,6 +1556,7 @@ public class MainActivity extends Activity {
                 transferProgress.setProgress(complete ? 1000 : percent * 10);
                 transferPercent.setText(complete ? "100%  •  اكتمل بنجاح" : percent + "%");
                 transferActions.setVisibility(complete ? View.VISIBLE : View.GONE);
+                if (!complete) transferActions.removeAllViews();
                 if (complete && transferActions.getChildCount() == 0) {
                     java.io.File latest = getLatestInternalShareFile();
                     if (latest != null) {
