@@ -101,6 +101,10 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private static final String TAG = "AboEzzatReceiver";
+    private static final int REQUEST_INTERNAL_SHARE_TO_CAST = 8820;
+    private String pendingCastShareClientId = "";
+    private String pendingCastShareIp = "";
+    private String pendingCastShareFingerprint = "";
     private volatile boolean extractionInProgress = false;
     private volatile int extractionAttemptCount = 0;
     private volatile String extractionStatus = "idle";
@@ -799,7 +803,8 @@ public class MainActivity extends Activity {
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
                 "🎨  محرر شاشة الترحيب",
                 "🧩  محرر واجهة Gemini (HUD)",
-                "📁  المشاركة الداخلية — الملفات المستلمة"
+                "📁  المشاركة الداخلية — الملفات المستلمة",
+                "📤  إرسال ملف إلى AboEzzat Cast"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -832,7 +837,8 @@ public class MainActivity extends Activity {
                 () -> showDeviceModePicker(false),
                 () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
                 () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class)),
-                () -> showInternalShareInbox()
+                () -> showInternalShareInbox(),
+                () -> showPairedCastDevicesForShare()
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -912,6 +918,238 @@ public class MainActivity extends Activity {
         });
         dialog.show();
         dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
+    }
+
+
+    private void showPairedCastDevicesForShare() {
+        SharedPreferences pairing = getSharedPreferences("AboEzzatPairing", MODE_PRIVATE);
+        try {
+            JSONObject devices = new JSONObject(pairing.getString("receiver_client_devices_json", "{}"));
+            java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+            java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+            java.util.Iterator<String> iterator = devices.keys();
+            while (iterator.hasNext()) {
+                String id = iterator.next();
+                JSONObject device = devices.optJSONObject(id);
+                if (device == null) continue;
+                String ip = device.optString("ip", "");
+                String pin = device.optString("fingerprint", "");
+                if (ip.isEmpty() || pin.isEmpty()) continue;
+                ids.add(id);
+                labels.add("AboEzzat Cast — " + ip);
+            }
+            if (ids.isEmpty()) {
+                newReceiverDialogBuilder().setTitle("إرسال ملف إلى Cast")
+                        .setMessage("مفيش جهاز Cast مربوط يدعم الاستقبال العكسي حتى الآن. حدّث Cast وReceiver ثم أعد الربط بمسح QR.")
+                        .setPositiveButton("حسنًا", null).show();
+                return;
+            }
+            String[] names = labels.toArray(new String[0]);
+            newReceiverDialogBuilder().setTitle("اختيار جهاز Cast")
+                    .setItems(names, (dialog, which) -> {
+                        String id = ids.get(which);
+                        JSONObject device = devices.optJSONObject(id);
+                        if (device == null) return;
+                        pendingCastShareClientId = id;
+                        pendingCastShareIp = device.optString("ip", "");
+                        pendingCastShareFingerprint = device.optString("fingerprint", "");
+                        try {
+                            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+                            picker.addCategory(Intent.CATEGORY_OPENABLE);
+                            picker.setType("*/*");
+                            picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                            startActivityForResult(picker, REQUEST_INTERNAL_SHARE_TO_CAST);
+                        } catch (Exception error) {
+                            Toast.makeText(this, "تعذر فتح اختيار الملفات.", Toast.LENGTH_LONG).show();
+                        }
+                    }).setNegativeButton("إلغاء", null).show();
+        } catch (Exception error) {
+            Toast.makeText(this, "تعذر قراءة أجهزة Cast المربوطة.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private OkHttpClient createPinnedCastShareClient(String host, String fingerprint) throws Exception {
+        if (host == null || host.trim().isEmpty() || fingerprint == null
+                || !fingerprint.matches("[A-Za-z0-9_-]{43}"))
+            throw new IllegalArgumentException("Invalid Cast TLS pin");
+        final byte[] expectedPin = android.util.Base64.decode(fingerprint,
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+        if (expectedPin.length != 32) throw new IllegalArgumentException("Invalid Cast fingerprint");
+        X509TrustManager trust = new X509TrustManager() {
+            @Override public void checkClientTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                throw new CertificateException("Client certificates are not accepted");
+            }
+            @Override public void checkServerTrusted(X509Certificate[] chain, String authType)
+                    throws CertificateException {
+                if (chain == null || chain.length == 0) throw new CertificateException("Missing Cast certificate");
+                chain[0].checkValidity();
+                try {
+                    byte[] actual = java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(chain[0].getEncoded());
+                    if (!java.security.MessageDigest.isEqual(actual, expectedPin))
+                        throw new CertificateException("Cast TLS fingerprint mismatch");
+                } catch (CertificateException error) {
+                    throw error;
+                } catch (Exception error) {
+                    throw new CertificateException("Cannot verify Cast certificate", error);
+                }
+            }
+            @Override public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+        };
+        SSLContext context = SSLContext.getInstance("TLS");
+        context.init(null, new javax.net.ssl.TrustManager[]{trust}, new java.security.SecureRandom());
+        HostnameVerifier verifier = (hostname, session) -> {
+            if (hostname == null || !host.equalsIgnoreCase(hostname)) return false;
+            try {
+                java.security.cert.Certificate[] chain = session.getPeerCertificates();
+                if (chain.length == 0 || !(chain[0] instanceof X509Certificate)) return false;
+                byte[] actual = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(chain[0].getEncoded());
+                return java.security.MessageDigest.isEqual(actual, expectedPin);
+            } catch (Exception error) { return false; }
+        };
+        return new OkHttpClient.Builder().sslSocketFactory(context.getSocketFactory(), trust)
+                .hostnameVerifier(verifier)
+                .connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+                .callTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+                .followRedirects(false).followSslRedirects(false).build();
+    }
+
+    private okhttp3.Request buildSignedCastShareRequest(OkHttpClient client, String url,
+                                                         byte[] bodyBytes, String clientId,
+                                                         String secret) throws Exception {
+        long timestamp = System.currentTimeMillis();
+        String nonce = java.util.UUID.randomUUID().toString();
+        String bodyHash = android.util.Base64.encodeToString(
+                java.security.MessageDigest.getInstance("SHA-256").digest(bodyBytes),
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+        String path = android.net.Uri.parse(url).getEncodedPath();
+        String canonical = "POST\n" + path + "\n" + bodyHash + "\n" + timestamp
+                + "\n" + nonce + "\n" + clientId;
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(
+                secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = android.util.Base64.encodeToString(
+                mac.doFinal(canonical.getBytes(StandardCharsets.UTF_8)),
+                android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP | android.util.Base64.NO_PADDING);
+        okhttp3.RequestBody requestBody = okhttp3.RequestBody.create(
+                okhttp3.MediaType.parse("application/json; charset=utf-8"), bodyBytes);
+        return new okhttp3.Request.Builder().url(url).post(requestBody)
+                .header("X-AboEzzat-Time", String.valueOf(timestamp))
+                .header("X-AboEzzat-Nonce", nonce)
+                .header("X-AboEzzat-Signature", signature)
+                .header("X-AboEzzat-Client", clientId).build();
+    }
+
+    private void uploadInternalShareFileToCast(Uri uri) {
+        final String clientId = pendingCastShareClientId;
+        final String host = pendingCastShareIp;
+        final String fingerprint = pendingCastShareFingerprint;
+        pendingCastShareClientId = "";
+        pendingCastShareIp = "";
+        pendingCastShareFingerprint = "";
+        if (uri == null || clientId.isEmpty() || host.isEmpty() || fingerprint.isEmpty()) return;
+        AsyncTask.execute(() -> {
+            File staged = null;
+            try {
+                String secret = ReceiverServerService.getPairedClientSecret(this, clientId);
+                if (secret == null || secret.length() < 40) throw new IOException("مفتاح الربط غير متاح");
+                String name = "shared_file";
+                long size = -1L;
+                android.database.Cursor cursor = null;
+                try {
+                    cursor = getContentResolver().query(uri,
+                            new String[]{android.provider.OpenableColumns.DISPLAY_NAME,
+                                    android.provider.OpenableColumns.SIZE}, null, null, null);
+                    if (cursor != null && cursor.moveToFirst()) {
+                        int n = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                        int z = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE);
+                        if (n >= 0) name = cursor.getString(n);
+                        if (z >= 0 && !cursor.isNull(z)) size = cursor.getLong(z);
+                    }
+                } finally { if (cursor != null) cursor.close(); }
+                if (name == null || name.trim().isEmpty()) name = "shared_file";
+                name = name.replace("/", "_").replace("\\", "_").trim();
+                if (size < 0L) {
+                    staged = File.createTempFile("aboezzat-share-", ".tmp", getCacheDir());
+                    try (InputStream in = getContentResolver().openInputStream(uri);
+                         FileOutputStream out = new FileOutputStream(staged)) {
+                        if (in == null) throw new IOException("Cannot read selected file");
+                        byte[] buffer = new byte[64 * 1024]; int n;
+                        while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                        out.getFD().sync();
+                    }
+                    size = staged.length();
+                }
+                if (size < 1L || size > 8L * 1024L * 1024L * 1024L)
+                    throw new IOException("File size is outside supported range");
+                java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
+                try (InputStream in = staged != null ? new java.io.FileInputStream(staged)
+                        : getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("Cannot open selected file");
+                    byte[] buffer = new byte[64 * 1024]; int n; long counted = 0L;
+                    while ((n = in.read(buffer)) != -1) { digest.update(buffer, 0, n); counted += n; }
+                    if (counted != size) throw new IOException("File changed during transfer");
+                }
+                StringBuilder hash = new StringBuilder(64);
+                for (byte b : digest.digest()) hash.append(String.format(Locale.ROOT, "%02x", b & 255));
+                final int chunkSize = 32 * 1024;
+                int total = (int)((size + chunkSize - 1L) / chunkSize);
+                String transfer = java.util.UUID.randomUUID().toString();
+                OkHttpClient client = createPinnedCastShareClient(host, fingerprint);
+                try (InputStream in = staged != null ? new java.io.FileInputStream(staged)
+                        : getContentResolver().openInputStream(uri)) {
+                    if (in == null) throw new IOException("Cannot reopen file");
+                    byte[] buffer = new byte[chunkSize]; long sent = 0L;
+                    for (int index = 0; index < total; index++) {
+                        int wanted = (int)Math.min(chunkSize, size - sent), offset = 0;
+                        while (offset < wanted) {
+                            int n = in.read(buffer, offset, wanted - offset);
+                            if (n < 0) throw new IOException("Unexpected end of file");
+                            offset += n;
+                        }
+                        byte[] chunk = java.util.Arrays.copyOf(buffer, wanted);
+                        JSONObject payload = new JSONObject().put("transfer", transfer)
+                                .put("name", name).put("index", index).put("total", total)
+                                .put("size", size).put("sha256", hash.toString())
+                                .put("data", android.util.Base64.encodeToString(chunk,
+                                        android.util.Base64.URL_SAFE | android.util.Base64.NO_WRAP
+                                                | android.util.Base64.NO_PADDING));
+                        byte[] body = payload.toString().getBytes(StandardCharsets.UTF_8);
+                        okhttp3.Request request = buildSignedCastShareRequest(client,
+                                "https://" + host + ":8088/share/chunk", body, clientId, secret);
+                        try (okhttp3.Response response = client.newCall(request).execute()) {
+                            if (!response.isSuccessful()) throw new IOException("Cast rejected chunk " + index
+                                    + " (HTTP " + response.code() + ")");
+                        }
+                        sent += wanted;
+                        final int percent = (int)(sent * 100L / size);
+                        if (index == 0 || percent == 100 || index % 20 == 0)
+                            runOnUiThread(() -> Toast.makeText(this,
+                                    "إرسال الملف إلى Cast: " + percent + "%", Toast.LENGTH_SHORT).show());
+                    }
+                }
+                byte[] finishBody = new JSONObject().put("transfer", transfer)
+                        .toString().getBytes(StandardCharsets.UTF_8);
+                okhttp3.Request finish = buildSignedCastShareRequest(client,
+                        "https://" + host + ":8088/share/finish", finishBody, clientId, secret);
+                try (okhttp3.Response response = client.newCall(finish).execute()) {
+                    String responseText = response.body() == null ? "" : response.body().string();
+                    if (!response.isSuccessful()) throw new IOException("Cast finalize failed: " + responseText);
+                }
+                runOnUiThread(() -> Toast.makeText(this,
+                        "تم إرسال الملف إلى AboEzzat Cast والتحقق من سلامته.", Toast.LENGTH_LONG).show());
+            } catch (Exception error) {
+                Log.e(TAG, "Reverse internal share transfer failed", error);
+                String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
+                runOnUiThread(() -> Toast.makeText(this, "فشل الإرسال إلى Cast: " + message,
+                        Toast.LENGTH_LONG).show());
+            } finally { if (staged != null && staged.exists()) staged.delete(); }
+        });
     }
 
     private void showInternalShareInbox() {
@@ -5562,6 +5800,16 @@ public class MainActivity extends Activity {
                             android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 } catch (Exception ignored) { }
                 showPortraitEditor(uri, requestCode == REQUEST_WELCOME_PORTRAIT);
+            }
+            return;
+        }
+        if (requestCode == REQUEST_INTERNAL_SHARE_TO_CAST) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                uploadInternalShareFileToCast(data.getData());
+            } else {
+                pendingCastShareClientId = "";
+                pendingCastShareIp = "";
+                pendingCastShareFingerprint = "";
             }
             return;
         }

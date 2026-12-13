@@ -155,6 +155,36 @@ public class ReceiverServerService extends Service {
         }
     }
 
+
+    public static String getPairedClientSecret(android.content.Context context, String clientId) {
+        if (context == null || clientId == null || !clientId.matches(
+                "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}"))
+            return "";
+        try {
+            SharedPreferences pairing = context.getSharedPreferences("AboEzzatPairing", MODE_PRIVATE);
+            String encrypted = new JSONObject(pairing.getString("receiver_clients_json", "{}"))
+                    .optString(clientId, "");
+            if (encrypted.isEmpty()) return "";
+            byte[] packedBytes = android.util.Base64.decode(encrypted, android.util.Base64.NO_WRAP);
+            ByteBuffer packed = ByteBuffer.wrap(packedBytes);
+            int ivLength = packed.getInt();
+            if (ivLength < 12 || ivLength > 16 || packed.remaining() <= ivLength) return "";
+            byte[] iv = new byte[ivLength];
+            packed.get(iv);
+            byte[] ciphertext = new byte[packed.remaining()];
+            packed.get(ciphertext);
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            SecretKey key = ((KeyStore.SecretKeyEntry)store.getEntry("AboEzzatReceiver.AuthKey", null)).getSecretKey();
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, iv));
+            return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
+        } catch (Exception error) {
+            Log.w(TAG, "Could not decrypt paired Cast key for reverse transfer");
+            return "";
+        }
+    }
+
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
