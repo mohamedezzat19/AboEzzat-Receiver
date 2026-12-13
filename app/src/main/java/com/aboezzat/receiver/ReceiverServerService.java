@@ -204,6 +204,10 @@ public class ReceiverServerService extends Service {
     static void notifyShareProgress(android.content.Context context, String fileName,
             long receivedBytes, long totalBytes, boolean complete) {
         try {
+            android.content.SharedPreferences transferState = context.getSharedPreferences("ReceiverShareProgress", Context.MODE_PRIVATE);
+            transferState.edit().putString("file_name", fileName == null ? "ملف" : fileName)
+                    .putLong("received", receivedBytes).putLong("total", totalBytes)
+                    .putBoolean("complete", complete).putLong("updated_at", System.currentTimeMillis()).apply();
             NotificationManager manager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
             if (manager == null) return;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O

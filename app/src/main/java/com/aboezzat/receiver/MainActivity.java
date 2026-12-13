@@ -1399,6 +1399,40 @@ public class MainActivity extends Activity {
         pair.setNextFocusUpId(receive.getId());
         pair.setNextFocusLeftId(receivedFiles.getId());
 
+        // Live in-app receive status, synchronized with the same transfer state as the notification.
+        LinearLayout transferCard = new LinearLayout(this);
+        transferCard.setOrientation(LinearLayout.VERTICAL);
+        transferCard.setPadding(dp(16), dp(11), dp(16), dp(11));
+        android.graphics.drawable.GradientDrawable transferBg = new android.graphics.drawable.GradientDrawable();
+        transferBg.setColor(Color.rgb(12, 31, 58));
+        transferBg.setCornerRadius(dp(16));
+        transferBg.setStroke(dp(1), Color.rgb(54, 103, 139));
+        transferCard.setBackground(transferBg);
+        TextView transferTitle = makeText("حالة استقبال الملفات", 13, Color.rgb(151, 218, 236), true);
+        transferCard.addView(transferTitle);
+        TextView transferName = makeText("لا توجد عمليات استقبال حالية", 13, Color.WHITE, false);
+        LinearLayout.LayoutParams transferNameParams = new LinearLayout.LayoutParams(-1, -2);
+        transferNameParams.topMargin = dp(4);
+        transferCard.addView(transferName, transferNameParams);
+        android.widget.ProgressBar transferProgress = new android.widget.ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        transferProgress.setMax(1000);
+        transferProgress.setProgress(0);
+        transferProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(cyan));
+        transferProgress.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(39, 59, 83)));
+        LinearLayout.LayoutParams transferBarParams = new LinearLayout.LayoutParams(-1, dp(7));
+        transferBarParams.topMargin = dp(9);
+        transferCard.addView(transferProgress, transferBarParams);
+        TextView transferPercent = makeText(" ", 12, muted, false);
+        transferPercent.setGravity(Gravity.RIGHT);
+        LinearLayout.LayoutParams transferPercentParams = new LinearLayout.LayoutParams(-1, -2);
+        transferPercentParams.topMargin = dp(4);
+        transferCard.addView(transferPercent, transferPercentParams);
+        LinearLayout.LayoutParams transferCardParams = new LinearLayout.LayoutParams(-1, -2);
+        transferCardParams.topMargin = dp(10);
+        root.addView(transferCard, transferCardParams);
+        transferCard.setVisibility(View.GONE);
+
         TextView[] allTiles = {send, receive, receivedFiles, pair};
         for (TextView tile : allTiles) {
             tile.setOnFocusChangeListener((view, focused) -> {
@@ -1414,7 +1448,34 @@ public class MainActivity extends Activity {
         pair.setOnClickListener(v -> showSharePairingCode());
 
         AlertDialog dialog = newReceiverDialogBuilder().setView(root).create();
-        dialog.setOnDismissListener(ignored -> GuestShareServer.revoke(this));
+        final android.os.Handler transferUiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable[] transferUiUpdate = new Runnable[1];
+        transferUiUpdate[0] = () -> {
+            if (!dialog.isShowing()) return;
+            android.content.SharedPreferences transfer = getSharedPreferences("ReceiverShareProgress", MODE_PRIVATE);
+            long updatedAt = transfer.getLong("updated_at", 0L);
+            boolean complete = transfer.getBoolean("complete", false);
+            long age = System.currentTimeMillis() - updatedAt;
+            boolean visible = updatedAt > 0L && age < (complete ? 12000L : 30000L);
+            transferCard.setVisibility(visible ? View.VISIBLE : View.GONE);
+            if (visible) {
+                String fileName = transfer.getString("file_name", "ملف");
+                long received = transfer.getLong("received", 0L);
+                long total = transfer.getLong("total", 0L);
+                int percent = total > 0L ? (int)Math.max(0L, Math.min(100L, received * 100L / total)) : 0;
+                transferName.setText((complete ? "اكتمل الاستقبال: " : "جارٍ استقبال: ") + fileName
+                        + "  •  " + android.text.format.Formatter.formatFileSize(this, received)
+                        + (total > 0L ? " / " + android.text.format.Formatter.formatFileSize(this, total) : ""));
+                transferProgress.setProgress(complete ? 1000 : percent * 10);
+                transferPercent.setText(complete ? "100%  •  اكتمل بنجاح" : percent + "%");
+            }
+            transferUiHandler.postDelayed(transferUiUpdate[0], 500L);
+        };
+        dialog.setOnDismissListener(ignored -> {
+            transferUiHandler.removeCallbacks(transferUiUpdate[0]);
+            GuestShareServer.revoke(this);
+        });
+
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
@@ -1423,6 +1484,7 @@ public class MainActivity extends Activity {
             send.requestFocus();
         });
         dialog.show();
+        transferUiHandler.post(transferUiUpdate[0]);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
