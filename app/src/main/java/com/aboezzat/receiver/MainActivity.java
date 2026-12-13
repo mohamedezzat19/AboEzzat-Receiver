@@ -1732,6 +1732,30 @@ public class MainActivity extends Activity {
             return;
         }
         java.util.Arrays.sort(received, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        long totalBytes = 0L;
+        for (java.io.File file : received) totalBytes += Math.max(0L, file.length());
+
+        LinearLayout summary = new LinearLayout(this);
+        summary.setOrientation(LinearLayout.VERTICAL);
+        summary.setPadding(dp(15), dp(13), dp(15), dp(13));
+        android.graphics.drawable.GradientDrawable summaryBg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(29, 73, 105), Color.rgb(24, 43, 72)});
+        summaryBg.setCornerRadius(dp(17));
+        summaryBg.setStroke(dp(1), Color.rgb(63, 133, 165));
+        summary.setBackground(summaryBg);
+        TextView summaryTitle = makeText("مكتبة الملفات المستلمة", 16, Color.WHITE, true);
+        summary.addView(summaryTitle);
+        TextView summaryInfo = makeText(received.length + " ملف  •  "
+                + android.text.format.Formatter.formatFileSize(this, totalBytes)
+                + "  •  الأحدث أولًا", 12, Color.rgb(190, 220, 237), false);
+        LinearLayout.LayoutParams summaryInfoParams = new LinearLayout.LayoutParams(-1, -2);
+        summaryInfoParams.topMargin = dp(5);
+        summary.addView(summaryInfo, summaryInfoParams);
+        LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
+        summaryParams.bottomMargin = dp(12);
+        list.addView(summary, summaryParams);
+
         for (java.io.File file : received) {
             String mime = getInternalShareMimeType(file);
             String kind = mime.startsWith("image/") ? "صورة" : mime.startsWith("video/") ? "فيديو"
@@ -1766,6 +1790,12 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams metaParams = new LinearLayout.LayoutParams(-1, -2);
             metaParams.topMargin = dp(5);
             details.addView(metadata, metaParams);
+            TextView receivedAt = makeText(android.text.format.DateFormat.format(
+                    "dd/MM/yyyy  •  HH:mm", file.lastModified()).toString(), 11,
+                    Color.rgb(133, 160, 190), false);
+            LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-1, -2);
+            dateParams.topMargin = dp(3);
+            details.addView(receivedAt, dateParams);
             row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
             row.setOnClickListener(v -> showInternalShareFileActions(file));
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
