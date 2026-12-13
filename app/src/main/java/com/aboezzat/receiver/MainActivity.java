@@ -3033,14 +3033,10 @@ public class MainActivity extends Activity {
         if (url != null && !url.trim().isEmpty()) {
             clearPendingServerMedia();
             cancelManagedPlaybackQueue();
-            if (android.content.Intent.ACTION_VIEW.equals(action)) {
-                // A system VIEW request is browser navigation, not a media-share
-                // command. Keep ACTION_SEND links on the existing receiver playback path.
-                pendingBrowserUrl = url;
-                openTvBrowser();
-            } else {
-                queueIncomingMedia(url, null);
-            }
+            // A shared web link is a page-navigation request, not a media playback URL.
+            // Video extraction remains available from inside the browser's own controls.
+            pendingBrowserUrl = url;
+            openTvBrowser();
             return;
         }
 
@@ -5785,7 +5781,7 @@ public class MainActivity extends Activity {
     // dispatches a real Android touch sequence into the WebView at that position.
     // The pointer is a non-clickable overlay, so it never steals page touch events.
     private void ensureTvVirtualCursor() {
-        if (browserBody == null || tvVirtualCursor != null) return;
+        if (browserOverlay == null || tvVirtualCursor != null) return;
         TextView cursor = new TextView(this);
         cursor.setText("⊙");
         cursor.setTextColor(Color.rgb(244, 198, 91));
@@ -5800,15 +5796,15 @@ public class MainActivity extends Activity {
         int size = dp(48);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(size, size,
                 Gravity.TOP | Gravity.LEFT);
-        browserBody.addView(cursor, params);
+        browserOverlay.addView(cursor, params);
         cursor.setVisibility(View.VISIBLE);
-        if (browserBody.getWidth() > 0 && browserBody.getHeight() > 0) {
-            tvCursorX = Math.max(0, (browserBody.getWidth() - size) / 2f);
-            tvCursorY = Math.max(0, (browserBody.getHeight() - size) / 2f);
+        if (browserOverlay.getWidth() > 0 && browserOverlay.getHeight() > 0) {
+            tvCursorX = Math.max(0, (browserOverlay.getWidth() - size) / 2f);
+            tvCursorY = Math.max(0, (browserOverlay.getHeight() - size) / 2f);
             tvCursorInitialized = true;
             updateTvVirtualCursor();
         } else {
-            browserBody.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            browserOverlay.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
                 @Override public void onLayoutChange(View view, int left, int top, int right,
                         int bottom, int oldLeft, int oldTop, int oldRight, int oldBottom) {
                     if (right <= left || bottom <= top || tvVirtualCursor == null) return;
@@ -5816,16 +5812,16 @@ public class MainActivity extends Activity {
                     tvCursorY = Math.max(0, (bottom - top - size) / 2f);
                     tvCursorInitialized = true;
                     updateTvVirtualCursor();
-                    browserBody.removeOnLayoutChangeListener(this);
+                    browserOverlay.removeOnLayoutChangeListener(this);
                 }
             });
         }
     }
 
     private void updateTvVirtualCursor() {
-        if (tvVirtualCursor == null || browserBody == null) return;
-        float maxX = Math.max(0, browserBody.getWidth() - tvVirtualCursor.getWidth());
-        float maxY = Math.max(0, browserBody.getHeight() - tvVirtualCursor.getHeight());
+        if (tvVirtualCursor == null || browserOverlay == null) return;
+        float maxX = Math.max(0, browserOverlay.getWidth() - tvVirtualCursor.getWidth());
+        float maxY = Math.max(0, browserOverlay.getHeight() - tvVirtualCursor.getHeight());
         tvCursorX = Math.max(0, Math.min(maxX, tvCursorX));
         tvCursorY = Math.max(0, Math.min(maxY, tvCursorY));
         tvVirtualCursor.setX(tvCursorX);
@@ -5834,10 +5830,10 @@ public class MainActivity extends Activity {
     }
 
     private void moveTvVirtualCursor(int keyCode) {
-        if (browserBody == null || tvVirtualCursor == null) return;
+        if (browserOverlay == null || tvVirtualCursor == null) return;
         if (!tvCursorInitialized) {
-            tvCursorX = Math.max(0, (browserBody.getWidth() - tvVirtualCursor.getWidth()) / 2f);
-            tvCursorY = Math.max(0, (browserBody.getHeight() - tvVirtualCursor.getHeight()) / 2f);
+            tvCursorX = Math.max(0, (browserOverlay.getWidth() - tvVirtualCursor.getWidth()) / 2f);
+            tvCursorY = Math.max(0, (browserOverlay.getHeight() - tvVirtualCursor.getHeight()) / 2f);
             tvCursorInitialized = true;
         }
         float step = dp(34);
@@ -5849,15 +5845,11 @@ public class MainActivity extends Activity {
     }
 
     private void clickTvVirtualCursor() {
-        if (fallbackWebView == null || browserBody == null || tvVirtualCursor == null) return;
-        int[] webLocation = new int[2];
-        int[] bodyLocation = new int[2];
-        fallbackWebView.getLocationOnScreen(webLocation);
-        browserBody.getLocationOnScreen(bodyLocation);
-        float x = bodyLocation[0] + tvCursorX + tvVirtualCursor.getWidth() / 2f - webLocation[0];
-        float y = bodyLocation[1] + tvCursorY + tvVirtualCursor.getHeight() / 2f - webLocation[1];
-        x = Math.max(1f, Math.min(fallbackWebView.getWidth() - 1f, x));
-        y = Math.max(1f, Math.min(fallbackWebView.getHeight() - 1f, y));
+        if (browserOverlay == null || tvVirtualCursor == null) return;
+        float x = tvCursorX + tvVirtualCursor.getWidth() / 2f;
+        float y = tvCursorY + tvVirtualCursor.getHeight() / 2f;
+        x = Math.max(1f, Math.min(browserOverlay.getWidth() - 1f, x));
+        y = Math.max(1f, Math.min(browserOverlay.getHeight() - 1f, y));
         long downTime = android.os.SystemClock.uptimeMillis();
         android.view.MotionEvent down = android.view.MotionEvent.obtain(
                 downTime, downTime, android.view.MotionEvent.ACTION_DOWN, x, y, 0);
@@ -5865,8 +5857,8 @@ public class MainActivity extends Activity {
                 downTime, android.os.SystemClock.uptimeMillis(),
                 android.view.MotionEvent.ACTION_UP, x, y, 0);
         try {
-            fallbackWebView.dispatchTouchEvent(down);
-            fallbackWebView.dispatchTouchEvent(up);
+            browserOverlay.dispatchTouchEvent(down);
+            browserOverlay.dispatchTouchEvent(up);
         } finally {
             down.recycle();
             up.recycle();
@@ -5943,18 +5935,6 @@ public class MainActivity extends Activity {
         browserOverlay.addView(page, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-        LinearLayout brandRow = new LinearLayout(this);
-        brandRow.setOrientation(LinearLayout.HORIZONTAL);
-        brandRow.setGravity(Gravity.CENTER_VERTICAL);
-        brandRow.setPadding(dp(68), 0, 0, 0);
-        TextView brandIcon = makeText("📺", 22, Color.rgb(244, 198, 91), true);
-        TextView brand = makeText("ABO EZZAT RECEIVER", 17, Color.rgb(244, 198, 91), true);
-        brand.setLetterSpacing(0.04f);
-        brandRow.addView(brandIcon, new LinearLayout.LayoutParams(dp(42), dp(38)));
-        brandRow.addView(brand, new LinearLayout.LayoutParams(0, dp(38), 1f));
-        page.addView(brandRow, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(42)));
-
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
@@ -6012,6 +5992,14 @@ public class MainActivity extends Activity {
             toolbar.addView(mic, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(clear, new LinearLayout.LayoutParams(dp(42), dp(46)));
             toolbar.addView(go, new LinearLayout.LayoutParams(dp(58), dp(46)));
+            TextView compactBrandIcon = makeText("📺", 19, Color.rgb(244, 198, 91), true);
+            compactBrandIcon.setGravity(Gravity.CENTER);
+            toolbar.addView(compactBrandIcon, new LinearLayout.LayoutParams(dp(34), dp(46)));
+            TextView compactBrand = makeText("ABO EZZAT RECEIVER", 12,
+                    Color.rgb(244, 198, 91), true);
+            compactBrand.setSingleLine(true);
+            compactBrand.setLetterSpacing(0.015f);
+            toolbar.addView(compactBrand, new LinearLayout.LayoutParams(dp(132), dp(46)));
             page.addView(toolbar, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
         } else {
