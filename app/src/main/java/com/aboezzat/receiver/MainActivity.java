@@ -1226,17 +1226,16 @@ public class MainActivity extends Activity {
     }
 
     private void showInternalShareHub() {
-        final int navy = Color.rgb(10, 18, 38);
-        final int panelColor = Color.rgb(23, 36, 67);
-        final int blue = Color.rgb(65, 125, 245);
-        final int cyan = Color.rgb(79, 211, 220);
-        final int muted = Color.rgb(176, 194, 222);
+        final int navy = Color.rgb(8, 17, 38);
+        final int cyan = Color.rgb(75, 218, 235);
+        final int muted = Color.rgb(165, 190, 220);
+
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(28), dp(24), dp(28), dp(22));
+        root.setPadding(dp(30), dp(22), dp(30), dp(22));
         root.setBackground(new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(25, 48, 88), navy, Color.rgb(18, 27, 55)}));
+                new int[]{Color.rgb(24, 57, 112), Color.rgb(9, 20, 47), Color.rgb(18, 30, 61)}));
         root.setFocusableInTouchMode(true);
 
         LinearLayout header = new LinearLayout(this);
@@ -1244,123 +1243,131 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView mark = new TextView(this);
         mark.setText("⇄");
-        mark.setTextSize(30);
+        mark.setTextSize(28);
         mark.setTextColor(Color.WHITE);
         mark.setGravity(Gravity.CENTER);
         android.graphics.drawable.GradientDrawable markBg = new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[]{blue, Color.rgb(118, 76, 220)});
-        markBg.setCornerRadius(dp(17));
+                new int[]{Color.rgb(61, 151, 255), Color.rgb(91, 84, 225)});
+        markBg.setCornerRadius(dp(16));
         mark.setBackground(markBg);
         mark.setPadding(dp(13), dp(7), dp(13), dp(7));
         header.addView(mark);
-        LinearLayout brand = new LinearLayout(this);
-        brand.setOrientation(LinearLayout.VERTICAL);
-        brand.setPadding(dp(13), 0, 0, 0);
+
         TextView title = new TextView(this);
         title.setText("AboEzzat Share");
         title.setTextColor(Color.WHITE);
         title.setTextSize(23);
-        title.setTypeface(null, android.graphics.Typeface.BOLD);
-        TextView subtitle = new TextView(this);
-        subtitle.setText("مركز نقل الملفات بين أجهزتك");
-        subtitle.setTextColor(muted);
-        subtitle.setTextSize(13);
-        brand.addView(title);
-        brand.addView(subtitle);
-        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(dp(14), 0, 0, 0);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
         TextView ready = new TextView(this);
-        ready.setText("● جاهز");
-        ready.setTextColor(Color.rgb(111, 231, 177));
-        ready.setTextSize(13);
-        ready.setPadding(dp(12), dp(7), dp(12), dp(7));
+        ready.setText("جاهز");
+        ready.setTextColor(Color.rgb(125, 245, 194));
+        ready.setTextSize(14);
+        ready.setPadding(dp(14), dp(7), dp(14), dp(7));
         android.graphics.drawable.GradientDrawable readyBg = new android.graphics.drawable.GradientDrawable();
-        readyBg.setColor(Color.rgb(20, 65, 58));
+        readyBg.setColor(Color.rgb(18, 73, 65));
         readyBg.setCornerRadius(dp(30));
         ready.setBackground(readyBg);
         header.addView(ready);
         root.addView(header);
 
-        TextView hero = new TextView(this);
-        hero.setText("شارك ملفاتك بسرعة وأمان\\nبين Receiver وCast");
-        hero.setTextColor(Color.WHITE);
-        hero.setTextSize(25);
-        hero.setTypeface(null, android.graphics.Typeface.BOLD);
-        hero.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        hero.setPadding(dp(4), dp(24), dp(4), dp(8));
-        root.addView(hero);
-        TextView description = new TextView(this);
-        description.setText("صور • فيديو • مستندات • تقارير التشخيص\\nاتصال مباشر ومشفّر بين الأجهزة المرتبطة.");
-        description.setTextColor(muted);
-        description.setTextSize(14);
-        description.setGravity(Gravity.RIGHT);
-        description.setLineSpacing(dp(3), 1f);
-        root.addView(description);
+        TextView heading = new TextView(this);
+        heading.setText("مشاركة الملفات");
+        heading.setTextColor(Color.WHITE);
+        heading.setTextSize(25);
+        heading.setTypeface(null, Typeface.BOLD);
+        heading.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        heading.setPadding(0, dp(18), 0, dp(3));
+        root.addView(heading);
 
-        LinearLayout actions = new LinearLayout(this);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        actions.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, 0, 1);
-        actionsParams.topMargin = dp(22);
-        actionsParams.bottomMargin = dp(12);
-        root.addView(actions, actionsParams);
+        TextView hint = new TextView(this);
+        hint.setText("اختر الخدمة");
+        hint.setTextColor(muted);
+        hint.setTextSize(14);
+        hint.setGravity(Gravity.RIGHT);
+        hint.setPadding(0, 0, 0, dp(12));
+        root.addView(hint);
 
-        TextView send = new TextView(this);
-        send.setText("⇧\\nإرسال الملفات\\nاختيار جهاز Cast وإرسال الملفات والتقارير");
-        TextView receive = new TextView(this);
-        receive.setText("⇩\\nاستقبال الملفات\\nفتح الملفات التي وصلت إلى Receiver");
-        TextView[] cards = {send, receive};
-        for (int i = 0; i < cards.length; i++) {
-            TextView card = cards[i];
-            card.setTextColor(Color.WHITE);
-            card.setTextSize(17);
-            card.setTypeface(null, android.graphics.Typeface.BOLD);
-            card.setGravity(Gravity.CENTER);
-            card.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
-            card.setLineSpacing(dp(5), 1f);
-            card.setPadding(dp(12), dp(18), dp(12), dp(18));
-            card.setMinHeight(dp(150));
-            card.setFocusable(true);
-            card.setClickable(true);
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
-                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                    i == 0 ? new int[]{Color.rgb(39, 91, 174), Color.rgb(41, 55, 111)}
-                            : new int[]{Color.rgb(34, 78, 91), Color.rgb(28, 55, 79)});
-            bg.setCornerRadius(dp(20));
-            bg.setStroke(dp(1), i == 0 ? Color.rgb(102, 153, 255) : cyan);
-            card.setBackground(bg);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
-            if (i == 0) lp.leftMargin = dp(8); else lp.rightMargin = dp(8);
-            actions.addView(card, lp);
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams gridParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        root.addView(grid, gridParams);
+
+        TextView send = createShareHubTile("إرسال", "إرسال ملفات إلى جهاز Cast",
+                new int[]{Color.rgb(40, 105, 220), Color.rgb(35, 66, 145)}, cyan);
+        TextView receive = createShareHubTile("استلام", "استقبال ملفات على Receiver",
+                new int[]{Color.rgb(27, 113, 128), Color.rgb(24, 72, 100)}, cyan);
+        TextView receivedFiles = createShareHubTile("الملفات المستلمة", "عرض الملفات وحفظها",
+                new int[]{Color.rgb(46, 79, 139), Color.rgb(31, 51, 99)}, cyan);
+        TextView pair = createShareHubTile("ربط جهاز بـ QR", "ربط AboEzzat Cast",
+                new int[]{Color.rgb(62, 66, 133), Color.rgb(43, 48, 93)}, cyan);
+
+        LinearLayout topRow = new LinearLayout(this);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        topRow.setGravity(Gravity.CENTER);
+        LinearLayout bottomRow = new LinearLayout(this);
+        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+        bottomRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        bottomRow.setGravity(Gravity.CENTER);
+
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        rowParams.bottomMargin = dp(10);
+        grid.addView(topRow, rowParams);
+        LinearLayout.LayoutParams bottomParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        grid.addView(bottomRow, bottomParams);
+
+        TextView[] tiles = {send, receive, receivedFiles, pair};
+        for (TextView tile : tiles) {
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, -1, 1f);
+            tileParams.leftMargin = dp(6);
+            tileParams.rightMargin = dp(6);
+            topRow.addView(tile == send ? send : receive, tileParams);
+            break;
+        }
+        LinearLayout.LayoutParams sendParams = (LinearLayout.LayoutParams) send.getLayoutParams();
+        // RTL row order: first tile is physically on the right.
+        topRow.removeAllViews();
+        topRow.addView(send, new LinearLayout.LayoutParams(0, -1, 1f));
+        LinearLayout.LayoutParams receiveParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        receiveParams.rightMargin = dp(10);
+        topRow.addView(receive, receiveParams);
+        LinearLayout.LayoutParams receivedParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        receivedParams.leftMargin = dp(6);
+        receivedParams.rightMargin = dp(6);
+        bottomRow.addView(receivedFiles, receivedParams);
+        LinearLayout.LayoutParams pairParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        pairParams.leftMargin = dp(10);
+        bottomRow.addView(pair, pairParams);
+
+        send.setNextFocusLeftId(receive.getId());
+        send.setNextFocusDownId(receivedFiles.getId());
+        receive.setNextFocusRightId(send.getId());
+        receive.setNextFocusDownId(pair.getId());
+        receivedFiles.setNextFocusUpId(send.getId());
+        receivedFiles.setNextFocusRightId(pair.getId());
+        pair.setNextFocusUpId(receive.getId());
+        pair.setNextFocusLeftId(receivedFiles.getId());
+
+        TextView[] allTiles = {send, receive, receivedFiles, pair};
+        for (TextView tile : allTiles) {
+            tile.setOnFocusChangeListener((view, focused) -> {
+                view.setScaleX(focused ? 1.035f : 1f);
+                view.setScaleY(focused ? 1.035f : 1f);
+                view.setElevation(focused ? dp(12) : dp(2));
+            });
         }
 
-        TextView pair = new TextView(this);
-        pair.setText("▦   ربط جهاز Cast جديد باستخدام QR");
-        pair.setTextColor(Color.rgb(218, 231, 255));
-        pair.setTextSize(15);
-        pair.setGravity(Gravity.CENTER);
-        pair.setPadding(dp(14), dp(15), dp(14), dp(15));
-        pair.setFocusable(true);
-        pair.setClickable(true);
-        android.graphics.drawable.GradientDrawable pairBg = new android.graphics.drawable.GradientDrawable();
-        pairBg.setColor(panelColor);
-        pairBg.setCornerRadius(dp(15));
-        pairBg.setStroke(dp(1), Color.rgb(62, 89, 135));
-        pair.setBackground(pairBg);
-        root.addView(pair, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView footer = new TextView(this);
-        footer.setText("نقل محلي آمن  •  التحقق من سلامة الملفات  •  AboEzzat");
-        footer.setTextColor(Color.rgb(130, 151, 187));
-        footer.setTextSize(11);
-        footer.setGravity(Gravity.CENTER);
-        footer.setPadding(0, dp(15), 0, 0);
-        root.addView(footer);
+        send.setOnClickListener(v -> showPairedCastDevicesForShare());
+        receive.setOnClickListener(v -> showInternalShareInbox());
+        receivedFiles.setOnClickListener(v -> showInternalShareInbox());
+        pair.setOnClickListener(v -> showSharePairingCode());
 
         AlertDialog dialog = newReceiverDialogBuilder().setView(root).create();
-        send.setOnClickListener(v -> { dialog.dismiss(); showPairedCastDevicesForShare(); });
-        receive.setOnClickListener(v -> { dialog.dismiss(); showInternalShareInbox(); });
-        pair.setOnClickListener(v -> { dialog.dismiss(); showSharePairingCode(); });
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
@@ -1373,6 +1380,37 @@ public class MainActivity extends Activity {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
+    }
+
+    private TextView createShareHubTile(String label, String description, int[] colors, int focusColor) {
+        TextView tile = new TextView(this);
+        tile.setId(View.generateViewId());
+        tile.setText(label + "\\n" + description);
+        tile.setTextColor(Color.WHITE);
+        tile.setTextSize(19);
+        tile.setTypeface(null, Typeface.BOLD);
+        tile.setGravity(Gravity.CENTER);
+        tile.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        tile.setLineSpacing(dp(5), 1f);
+        tile.setPadding(dp(12), dp(12), dp(12), dp(12));
+        tile.setFocusable(true);
+        tile.setFocusableInTouchMode(true);
+        tile.setClickable(true);
+        android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR, colors);
+        normal.setCornerRadius(dp(22));
+        normal.setStroke(dp(1), Color.rgb(92, 145, 205));
+        android.graphics.drawable.GradientDrawable focused = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(65, 130, 225), Color.rgb(32, 91, 164)});
+        focused.setCornerRadius(dp(22));
+        focused.setStroke(dp(4), focusColor);
+        android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, focused);
+        states.addState(new int[]{android.R.attr.state_pressed}, focused);
+        states.addState(new int[]{}, normal);
+        tile.setBackground(states);
+        return tile;
     }
 
     private void showInternalShareInbox() {
