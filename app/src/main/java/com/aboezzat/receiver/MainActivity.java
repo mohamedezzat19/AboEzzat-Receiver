@@ -888,7 +888,8 @@ public class MainActivity extends Activity {
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
                 "🎨  محرر شاشة الترحيب",
                 "🧩  محرر واجهة Gemini (HUD)",
-                "📂  مركز مشاركة الملفات"
+                "📂  مركز مشاركة الملفات",
+                "💾  إدارة التخزين وتنظيف الملفات المؤقتة"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -921,7 +922,8 @@ public class MainActivity extends Activity {
                 () -> showDeviceModePicker(false),
                 () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
                 () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class)),
-                () -> showInternalShareHub()
+                () -> showInternalShareHub(),
+                () -> showStorageManagementDialog()
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -1003,6 +1005,108 @@ public class MainActivity extends Activity {
         dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
     }
 
+
+    private long getDirectorySizeBytes(java.io.File directory) {
+        if (directory == null || !directory.exists()) return 0L;
+        if (directory.isFile()) return Math.max(0L, directory.length());
+        long total = 0L;
+        java.io.File[] children = directory.listFiles();
+        if (children != null) {
+            for (java.io.File child : children) total += getDirectorySizeBytes(child);
+        }
+        return total;
+    }
+
+    private String formatStorageSize(long bytes) {
+        if (bytes < 1024L) return bytes + " بايت";
+        double value = bytes;
+        String[] units = {"KB", "MB", "GB", "TB"};
+        int unit = -1;
+        do {
+            value /= 1024.0;
+            unit++;
+        } while (value >= 1024.0 && unit < units.length - 1);
+        return String.format(java.util.Locale.US, "%.1f %s", value, units[unit]);
+    }
+
+    private void showStorageManagementDialog() {
+        java.io.File cacheRoot = getCacheDir();
+        java.io.File externalCache = getExternalCacheDir();
+        long temporaryBytes = getDirectorySizeBytes(cacheRoot)
+                + (externalCache != null && !externalCache.equals(cacheRoot)
+                ? getDirectorySizeBytes(externalCache) : 0L);
+        long storedBytes = getDirectorySizeBytes(getFilesDir());
+
+        android.widget.LinearLayout panel = new android.widget.LinearLayout(this);
+        panel.setOrientation(android.widget.LinearLayout.VERTICAL);
+        panel.setPadding(dp(20), dp(14), dp(20), dp(8));
+        panel.setBackgroundColor(Color.rgb(13, 29, 53));
+
+        android.widget.TextView temporary = new android.widget.TextView(this);
+        temporary.setText("البيانات المؤقتة\n" + formatStorageSize(temporaryBytes)
+                + "\n\nتشمل ذاكرة التطبيق المؤقتة والملفات القابلة لإعادة الإنشاء.");
+        temporary.setTextColor(Color.rgb(91, 218, 238));
+        temporary.setTextSize(17);
+        temporary.setGravity(android.view.Gravity.RIGHT);
+        temporary.setPadding(0, dp(8), 0, dp(18));
+        panel.addView(temporary);
+
+        android.widget.TextView stored = new android.widget.TextView(this);
+        stored.setText("البيانات المحفوظة داخل التطبيق\n" + formatStorageSize(storedBytes)
+                + "\n\nلا يشمل هذا الرقم ملفات الوسائط المحفوظة في مجلدات التنزيلات أو التخزين المشترك.");
+        stored.setTextColor(Color.rgb(248, 252, 255));
+        stored.setTextSize(16);
+        stored.setGravity(android.view.Gravity.RIGHT);
+        stored.setPadding(0, dp(8), 0, dp(18));
+        panel.addView(stored);
+
+        android.widget.TextView safety = new android.widget.TextView(this);
+        safety.setText("التنظيف يحذف الصور المصغّرة والترجمات المؤقتة والملفات المرحّلة القديمة فقط. لن يحذف الإعدادات أو سجل المشاهدة أو الملفات المستلمة أو بيانات تسجيل دخول المتصفح، ولن يلمس ملفات الإرسال النشطة.");
+        safety.setTextColor(Color.rgb(151, 183, 207));
+        safety.setTextSize(13);
+        safety.setGravity(android.view.Gravity.RIGHT);
+        panel.addView(safety);
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("💾 إدارة مساحة التخزين")
+                .setView(panel)
+                .setNegativeButton("إغلاق", null)
+                .setPositiveButton("تنظيف الملفات المؤقتة", null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            android.widget.Button clean = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (clean != null) {
+                clean.setTextColor(Color.rgb(13, 29, 53));
+                clean.setBackground(makeReceiverSettingsItemBackground(
+                        Color.rgb(91, 218, 238), Color.rgb(242, 190, 76)));
+                clean.setOnClickListener(v -> {
+                    long before = getDirectorySizeBytes(getCacheDir());
+                    java.io.File ext = getExternalCacheDir();
+                    if (ext != null && !ext.equals(getCacheDir())) before += getDirectorySizeBytes(ext);
+                    cleanupTemporaryStorage();
+                    if (fallbackWebView != null) {
+                        try { fallbackWebView.clearCache(true); }
+                        catch (Exception error) { Log.w(TAG, "Web cache cleanup failed", error); }
+                    }
+                    long after = getDirectorySizeBytes(getCacheDir());
+                    if (ext != null && !ext.equals(getCacheDir())) after += getDirectorySizeBytes(ext);
+                    long reclaimed = Math.max(0L, before - after);
+                    temporary.setText("البيانات المؤقتة بعد التنظيف\n" + formatStorageSize(after)
+                            + "\n\nالمساحة التي تم توفيرها: " + formatStorageSize(reclaimed));
+                    Toast.makeText(MainActivity.this,
+                            "تم تنظيف الملفات المؤقتة — تم توفير " + formatStorageSize(reclaimed),
+                            Toast.LENGTH_LONG).show();
+                    clean.setEnabled(false);
+                    clean.setText("تم التنظيف");
+                });
+            }
+            android.widget.Button close = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (close != null) close.setTextColor(Color.WHITE);
+        });
+        dialog.show();
+        dialog.getWindow().setBackgroundDrawable(
+                new android.graphics.drawable.ColorDrawable(Color.rgb(13, 29, 53)));
+    }
 
     private void showPairedCastDevicesForShare() {
         if (pendingCastShareUri == null) {
