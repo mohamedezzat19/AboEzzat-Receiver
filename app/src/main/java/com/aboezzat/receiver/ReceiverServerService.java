@@ -72,6 +72,7 @@ public class ReceiverServerService extends Service {
     private static final String DISCOVERY_GROUP = "239.255.42.99";
     private static final String CHANNEL_ID = "aboezzat_receiver_service";
     private static final int NOTIFICATION_ID = 8082;
+    private static final int SHARE_PROGRESS_NOTIFICATION_ID = 8083;
 
     private volatile boolean running;
     private volatile ServerSocket serverSocket;
@@ -228,7 +229,8 @@ public class ReceiverServerService extends Service {
                     .setContentTitle("AboEzzat Receiver")
                     .setContentText(message)
                     .setContentIntent(pending)
-                    .setOngoing(true)
+                    .setOngoing(!complete)
+                    .setAutoCancel(complete)
                     .setOnlyAlertOnce(true)
                     .setPriority(Notification.PRIORITY_LOW);
             if (!complete && totalBytes > 0L) {
@@ -237,7 +239,8 @@ public class ReceiverServerService extends Service {
             } else {
                 builder.setProgress(0, 0, false);
             }
-            manager.notify(NOTIFICATION_ID, builder.build());
+            // Keep transfer progress separate from the foreground service's persistent notification.
+            manager.notify(SHARE_PROGRESS_NOTIFICATION_ID, builder.build());
         } catch (Exception error) {
             Log.w(TAG, "Could not update incoming share notification", error);
         }
