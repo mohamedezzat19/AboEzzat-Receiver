@@ -706,8 +706,11 @@ public class ReceiverServerService extends Service {
 
             invalidRequestMethod = !("GET".equalsIgnoreCase(method)
                     || "POST".equalsIgnoreCase(method));
+            String requestPath = target.split("\\?", 2)[0];
             if ("POST".equalsIgnoreCase(method)
-                    && !"/play".equals(target) && !"/queue".equals(target) && !"/pair".equals(target)) {
+                    && !"/play".equals(requestPath) && !"/queue".equals(requestPath)
+                    && !"/pair".equals(requestPath) && !"/share/chunk".equals(requestPath)
+                    && !"/share/finish".equals(requestPath)) {
                 invalidRequestMethod = true;
             }
             if ("GET".equalsIgnoreCase(method) && target.startsWith("/pair")) {
@@ -754,12 +757,14 @@ public class ReceiverServerService extends Service {
                 }
             }
 
-            String requestPath = target.split("\\?", 2)[0];
-            pairingRequest = "POST".equalsIgnoreCase(method) && "/pair".equals(target);
-            queueRequest = "POST".equalsIgnoreCase(method) && "/queue".equals(target);
+            pairingRequest = "POST".equalsIgnoreCase(method) && "/pair".equals(requestPath);
+            queueRequest = "POST".equalsIgnoreCase(method) && "/queue".equals(requestPath);
+            boolean shareChunkRequest = "POST".equalsIgnoreCase(method) && "/share/chunk".equals(requestPath);
+            boolean shareFinishRequest = "POST".equalsIgnoreCase(method) && "/share/finish".equals(requestPath);
             byte[] requestBody = new byte[0];
             if ("POST".equalsIgnoreCase(method)
-                    && ("/play".equals(target) || queueRequest || pairingRequest)
+                    && ("/play".equals(requestPath) || queueRequest || pairingRequest
+                    || shareChunkRequest || shareFinishRequest)
                     && !invalidRequestMethod) {
                 int maxBodyLength = pairingRequest ? 1024 : 65536;
                 if (contentLength < 0 || contentLength > maxBodyLength) {
@@ -803,6 +808,35 @@ public class ReceiverServerService extends Service {
                         authTime, authNonce, authSignature, authClientId);
             }
 
+            if (!unauthorized && shareChunkRequest && !invalidMediaUrl && !invalidRequestMethod) {
+                try {
+                    String transfer = queryValue(target, "transfer");
+                    String name = queryValue(target, "name");
+                    String sha256 = queryValue(target, "sha256");
+                    int index = Integer.parseInt(queryValue(target, "index"));
+                    int total = Integer.parseInt(queryValue(target, "total"));
+                    long size = Long.parseLong(queryValue(target, "size"));
+                    if (requestContentType == null
+                            || !"application/octet-stream".equalsIgnoreCase(requestContentType.split(";", 2)[0].trim())
+                            || requestBody.length == 0) throw new IOException("Invalid chunk body");
+                    InternalShareStore.acceptChunk(this, transfer, name, index, total, size, sha256, requestBody);
+                    body = new JSONObject().put("ok", true).put("index", index).toString();
+                    contentType = "application/json; charset=utf-8";
+                } catch (Exception shareError) {
+                    Log.w(TAG, "Rejected internal share chunk", shareError);
+                    invalidMediaUrl = true;
+                }
+            }
+            if (!unauthorized && shareFinishRequest && !invalidMediaUrl && !invalidRequestMethod) {
+                try {
+                    JSONObject finished = InternalShareStore.finish(this, queryValue(target, "transfer"));
+                    body = finished.toString();
+                    contentType = "application/json; charset=utf-8";
+                } catch (Exception shareError) {
+                    Log.w(TAG, "Could not finalize internal share transfer", shareError);
+                    invalidMediaUrl = true;
+                }
+            }
             if (!unauthorized && queueRequest && !invalidMediaUrl && !invalidRequestMethod) {
                 if (requestContentType == null
                         || !"application/json".equalsIgnoreCase(
@@ -960,8 +994,13 @@ public class ReceiverServerService extends Service {
             writeHttpResponse(socket, responseStatus, contentType, body);
             return;
         }
-        if (pairingRequest) {
-            writeHttpResponse(socket, responseStatus, contentType, body);
+        if (pairingRequest || shareChunkRequest || shareFinishRequest) {
+            if ((shareChunkRequest || shareFinishRequest) && invalidMediaUrl) {
+                writeHttpResponse(socket, "400 Bad Request", "application/json; charset=utf-8",
+                        "{\\"ok\\":false,\\"error\\":\\"Invalid or incomplete transfer request\\"}");
+            } else {
+                writeHttpResponse(socket, responseStatus, contentType, body);
+            }
             return;
         }
         if (invalidRequestMethod) {
