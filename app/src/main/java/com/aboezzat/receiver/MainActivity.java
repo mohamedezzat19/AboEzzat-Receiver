@@ -721,6 +721,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // App cache is disposable by contract. Remove leftovers from older sessions
+        // before creating WebView/player components; keep exported diagnostic reports.
+        cleanupTemporaryStorage();
+
         Window window = getWindow();
         window.setStatusBarColor(Color.rgb(3, 12, 32));
         window.setNavigationBarColor(Color.rgb(3, 12, 32));
@@ -748,6 +752,50 @@ public class MainActivity extends Activity {
                     new AppUpdater(this).checkForUpdate(false);
                 }
             }, 700L);
+        }
+    }
+
+    /**
+     * Removes disposable app cache at a safe session boundary.
+     * Persistent preferences, browser cookies/site storage, playback history,
+     * received files and saved tabs are deliberately outside this cleanup.
+     */
+    private void cleanupTemporaryStorage() {
+        try {
+            java.io.File cacheRoot = getCacheDir();
+            java.io.File[] cachedItems = cacheRoot.listFiles();
+            if (cachedItems != null) {
+                for (java.io.File item : cachedItems) {
+                    String name = item.getName();
+                    // Diagnostic exports remain available until the user shares them.
+                    if (name.equals("dlna-diagnostics.txt")
+                            || name.startsWith("AboEzzat-Receiver-Diagnostics-")) continue;
+                    deleteTemporaryTree(item);
+                }
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Temporary cache cleanup failed", error);
+        }
+
+        // Older builds kept regenerable thumbnails in filesDir. They are cache,
+        // not user data, so remove that legacy folder to reclaim accumulated space.
+        try {
+            deleteTemporaryTree(new java.io.File(getFilesDir(), "playback_history_thumbnails"));
+        } catch (Exception error) {
+            Log.w(TAG, "Legacy thumbnail cleanup failed", error);
+        }
+    }
+
+    private void deleteTemporaryTree(java.io.File file) {
+        if (file == null || !file.exists()) return;
+        if (file.isDirectory()) {
+            java.io.File[] children = file.listFiles();
+            if (children != null) {
+                for (java.io.File child : children) deleteTemporaryTree(child);
+            }
+        }
+        if (!file.delete() && file.exists()) {
+            Log.w(TAG, "Could not delete temporary item: " + file.getName());
         }
     }
 
@@ -8997,7 +9045,8 @@ public class MainActivity extends Activity {
         target.setTag(sourceUrl);
         Thread worker = new Thread(() -> {
             Bitmap bitmap = null;
-            File directory = new File(getFilesDir(), "playback_history_thumbnails");
+            // Thumbnails are reproducible previews; keep them in cache, never in persistent files.
+            File directory = new File(getCacheDir(), "playback_history_thumbnails");
             if (!directory.exists()) directory.mkdirs();
             File cached = new File(directory, Integer.toHexString(sourceUrl.hashCode()) + ".jpg");
             try {
@@ -11663,6 +11712,18 @@ public class MainActivity extends Activity {
     }
 
     private void showWelcome() {
+        // Closing the browser is a safe point to drop Chromium's HTTP/resource cache.
+        // Cookies and website local storage are intentionally retained.
+        boolean leavingBrowser = tvBrowserMode
+                || (browserOverlay != null && browserOverlay.getVisibility() == View.VISIBLE);
+        if (leavingBrowser) {
+            try {
+                if (fallbackWebView != null) fallbackWebView.clearCache(true);
+            } catch (Exception error) {
+                Log.w(TAG, "Could not clear WebView resource cache", error);
+            }
+            cleanupTemporaryStorage();
+        }
         // Leaving playback for Home is an explicit stop: invalidate the managed
         // queue session and discard any delayed server media so a later item
         // cannot reopen itself after the user has returned to the home screen.
