@@ -761,28 +761,48 @@ public class MainActivity extends Activity {
      * received files and saved tabs are deliberately outside this cleanup.
      */
     private void cleanupTemporaryStorage() {
+        // Only remove known regenerable caches. Never wipe cacheDir wholesale:
+        // an active Cast upload may be staging a large file there.
         try {
             java.io.File cacheRoot = getCacheDir();
+            deleteTemporaryTree(new java.io.File(cacheRoot, "playback_history_thumbnails"));
+            deleteTemporaryTree(new java.io.File(cacheRoot, "arabic_subtitles"));
+
+            // Remove abandoned staging files only after a full day; active transfers
+            // are short-lived and delete their own staging file in a finally block.
             java.io.File[] cachedItems = cacheRoot.listFiles();
+            long staleBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
             if (cachedItems != null) {
                 for (java.io.File item : cachedItems) {
                     String name = item.getName();
-                    // Diagnostic exports remain available until the user shares them.
-                    if (name.equals("dlna-diagnostics.txt")
-                            || name.startsWith("AboEzzat-Receiver-Diagnostics-")) continue;
-                    deleteTemporaryTree(item);
+                    if (item.isFile() && name.startsWith("aboezzat-share-")
+                            && name.endsWith(".tmp") && item.lastModified() < staleBefore) {
+                        if (!item.delete()) Log.w(TAG, "Could not remove abandoned share staging file");
+                    }
                 }
             }
         } catch (Exception error) {
             Log.w(TAG, "Temporary cache cleanup failed", error);
         }
 
-        // Older builds kept regenerable thumbnails in filesDir. They are cache,
-        // not user data, so remove that legacy folder to reclaim accumulated space.
+        // Remove thumbnail data left by older builds in persistent filesDir.
         try {
             deleteTemporaryTree(new java.io.File(getFilesDir(), "playback_history_thumbnails"));
         } catch (Exception error) {
             Log.w(TAG, "Legacy thumbnail cleanup failed", error);
+        }
+    }
+
+    private void trimTemporaryDirectory(java.io.File directory, long maxBytes) {
+        if (directory == null || !directory.isDirectory()) return;
+        java.io.File[] files = directory.listFiles();
+        if (files == null) return;
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        long total = 0L;
+        for (java.io.File file : files) if (file.isFile()) total += Math.max(0L, file.length());
+        for (java.io.File file : files) {
+            if (total <= maxBytes) break;
+            if (file.isFile() && file.delete()) total -= Math.max(0L, file.length());
         }
     }
 
@@ -9069,6 +9089,7 @@ public class MainActivity extends Activity {
                                 bitmap.compress(Bitmap.CompressFormat.JPEG, 82, output);
                                 output.flush();
                             }
+                            trimTemporaryDirectory(directory, 64L * 1024L * 1024L);
                         }
                     } finally {
                         retriever.release();
@@ -10840,6 +10861,7 @@ public class MainActivity extends Activity {
                         downloadConnection.disconnect();
                     }
                     if (subtitleFile.length() < 20) throw new java.io.IOException("Subtitle file is empty");
+                    trimTemporaryDirectory(cacheDir, 32L * 1024L * 1024L);
                     final File readyFile = subtitleFile;
                     final String readyName = subtitleName;
                     runOnUiThread(() -> {
@@ -11722,7 +11744,8 @@ public class MainActivity extends Activity {
             } catch (Exception error) {
                 Log.w(TAG, "Could not clear WebView resource cache", error);
             }
-            cleanupTemporaryStorage();
+            // WebView's resource cache is cleared above. Do not touch unrelated
+            // temporary files here because another transfer may still be running.
         }
         // Leaving playback for Home is an explicit stop: invalidate the managed
         // queue session and discard any delayed server media so a later item
