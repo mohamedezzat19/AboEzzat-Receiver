@@ -1625,14 +1625,91 @@ public class MainActivity extends Activity {
 
     private void openReceivedShareFile(java.io.File file) {
         try {
+            String mime = getInternalShareMimeType(file);
+            if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                clearPendingServerMedia();
+                cancelManagedPlaybackQueue();
+                playContent(Uri.fromFile(file).toString(), null);
+                return;
+            }
+            if (mime.startsWith("image/")) {
+                showReceivedLocalImage(file);
+                return;
+            }
             Uri uri = getInternalShareUri(file);
             Intent open = new Intent(Intent.ACTION_VIEW);
-            open.setDataAndType(uri, getInternalShareMimeType(file));
+            open.setDataAndType(uri, mime);
             open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             startActivity(Intent.createChooser(open, "فتح الملف"));
         } catch (Exception error) {
             Toast.makeText(this, "تعذر فتح الملف: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void showReceivedLocalImage(java.io.File file) {
+        final long generation = ++imageLoadGeneration;
+        if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
+        if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
+        if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
+        if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
+        imageSlideshowRunning = false;
+        imageSlideshowHandler.removeCallbacks(imageSlideshowRunnable);
+        stopCurrentPlayer();
+        setPlayerBufferingVisible(false);
+        playerView.setVisibility(View.GONE);
+        if (fallbackWebView != null) fallbackWebView.setVisibility(View.GONE);
+        welcomeScreen.setVisibility(View.GONE);
+        welcomeBackground.setVisibility(View.GONE);
+        if (welcomePortraitFrame != null) welcomePortraitFrame.setVisibility(View.GONE);
+        if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setVisibility(View.GONE);
+        connectionCard.setVisibility(View.GONE);
+        if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
+        hideHomeConnectionCardForPlayback();
+        currentImageUrl = Uri.fromFile(file).toString();
+        imageView.setVisibility(View.VISIBLE);
+        imageView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        imageView.setImageDrawable(null);
+        imageLoading.setVisibility(View.VISIBLE);
+        setImageControlsVisible(false);
+
+        new Thread(() -> {
+            Bitmap bitmap = null;
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+                int targetWidth = Math.max(1, getResources().getDisplayMetrics().widthPixels);
+                int targetHeight = Math.max(1, getResources().getDisplayMetrics().heightPixels);
+                int sample = 1;
+                while (bounds.outWidth > 0 && bounds.outHeight > 0
+                        && bounds.outWidth / (sample * 2) >= targetWidth
+                        && bounds.outHeight / (sample * 2) >= targetHeight) sample *= 2;
+                BitmapFactory.Options decode = new BitmapFactory.Options();
+                decode.inSampleSize = sample;
+                decode.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), decode);
+            } catch (Exception error) {
+                Log.w(TAG, "Could not decode received local image", error);
+            }
+            final Bitmap result = bitmap;
+            runOnUiThread(() -> {
+                if (generation != imageLoadGeneration || isFinishing() || isDestroyed()) {
+                    if (result != null && !result.isRecycled()) result.recycle();
+                    return;
+                }
+                imageLoading.setVisibility(View.GONE);
+                if (result != null) {
+                    imageView.setImageBitmap(result);
+                    showImageControls();
+                } else {
+                    imageView.setVisibility(View.GONE);
+                    Toast.makeText(this, "تعذر عرض الصورة المستلمة.", Toast.LENGTH_LONG).show();
+                    showWelcome();
+                }
+                persistExtractionState();
+            });
+        }, "ReceiverLocalImage").start();
     }
 
     private void shareReceivedShareFile(java.io.File file) {
@@ -1984,10 +2061,7 @@ public class MainActivity extends Activity {
                     try {
                         android.net.Uri uri = getInternalShareUri(file);
                         if (which == 0) {
-                            android.content.Intent open = new android.content.Intent(android.content.Intent.ACTION_VIEW);
-                            open.setDataAndType(uri, getInternalShareMimeType(file));
-                            open.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            startActivity(android.content.Intent.createChooser(open, "فتح الملف"));
+                            openReceivedShareFile(file);
                         } else if (which == 1) {
                             android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
                             share.setType(getInternalShareMimeType(file));
