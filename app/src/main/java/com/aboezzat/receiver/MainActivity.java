@@ -1603,16 +1603,18 @@ public class MainActivity extends Activity {
             for (int y = 0; y < 300; y++) for (int x = 0; x < 300; x++)
                 bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
             android.graphics.drawable.BitmapDrawable qr = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
-            qr.setBounds(0, 0, dp(92), dp(92));
-            tile.setText("استقبال الملفات" + String.valueOf((char)10) + "امسح الرمز لإرسال الملفات");
+            // Keep the QR compact so the title and hint remain fully visible
+            // inside the TV tile at common 720p/1080p display densities.
+            qr.setBounds(0, 0, dp(76), dp(76));
+            tile.setText("استقبال الملفات" + String.valueOf((char)10)
+                    + "امسح الرمز أو اضغط لفتح صفحة الاستقبال");
+            tile.setTextSize(17);
+            tile.setPadding(dp(8), dp(8), dp(8), dp(8));
             tile.setCompoundDrawables(null, qr, null, null);
-            tile.setCompoundDrawablePadding(dp(7));
+            tile.setCompoundDrawablePadding(dp(4));
             tile.setTag(url);
-            tile.setOnClickListener(v -> {
-                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AboEzzat Share", url));
-                Toast.makeText(this, "تم نسخ رابط استقبال الملفات", Toast.LENGTH_SHORT).show();
-            });
+            // Open the full receiving portal instead of silently copying the URL.
+            tile.setOnClickListener(v -> showGuestSharePortal());
         } catch (Exception error) {
             tile.setText("استقبال الملفات" + String.valueOf((char)10) + "اتصل بشبكة Wi-Fi لعرض QR");
             tile.setEnabled(false);
