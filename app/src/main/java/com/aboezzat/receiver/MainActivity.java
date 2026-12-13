@@ -234,6 +234,7 @@ public class MainActivity extends Activity {
     private TextView browserShortcut;
     private TextView settingsHomeButton;
     private TextView browserHomeButton;
+    private TextView shareHomeButton;
     private TextView playerSettingsButton;
     private TextView playerDownloadButton;
     private TextView playerSubtitleControlButton;
@@ -806,8 +807,7 @@ public class MainActivity extends Activity {
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
                 "🎨  محرر شاشة الترحيب",
                 "🧩  محرر واجهة Gemini (HUD)",
-                "📁  المشاركة الداخلية — الملفات المستلمة",
-                "📤  إرسال ملف إلى AboEzzat Cast"
+                "📂  مركز مشاركة الملفات"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
@@ -840,8 +840,7 @@ public class MainActivity extends Activity {
                 () -> showDeviceModePicker(false),
                 () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
                 () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class)),
-                () -> showInternalShareInbox(),
-                () -> showPairedCastDevicesForShare()
+                () -> showInternalShareHub()
         };
 
         final int navy = Color.rgb(13, 29, 53);
@@ -1224,6 +1223,41 @@ public class MainActivity extends Activity {
                         Toast.LENGTH_LONG).show());
             } finally { if (staged != null && staged.exists()) staged.delete(); }
         });
+    }
+
+    private void showInternalShareHub() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(18), dp(12), dp(18), dp(8));
+        panel.setBackgroundColor(Color.rgb(13, 29, 53));
+        TextView intro = new TextView(this);
+        intro.setText("انقل الصور والفيديوهات والمستندات بين Receiver وCast بسهولة.");
+        intro.setTextColor(Color.rgb(190, 210, 230));
+        intro.setTextSize(14);
+        intro.setPadding(dp(4), dp(4), dp(4), dp(14));
+        panel.addView(intro);
+        TextView send = new TextView(this);
+        send.setText("📤  إرسال الملفات\\nاختيار جهاز AboEzzat Cast وإرسال ملف إليه");
+        TextView receive = new TextView(this);
+        receive.setText("📥  استقبال الملفات\\nعرض الملفات التي وصلت إلى هذا الجهاز");
+        for (TextView item : new TextView[]{send, receive}) {
+            item.setTextColor(Color.WHITE);
+            item.setTextSize(17);
+            item.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            item.setPadding(dp(18), dp(16), dp(18), dp(16));
+            item.setMinHeight(dp(82));
+            item.setBackground(makeReceiverSettingsItemBackground(Color.rgb(25, 49, 79), Color.rgb(80, 190, 230)));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(10);
+            panel.addView(item, params);
+        }
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("📂 مركز مشاركة الملفات")
+                .setView(panel).setNegativeButton("إغلاق", null).create();
+        send.setOnClickListener(v -> { dialog.dismiss(); showPairedCastDevicesForShare(); });
+        receive.setOnClickListener(v -> { dialog.dismiss(); showInternalShareInbox(); });
+        dialog.show();
+        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.rgb(13, 29, 53)));
     }
 
     private void showInternalShareInbox() {
@@ -3162,7 +3196,7 @@ public class MainActivity extends Activity {
     private void applyMobileHomeLayout() {
         if (root == null || isTelevisionDevice()
                 
-                || settingsHomeButton == null || browserHomeButton == null) {
+                || settingsHomeButton == null || browserHomeButton == null || shareHomeButton == null) {
             return;
         }
 
@@ -3177,8 +3211,15 @@ public class MainActivity extends Activity {
         browserParams.setMargins(dp(8), dp(10), dp(62), dp(8));
         browserHomeButton.setLayoutParams(browserParams);
 
+        FrameLayout.LayoutParams shareParams = new FrameLayout.LayoutParams(
+                side, side, Gravity.TOP | Gravity.RIGHT);
+        shareParams.setMargins(dp(8), dp(10), dp(114), dp(8));
+        shareHomeButton.setLayoutParams(shareParams);
+
         settingsHomeButton.setNextFocusLeftId(browserHomeButton.getId());
         browserHomeButton.setNextFocusRightId(settingsHomeButton.getId());
+        browserHomeButton.setNextFocusLeftId(shareHomeButton.getId());
+        shareHomeButton.setNextFocusRightId(browserHomeButton.getId());
     }
 
     private boolean isTelevisionHardware() {
@@ -3608,13 +3649,14 @@ public class MainActivity extends Activity {
         // أزرار رئيسية متجاورة لتسهيل الوصول بالريموت: الإعدادات ثم المتصفح.
         settingsHomeButton = makeText("⚙", 25, Color.rgb(244, 198, 91), true);
         browserHomeButton = makeText("🌐", 23, Color.WHITE, true);
+        shareHomeButton = makeText("📂", 23, Color.rgb(110, 220, 190), true);
         TextView settingsButton = settingsHomeButton;
         settingsButton.setId(View.generateViewId());
         browserHomeButton.setId(View.generateViewId());
         boolean compactPlayerChrome = !isTelevisionDevice()
                 && getResources().getConfiguration().smallestScreenWidthDp < 600;
         int homeActionSize = dp(compactPlayerChrome ? 44 : 52);
-        TextView[] homeButtons = {settingsButton, browserHomeButton};
+        TextView[] homeButtons = {settingsButton, browserHomeButton, shareHomeButton};
         for (TextView homeButton : homeButtons) {
             homeButton.setGravity(Gravity.CENTER);
             homeButton.setFocusable(true);
@@ -3634,10 +3676,14 @@ public class MainActivity extends Activity {
         }
         settingsButton.setContentDescription("الإعدادات");
         browserHomeButton.setContentDescription("المتصفح");
+        shareHomeButton.setContentDescription("مشاركة الملفات");
         settingsButton.setNextFocusLeftId(browserHomeButton.getId());
         browserHomeButton.setNextFocusRightId(settingsButton.getId());
+        shareHomeButton.setNextFocusRightId(browserHomeButton.getId());
+        browserHomeButton.setNextFocusLeftId(shareHomeButton.getId());
         settingsButton.setOnClickListener(v -> showReceiverSettings());
         browserHomeButton.setOnClickListener(v -> browserShortcut.performClick());
+        shareHomeButton.setOnClickListener(v -> showInternalShareHub());
         FrameLayout.LayoutParams settingsButtonParams = new FrameLayout.LayoutParams(
                 homeActionSize, homeActionSize, Gravity.TOP | Gravity.END);
         settingsButtonParams.setMargins(dp(8), dp(10), dp(10), dp(8));
@@ -3646,6 +3692,10 @@ public class MainActivity extends Activity {
                 homeActionSize, homeActionSize, Gravity.TOP | Gravity.END);
         browserHomeParams.setMargins(dp(8), dp(10), dp(compactPlayerChrome ? 62 : 70), dp(8));
         root.addView(browserHomeButton, browserHomeParams);
+        FrameLayout.LayoutParams shareHomeParams = new FrameLayout.LayoutParams(
+                homeActionSize, homeActionSize, Gravity.TOP | Gravity.END);
+        shareHomeParams.setMargins(dp(8), dp(10), dp(compactPlayerChrome ? 114 : 130), dp(8));
+        root.addView(shareHomeButton, shareHomeParams);
 
         // مشغل الفيديو والصوت.
         // Inflate with surface_type="texture_view" so Media3 can apply rotation metadata
@@ -3876,6 +3926,7 @@ public class MainActivity extends Activity {
             if (mediaSurfaceActive) {
                 if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
                 if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+                if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
             }
             // Video controls live together below the seek bar inside the controller.
             // The old floating overlays stay hidden during video playback.
@@ -6582,6 +6633,7 @@ public class MainActivity extends Activity {
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
         if (!isHttpUrl(pageUrl)) {
             showWelcome();
             Toast.makeText(this, "الرابط غير صالح للتشغيل", Toast.LENGTH_LONG).show();
@@ -8491,6 +8543,7 @@ public class MainActivity extends Activity {
         // Home shortcuts must never sit above or steal DPAD focus from ExoPlayer.
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
         rememberPlaybackUrl(playbackUrl);
         rememberPlaybackItem(historyVideoUrl, historyAudioUrl, effectiveHeaders);
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
@@ -8510,6 +8563,7 @@ public class MainActivity extends Activity {
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
         playerView.setFocusable(true);
         playerView.setFocusableInTouchMode(true);
         playerView.requestFocus();
@@ -10424,6 +10478,7 @@ public class MainActivity extends Activity {
         currentPlaybackUrl = audioUrl;
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
         try {
             synchronized (playerLock) {
                 if (player == null) {
@@ -10503,6 +10558,7 @@ public class MainActivity extends Activity {
         }
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
         stopCurrentPlayer();
@@ -10727,6 +10783,7 @@ public class MainActivity extends Activity {
         if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.VISIBLE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.VISIBLE);
         if (playerSettingsButton != null) playerSettingsButton.setVisibility(View.GONE);
         if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
         if (playerSubtitleButton != null) playerSubtitleButton.setVisibility(View.GONE);
@@ -10866,6 +10923,7 @@ public class MainActivity extends Activity {
             if (connectionCard != null) connectionCard.setVisibility(View.GONE);
             if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.GONE);
             if (browserHomeButton != null) browserHomeButton.setVisibility(View.GONE);
+            if (shareHomeButton != null) shareHomeButton.setVisibility(View.GONE);
             if (browserShortcut != null) browserShortcut.setVisibility(View.GONE);
             if (persistentBrandBadge != null) persistentBrandBadge.setVisibility(View.GONE);
             for (View element : customWelcomeElements) {
@@ -10889,6 +10947,7 @@ public class MainActivity extends Activity {
         if (connectionCard != null) connectionCard.setVisibility(View.VISIBLE);
         if (settingsHomeButton != null) settingsHomeButton.setVisibility(View.VISIBLE);
         if (browserHomeButton != null) browserHomeButton.setVisibility(View.VISIBLE);
+        if (shareHomeButton != null) shareHomeButton.setVisibility(View.VISIBLE);
         if (persistentBrandBadge != null) keepPersistentBrandBadgeOnTop();
         for (View element : customWelcomeElements) {
             if (element != null) element.setVisibility(View.VISIBLE);
