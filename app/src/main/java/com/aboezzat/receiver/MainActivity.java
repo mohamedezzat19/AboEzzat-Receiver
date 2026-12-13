@@ -6405,7 +6405,9 @@ public class MainActivity extends Activity {
                 + "if(isYouTube&&!isWatchPage&&isChannelLink(e.target)){var v=firstTarget();if(v){e.stopPropagation();focus(v);return;}}"
                 + "focus(e.target);}},true);"
                 + "var observer=new MutationObserver(function(){if(!active||!document.contains(active)){focus(firstTarget());}else drawFocus(active);});"
-                + "observer.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','hidden']});"
+                // Large TV sites (especially YouTube) mutate classes/styles continuously.
+                // Watching every attribute caused repeated full focus scans and UI jank.
+                + "observer.observe(document.documentElement,{childList:true,subtree:true});"
                 + "if(!window.__aboRemoteInstalled){window.__aboRemoteInstalled=true;"
                 + "document.addEventListener('keydown',function(e){var k=e.key;"
                 + "if(k==='ArrowUp'||k==='ArrowDown'||k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();move(k.substring(5).toLowerCase());}"
@@ -6546,9 +6548,8 @@ public class MainActivity extends Activity {
                 browserBody = body;
                 body.addView(fallbackWebView, new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-                // The virtual pointer is reserved for Android TV remotes.
-                // Phones and tablets use native WebView touch input directly.
-                if (isTelevisionDevice()) ensureTvVirtualCursor();
+                // Use one navigation model on TV: native D-pad events drive the
+                // page's focus navigator. WebView retains native mouse/touch input.
             }
             browserOverlay.setVisibility(View.VISIBLE);
             browserOverlay.bringToFront();
@@ -7538,6 +7539,21 @@ public class MainActivity extends Activity {
                     view.requestFocus();
                     if (browserAddress != null) browserAddress.clearFocus();
                 }
+                // Never consume mouse/touch input; let Chromium handle click, drag,
+                // text selection, wheel scrolling and long-press natively.
+                return false;
+            });
+            fallbackWebView.setOnHoverListener((view, event) -> {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_HOVER_MOVE
+                        || event.getActionMasked() == android.view.MotionEvent.ACTION_HOVER_ENTER) {
+                    revealBrowserToolbar();
+                    if (android.os.Build.VERSION.SDK_INT >= 24
+                            && event.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_MOUSE) {
+                        view.setPointerIcon(android.view.PointerIcon.getSystemIcon(
+                                MainActivity.this, android.view.PointerIcon.TYPE_ARROW));
+                    }
+                }
+                // Returning false is essential: WebView must receive the hover event.
                 return false;
             });
             WebSettings settings = fallbackWebView.getSettings();
@@ -7566,13 +7582,14 @@ public class MainActivity extends Activity {
                     || getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                             .getBoolean("desktop", false);
             settings.setUseWideViewPort(desktopLayout);
-            settings.setLoadWithOverviewMode(isTelevisionDevice());
+            // Keep TV pages at native viewport scale; overview mode plus a 75% initial
+            // scale made both sites and HTML5 video appear smaller than the display.
+            settings.setLoadWithOverviewMode(false);
             settings.setUserAgentString(desktopLayout
                     ? "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
                     : WebSettings.getDefaultUserAgent(this));
             settings.setTextZoom(isTelevisionDevice() ? 85 : 100);
-            if (isTelevisionDevice()) fallbackWebView.setInitialScale(75);
-            else fallbackWebView.setInitialScale(0);
+            fallbackWebView.setInitialScale(0);
             settings.setSupportZoom(true);
             settings.setBuiltInZoomControls(true);
             settings.setDisplayZoomControls(false);
@@ -7693,15 +7710,14 @@ public class MainActivity extends Activity {
                     // Some sites ship desktop-only layouts without a viewport meta tag.
                     // Apply a conservative TV fit without changing the page's login/session.
                     if (view != null && url != null && url.equals(fallbackPageUrl)) {
+                        // Only supply a viewport when the site omitted one. Do not force
+                        // desktop pages into an artificial 80% zoom or clamp their layout.
                         String fitScript = "(function(){try{"
                                 + "var h=document.head||document.getElementsByTagName('head')[0];"
                                 + "if(h&&!document.querySelector('meta[name=viewport]')){"
                                 + "var m=document.createElement('meta');m.name='viewport';"
-                                + "m.content='width=1280,initial-scale=0.8,maximum-scale=2,user-scalable=yes';h.appendChild(m);}"
-                                + "document.documentElement.style.maxWidth='100%';"
-                                + "document.documentElement.style.overflowX='auto';"
-                                + "if(document.body){document.body.style.maxWidth='100%';"
-                                + "document.body.style.overflowX='auto';}"
+                                + "m.content='width=device-width,initial-scale=1,maximum-scale=3,user-scalable=yes';"
+                                + "h.appendChild(m);}"
                                 + "}catch(e){}})();";
                         view.evaluateJavascript(fitScript, null);
                     }
@@ -8449,21 +8465,27 @@ public class MainActivity extends Activity {
         // Keep native focus for browser chrome/address input. On the page, the TV
         // remote controls a visible virtual pointer; OK sends a touch to the WebView.
         if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && isTvBrowserPageVisible()
-                && (browserAddress == null || !browserAddress.hasFocus())
-                && activePopupWebView == null && tvVirtualCursor != null) {
+                && (browserAddress == null || !browserAddress.hasFocus())) {
             int key = event.getKeyCode();
-            if (key == android.view.KeyEvent.KEYCODE_DPAD_UP
-                    || key == android.view.KeyEvent.KEYCODE_DPAD_DOWN
-                    || key == android.view.KeyEvent.KEYCODE_DPAD_LEFT
-                    || key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
-                moveTvVirtualCursor(key);
-                return true;
-            }
-            if (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
-                    || key == android.view.KeyEvent.KEYCODE_ENTER
-                    || key == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) {
-                clickTvVirtualCursor();
-                return true;
+            WebView target = activePopupWebView != null ? activePopupWebView : fallbackWebView;
+            if (target != null) {
+                String direction = null;
+                if (key == android.view.KeyEvent.KEYCODE_DPAD_UP) direction = "up";
+                else if (key == android.view.KeyEvent.KEYCODE_DPAD_DOWN) direction = "down";
+                else if (key == android.view.KeyEvent.KEYCODE_DPAD_LEFT) direction = "left";
+                else if (key == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) direction = "right";
+                if (direction != null) {
+                    revealBrowserToolbar();
+                    target.evaluateJavascript("window.__aboRemoteMove&&window.__aboRemoteMove('"
+                            + direction + "');", null);
+                    return true;
+                }
+                if (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                        || key == android.view.KeyEvent.KEYCODE_ENTER
+                        || key == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER) {
+                    target.evaluateJavascript("window.__aboRemoteActivate&&window.__aboRemoteActivate();", null);
+                    return true;
+                }
             }
         }
 
