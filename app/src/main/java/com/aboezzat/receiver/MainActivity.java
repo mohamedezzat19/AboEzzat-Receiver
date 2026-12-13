@@ -1445,14 +1445,15 @@ public class MainActivity extends Activity {
             panel.addView(address);
             AlertDialog dialog = newReceiverDialogBuilder().setTitle("استلام من أي موبايل")
                     .setView(panel)
-                    .setPositiveButton("إغلاق", (d,w) -> GuestShareServer.revoke(this))
-                    .setNeutralButton("نسخ الرابط", (d,w) -> {
-                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-                        if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Receiver upload link", url));
-                        Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
-                    }).create();
+                    .setPositiveButton("إغلاق", null)
+                    .setNeutralButton("نسخ الرابط", null).create();
             dialog.setOnDismissListener(d -> { GuestShareServer.revoke(this); bitmap.recycle(); });
             dialog.show();
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Receiver upload link", url));
+                Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
+            });
         } catch (Exception e) {
             GuestShareServer.revoke(this);
             Log.e(TAG, "Could not create guest share QR", e);
