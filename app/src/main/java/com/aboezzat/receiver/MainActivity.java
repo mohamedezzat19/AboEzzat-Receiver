@@ -1607,20 +1607,69 @@ public class MainActivity extends Activity {
 
     private void showInternalShareInbox() {
         java.io.File directory = new java.io.File(getFilesDir(), "internal_share/incoming");
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(12), dp(8), dp(12), dp(8));
+        populateInternalShareInbox(list);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(false);
+        scroll.addView(list, new android.widget.ScrollView.LayoutParams(-1, -2));
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
+                .setView(scroll).setNegativeButton("إغلاق", null).create();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(620)),
+                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(680)));
+        }
+
+        // Keep the inbox open and refresh its rows only when the incoming folder changes.
+        final android.os.Handler refreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        final String[] lastSnapshot = {getInternalShareInboxSnapshot(directory)};
+        final Runnable[] refreshTask = new Runnable[1];
+        refreshTask[0] = () -> {
+            if (!dialog.isShowing()) return;
+            String snapshot = getInternalShareInboxSnapshot(directory);
+            if (!snapshot.equals(lastSnapshot[0])) {
+                lastSnapshot[0] = snapshot;
+                populateInternalShareInbox(list);
+            }
+            refreshHandler.postDelayed(refreshTask[0], 1200L);
+        };
+        refreshHandler.postDelayed(refreshTask[0], 1200L);
+        dialog.setOnDismissListener(d -> refreshHandler.removeCallbacks(refreshTask[0]));
+    }
+
+    private String getInternalShareInboxSnapshot(java.io.File directory) {
+        java.io.File[] files = directory.listFiles(file -> file.isFile()
+                && !file.getName().endsWith(".part")
+                && !file.getName().endsWith(".tmp"));
+        if (files == null || files.length == 0) return "";
+        java.util.Arrays.sort(files, (a, b) -> a.getName().compareTo(b.getName()));
+        StringBuilder snapshot = new StringBuilder();
+        for (java.io.File file : files) {
+            snapshot.append(file.getName()).append('|')
+                    .append(file.length()).append('|')
+                    .append(file.lastModified()).append(';');
+        }
+        return snapshot.toString();
+    }
+
+    private void populateInternalShareInbox(LinearLayout list) {
+        list.removeAllViews();
+        java.io.File directory = new java.io.File(getFilesDir(), "internal_share/incoming");
         java.io.File[] received = directory.listFiles(file -> file.isFile()
                 && !file.getName().endsWith(".part")
                 && !file.getName().endsWith(".tmp"));
         if (received == null || received.length == 0) {
-            newReceiverDialogBuilder().setTitle("المشاركة الداخلية")
-                    .setMessage("مفيش ملفات مستلمة لحد دلوقتي. الملفات اللي بتتبعت من AboEzzat Cast هتظهر هنا بعد اكتمال التحقق.")
-                    .setPositiveButton("حسنًا", null).show();
+            TextView empty = makeText("مفيش ملفات مستلمة لحد دلوقتي. أول ما ملف يوصل ويكتمل التحقق هيظهر هنا تلقائيًا.", 14,
+                    Color.rgb(190, 207, 228), false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(20), dp(28), dp(20), dp(28));
+            list.addView(empty, new LinearLayout.LayoutParams(-1, -2));
             return;
         }
         java.util.Arrays.sort(received, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(12), dp(8), dp(12), dp(8));
-        final AlertDialog[] dialogRef = new AlertDialog[1];
         for (java.io.File file : received) {
             String mime = getInternalShareMimeType(file);
             String kind = mime.startsWith("image/") ? "صورة" : mime.startsWith("video/") ? "فيديو"
@@ -1656,21 +1705,10 @@ public class MainActivity extends Activity {
             metaParams.topMargin = dp(5);
             details.addView(metadata, metaParams);
             row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.setOnClickListener(v -> { dialogRef[0].dismiss(); showInternalShareFileActions(file); });
+            row.setOnClickListener(v -> showInternalShareFileActions(file));
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             rowParams.bottomMargin = dp(8);
             list.addView(row, rowParams);
-        }
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.setFillViewport(false);
-        scroll.addView(list, new android.widget.ScrollView.LayoutParams(-1, -2));
-        AlertDialog dialog = newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
-                .setView(scroll).setNegativeButton("إغلاق", null).create();
-        dialogRef[0] = dialog;
-        dialog.show();
-        if (dialog.getWindow() != null) {
-            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(620)),
-                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(680)));
         }
     }
 
