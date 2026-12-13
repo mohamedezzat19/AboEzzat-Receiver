@@ -1589,6 +1589,7 @@ public class MainActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(12), dp(8), dp(12), dp(8));
+        final AlertDialog[] dialogRef = new AlertDialog[1];
         for (java.io.File file : received) {
             String mime = getInternalShareMimeType(file);
             String kind = mime.startsWith("image/") ? "صورة" : mime.startsWith("video/") ? "فيديو"
@@ -1632,7 +1633,6 @@ public class MainActivity extends Activity {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(false);
         scroll.addView(list, new android.widget.ScrollView.LayoutParams(-1, -2));
-        final AlertDialog[] dialogRef = new AlertDialog[1];
         AlertDialog dialog = newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
                 .setView(scroll).setNegativeButton("إغلاق", null).create();
         dialogRef[0] = dialog;
