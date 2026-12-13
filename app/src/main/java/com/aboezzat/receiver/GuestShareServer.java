@@ -101,15 +101,21 @@ final class GuestShareServer implements Runnable {
             long written = 0;
             try (FileOutputStream out = new FileOutputStream(temp)) {
                 byte[] buffer = new byte[64 * 1024];
+                long lastProgressUpdate = 0L;
                 while (written < length) {
                     int n = in.read(buffer, 0, (int)Math.min(buffer.length, length - written));
                     if (n < 0) throw new EOFException("Incomplete upload");
                     out.write(buffer, 0, n); written += n;
+                    if (written - lastProgressUpdate >= 1024L * 1024L || written == length) {
+                        ReceiverServerService.notifyShareProgress(context, name, written, length, false);
+                        lastProgressUpdate = written;
+                    }
                 }
                 out.getFD().sync();
             } catch (Exception e) { temp.delete(); throw e; }
             File dest = new File(dir, System.currentTimeMillis() + "_" + name);
             if (!temp.renameTo(dest)) { temp.delete(); respond(s,"507 Insufficient Storage","text/plain","Could not save file"); return; }
+            ReceiverServerService.notifyShareProgress(context, name, written, written, true);
             SharedPreferences p = context.getSharedPreferences("GuestSharePortal", Context.MODE_PRIVATE);
             p.edit().putInt("uploads", p.getInt("uploads", 0) + 1).apply();
             respond(s,"200 OK","application/json; charset=utf-8","{\"ok\":true,\"name\":\""+json(name)+"\",\"size\":"+written+"}");

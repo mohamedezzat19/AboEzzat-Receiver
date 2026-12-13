@@ -94,6 +94,13 @@ final class InternalShareStore {
             receivedBits[index / 8] = (byte)(receivedBits[index / 8] | (1 << (index % 8)));
             saved.put("receivedBits", android.util.Base64.encodeToString(receivedBits, android.util.Base64.NO_WRAP));
             saveMeta(meta, saved);
+            int receivedCount = 0;
+            for (byte bits : receivedBits) receivedCount += Integer.bitCount(bits & 0xff);
+            if (receivedCount == 1 || receivedCount % 8 == 0 || receivedCount == total) {
+                long receivedBytes = Math.min(size, (long) receivedCount * CHUNK_SIZE);
+                ReceiverServerService.notifyShareProgress(context, cleanName,
+                        receivedBytes, size, false);
+            }
         }
     }
 
@@ -132,6 +139,7 @@ final class InternalShareStore {
             File destination = new File(dir, System.currentTimeMillis() + "_" + name);
             if (!part.renameTo(destination)) throw new IOException("Could not finalize received file");
             if (meta.exists()) meta.delete();
+            ReceiverServerService.notifyShareProgress(context, name, expectedSize, expectedSize, true);
             return new JSONObject().put("ok", true).put("name", name)
                     .put("size", expectedSize).put("sha256", actual.toString())
                     .put("file", destination.getName());

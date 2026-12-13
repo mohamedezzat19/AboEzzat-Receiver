@@ -200,6 +200,49 @@ public class ReceiverServerService extends Service {
         }
     }
 
+    static void notifyShareProgress(android.content.Context context, String fileName,
+            long receivedBytes, long totalBytes, boolean complete) {
+        try {
+            NotificationManager manager = (NotificationManager) context.getSystemService(NOTIFICATION_SERVICE);
+            if (manager == null) return;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && manager.getNotificationChannel(CHANNEL_ID) == null) {
+                NotificationChannel channel = new NotificationChannel(
+                        CHANNEL_ID, "AboEzzat Receiver", NotificationManager.IMPORTANCE_LOW);
+                channel.setShowBadge(false);
+                manager.createNotificationChannel(channel);
+            }
+            Intent openApp = new Intent(context, MainActivity.class);
+            openApp.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pending = PendingIntent.getActivity(context, 8081, openApp, flags);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(context, CHANNEL_ID) : new Notification.Builder(context);
+            String safeName = fileName == null || fileName.trim().isEmpty() ? "ملف" : fileName;
+            String message = complete ? "اكتمل استقبال: " + safeName
+                    : "جارٍ استقبال " + safeName + " — "
+                    + android.text.format.Formatter.formatFileSize(context, receivedBytes)
+                    + " من " + android.text.format.Formatter.formatFileSize(context, totalBytes);
+            builder.setSmallIcon(android.R.drawable.stat_notify_sync_noanim)
+                    .setContentTitle("AboEzzat Receiver")
+                    .setContentText(message)
+                    .setContentIntent(pending)
+                    .setOngoing(true)
+                    .setOnlyAlertOnce(true)
+                    .setPriority(Notification.PRIORITY_LOW);
+            if (!complete && totalBytes > 0L) {
+                int progress = (int)Math.max(0L, Math.min(1000L, receivedBytes * 1000L / totalBytes));
+                builder.setProgress(1000, progress, false);
+            } else {
+                builder.setProgress(0, 0, false);
+            }
+            manager.notify(NOTIFICATION_ID, builder.build());
+        } catch (Exception error) {
+            Log.w(TAG, "Could not update incoming share notification", error);
+        }
+    }
+
     private Notification buildNotification() {
         Intent openApp = new Intent(this, MainActivity.class);
         openApp.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
