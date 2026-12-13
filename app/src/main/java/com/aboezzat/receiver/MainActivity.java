@@ -1452,12 +1452,30 @@ public class MainActivity extends Activity {
             address.setGravity(Gravity.CENTER);
             address.setTextIsSelectable(true);
             panel.addView(address);
+            final boolean[] keepSessionInBackground = {false};
             AlertDialog dialog = newReceiverDialogBuilder().setTitle("استلام من أي موبايل")
                     .setView(panel)
-                    .setPositiveButton("إغلاق", null)
+                    .setPositiveButton("إغلاق المشاركة", null)
                     .setNeutralButton("نسخ الرابط", null).create();
-            dialog.setOnDismissListener(d -> { GuestShareServer.revoke(this); bitmap.recycle(); });
+            dialog.setCancelable(false);
+            dialog.setOnDismissListener(d -> {
+                if (!keepSessionInBackground[0]) GuestShareServer.revoke(this);
+                if (!bitmap.isRecycled()) bitmap.recycle();
+            });
             dialog.show();
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v ->
+                    newReceiverDialogBuilder().setTitle("إنهاء جلسة الاستقبال؟")
+                            .setMessage("لو فيه ملف بيتبعت حاليًا، تقدر تسيب الاستقبال شغال في الخلفية أو توقف الرابط الآن.")
+                            .setNegativeButton("استمرار في الخلفية", (confirm, which) -> {
+                                keepSessionInBackground[0] = true;
+                                dialog.dismiss();
+                                Toast.makeText(this, "الاستقبال مستمر في الخلفية حتى إيقاف الجلسة أو إنشاء رابط جديد.",
+                                        Toast.LENGTH_LONG).show();
+                            })
+                            .setPositiveButton("إيقاف المشاركة", (confirm, which) -> {
+                                keepSessionInBackground[0] = false;
+                                dialog.dismiss();
+                            }).show());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
                 if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Receiver upload link", url));
