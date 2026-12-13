@@ -1506,6 +1506,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams transferPercentParams = new LinearLayout.LayoutParams(-1, -2);
         transferPercentParams.topMargin = dp(4);
         transferCard.addView(transferPercent, transferPercentParams);
+
+        LinearLayout transferActions = new LinearLayout(this);
+        transferActions.setOrientation(LinearLayout.HORIZONTAL);
+        transferActions.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams transferActionsParams = new LinearLayout.LayoutParams(-1, -2);
+        transferActionsParams.topMargin = dp(8);
+        transferCard.addView(transferActions, transferActionsParams);
+        transferActions.setVisibility(View.GONE);
+
         LinearLayout.LayoutParams transferCardParams = new LinearLayout.LayoutParams(-1, -2);
         transferCardParams.topMargin = dp(10);
         root.addView(transferCard, transferCardParams);
@@ -1532,8 +1541,9 @@ public class MainActivity extends Activity {
             android.content.SharedPreferences transfer = getSharedPreferences("ReceiverShareProgress", MODE_PRIVATE);
             long updatedAt = transfer.getLong("updated_at", 0L);
             boolean complete = transfer.getBoolean("complete", false);
+            boolean dismissed = transfer.getBoolean("action_dismissed", false);
             long age = System.currentTimeMillis() - updatedAt;
-            boolean visible = updatedAt > 0L && age < (complete ? 12000L : 30000L);
+            boolean visible = updatedAt > 0L && (complete ? !dismissed : age < 30000L);
             transferCard.setVisibility(visible ? View.VISIBLE : View.GONE);
             if (visible) {
                 String fileName = transfer.getString("file_name", "ملف");
@@ -1545,6 +1555,41 @@ public class MainActivity extends Activity {
                         + (total > 0L ? " / " + android.text.format.Formatter.formatFileSize(this, total) : ""));
                 transferProgress.setProgress(complete ? 1000 : percent * 10);
                 transferPercent.setText(complete ? "100%  •  اكتمل بنجاح" : percent + "%");
+                transferActions.setVisibility(complete ? View.VISIBLE : View.GONE);
+                if (complete && transferActions.getChildCount() == 0) {
+                    java.io.File latest = getLatestInternalShareFile();
+                    if (latest != null) {
+                        android.widget.Button openFile = new android.widget.Button(this);
+                        openFile.setText("فتح");
+                        android.widget.Button sendFile = new android.widget.Button(this);
+                        sendFile.setText("إرسال");
+                        android.widget.Button deleteFile = new android.widget.Button(this);
+                        deleteFile.setText("حذف");
+                        android.widget.Button cancelActions = new android.widget.Button(this);
+                        cancelActions.setText("إلغاء");
+                        android.widget.Button[] actions = {openFile, sendFile, deleteFile, cancelActions};
+                        for (android.widget.Button action : actions) {
+                            action.setTextSize(12);
+                            action.setAllCaps(false);
+                            action.setTextColor(Color.WHITE);
+                            action.setPadding(dp(2), dp(2), dp(2), dp(2));
+                            transferActions.addView(action, new LinearLayout.LayoutParams(0, dp(42), 1f));
+                        }
+                        openFile.setOnClickListener(v -> openReceivedShareFile(latest));
+                        sendFile.setOnClickListener(v -> shareReceivedShareFile(latest));
+                        deleteFile.setOnClickListener(v -> {
+                            if (latest.delete()) {
+                                transfer.edit().putBoolean("action_dismissed", true).apply();
+                                Toast.makeText(this, "تم حذف الملف.", Toast.LENGTH_SHORT).show();
+                            } else Toast.makeText(this, "تعذر حذف الملف.", Toast.LENGTH_SHORT).show();
+                        });
+                        cancelActions.setOnClickListener(v -> {
+                            transfer.edit().putBoolean("action_dismissed", true).apply();
+                            transferActions.setVisibility(View.GONE);
+                            Toast.makeText(this, "تم الإلغاء", Toast.LENGTH_SHORT).show();
+                        });
+                    }
+                }
             }
             transferUiHandler.postDelayed(transferUiUpdate[0], 500L);
         };
@@ -1565,6 +1610,42 @@ public class MainActivity extends Activity {
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
             dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
+    }
+
+    private java.io.File getLatestInternalShareFile() {
+        java.io.File directory = new java.io.File(getFilesDir(), "internal_share/incoming");
+        java.io.File[] files = directory.listFiles(file -> file.isFile()
+                && !file.getName().endsWith(".part") && !file.getName().endsWith(".tmp"));
+        if (files == null || files.length == 0) return null;
+        java.util.Arrays.sort(files, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return files[0];
+    }
+
+    private void openReceivedShareFile(java.io.File file) {
+        try {
+            Uri uri = getInternalShareUri(file);
+            Intent open = new Intent(Intent.ACTION_VIEW);
+            open.setDataAndType(uri, getInternalShareMimeType(file));
+            open.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(open, "فتح الملف"));
+        } catch (Exception error) {
+            Toast.makeText(this, "تعذر فتح الملف: " + error.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void shareReceivedShareFile(java.io.File file) {
+        try {
+            Uri uri = getInternalShareUri(file);
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType(getInternalShareMimeType(file));
+            share.putExtra(Intent.EXTRA_STREAM, uri);
+            share.setClipData(android.content.ClipData.newUri(getContentResolver(),
+                    getInternalShareDisplayName(file), uri));
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(share, "إرسال الملف"));
+        } catch (Exception error) {
+            Toast.makeText(this, "تعذر إرسال الملف: " + error.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
