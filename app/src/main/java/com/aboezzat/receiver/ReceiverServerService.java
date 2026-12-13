@@ -78,6 +78,8 @@ public class ReceiverServerService extends Service {
     private Thread serverThread;
     private Thread heartbeatThread;
     private DlnaMediaRenderer dlnaRenderer;
+    private GuestShareServer guestShareServer;
+    private Thread guestShareThread;
     private android.net.wifi.WifiManager.MulticastLock dlnaMulticastLock;
     // Bound concurrent clients so a burst of LAN requests cannot create unbounded threads.
     private final ThreadPoolExecutor requestExecutor = new ThreadPoolExecutor(
@@ -90,6 +92,7 @@ public class ReceiverServerService extends Service {
         activePort = getConfiguredPort();
         startForeground(NOTIFICATION_ID, buildNotification());
         startServer();
+        startGuestShareServer();
         startDiscoveryHeartbeat();
         startDlnaRenderer();
     }
@@ -102,6 +105,7 @@ public class ReceiverServerService extends Service {
             activePort = getConfiguredPort();
             startForeground(NOTIFICATION_ID, buildNotification());
             startServer();
+            startGuestShareServer();
             startDiscoveryHeartbeat();
             startDlnaRenderer();
         }
@@ -269,6 +273,14 @@ public class ReceiverServerService extends Service {
         }, "ReceiverServerService");
         serverThread.setDaemon(true);
         serverThread.start();
+    }
+
+    private synchronized void startGuestShareServer() {
+        if (guestShareThread != null && guestShareThread.isAlive()) return;
+        guestShareServer = new GuestShareServer(this);
+        guestShareThread = new Thread(guestShareServer, "ReceiverGuestShare");
+        guestShareThread.setDaemon(true);
+        guestShareThread.start();
     }
 
     private NetworkInterface getLanInterface() {
@@ -1217,6 +1229,8 @@ public class ReceiverServerService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        if (guestShareServer != null) { guestShareServer.stop(); guestShareServer = null; }
+        if (guestShareThread != null) guestShareThread.interrupt();
         ServerSocket listener = serverSocket;
         if (listener != null) {
             try { listener.close(); } catch (Exception e) { Log.w(TAG, "Server close failed", e); }

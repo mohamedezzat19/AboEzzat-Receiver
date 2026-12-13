@@ -1353,7 +1353,7 @@ public class MainActivity extends Activity {
         }
 
         send.setOnClickListener(v -> showPairedCastDevicesForShare());
-        receive.setOnClickListener(v -> showInternalShareInbox());
+        receive.setOnClickListener(v -> showGuestSharePortal());
         receivedFiles.setOnClickListener(v -> showInternalShareInbox());
         pair.setOnClickListener(v -> showSharePairingCode());
 
@@ -1401,6 +1401,63 @@ public class MainActivity extends Activity {
         states.addState(new int[]{}, normal);
         tile.setBackground(states);
         return tile;
+    }
+
+    private void showGuestSharePortal() {
+        String ip = getCurrentIpAddress();
+        if (ip == null || !ip.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) {
+            newReceiverDialogBuilder().setTitle("استلام الملفات")
+                    .setMessage("اتصل بشبكة Wi-Fi أولًا لعرض رابط الاستلام.")
+                    .setPositiveButton("حسنًا", null).show();
+            return;
+        }
+        String token = GuestShareServer.issueToken(this);
+        String url = "http://" + ip + ":" + GuestShareServer.PORT + "/?t=" + token;
+        try {
+            com.google.zxing.common.BitMatrix matrix = new com.google.zxing.qrcode.QRCodeWriter().encode(
+                    url, com.google.zxing.BarcodeFormat.QR_CODE, 600, 600,
+                    java.util.Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN, 2));
+            Bitmap bitmap = Bitmap.createBitmap(600, 600, Bitmap.Config.ARGB_8888);
+            for (int y = 0; y < 600; y++) for (int x = 0; x < 600; x++)
+                bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setGravity(Gravity.CENTER);
+            panel.setPadding(dp(18), dp(12), dp(18), dp(12));
+            ImageView qr = new ImageView(this);
+            qr.setImageBitmap(bitmap);
+            qr.setBackgroundColor(Color.WHITE);
+            qr.setPadding(dp(8), dp(8), dp(8), dp(8));
+            panel.addView(qr, new LinearLayout.LayoutParams(dp(230), dp(230)));
+            TextView instructions = new TextView(this);
+            instructions.setText("امسح الكود بكاميرا أي موبايل، أو افتح الرابط التالي. اختر الملفات واضغط إرسال.");
+            instructions.setTextColor(Color.WHITE);
+            instructions.setTextSize(16);
+            instructions.setGravity(Gravity.CENTER);
+            instructions.setPadding(0, dp(12), 0, dp(8));
+            panel.addView(instructions);
+            TextView address = new TextView(this);
+            address.setText(url);
+            address.setTextColor(Color.rgb(104, 221, 239));
+            address.setTextSize(14);
+            address.setGravity(Gravity.CENTER);
+            address.setTextIsSelectable(true);
+            panel.addView(address);
+            AlertDialog dialog = newReceiverDialogBuilder().setTitle("استلام من أي موبايل")
+                    .setView(panel)
+                    .setPositiveButton("إغلاق", (d,w) -> GuestShareServer.revoke(this))
+                    .setNeutralButton("نسخ الرابط", (d,w) -> {
+                        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
+                        if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Receiver upload link", url));
+                        Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
+                    }).create();
+            dialog.setOnDismissListener(d -> { GuestShareServer.revoke(this); bitmap.recycle(); });
+            dialog.show();
+        } catch (Exception e) {
+            GuestShareServer.revoke(this);
+            Log.e(TAG, "Could not create guest share QR", e);
+            Toast.makeText(this, "تعذر إنشاء رمز الاستلام", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showInternalShareInbox() {
