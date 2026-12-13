@@ -1624,7 +1624,7 @@ public class MainActivity extends Activity {
             metaParams.topMargin = dp(5);
             details.addView(metadata, metaParams);
             row.addView(details, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.setOnClickListener(v -> showInternalShareFileActions(file));
+            row.setOnClickListener(v -> { dialogRef[0].dismiss(); showInternalShareFileActions(file); });
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
             rowParams.bottomMargin = dp(8);
             list.addView(row, rowParams);
@@ -1632,8 +1632,10 @@ public class MainActivity extends Activity {
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(false);
         scroll.addView(list, new android.widget.ScrollView.LayoutParams(-1, -2));
+        final AlertDialog[] dialogRef = new AlertDialog[1];
         AlertDialog dialog = newReceiverDialogBuilder().setTitle("📁 الملفات المستلمة")
                 .setView(scroll).setNegativeButton("إغلاق", null).create();
+        dialogRef[0] = dialog;
         dialog.show();
         if (dialog.getWindow() != null) {
             dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(620)),
