@@ -802,7 +802,10 @@ public class MainActivity extends Activity {
         for (java.io.File file : files) if (file.isFile()) total += Math.max(0L, file.length());
         for (java.io.File file : files) {
             if (total <= maxBytes) break;
-            if (file.isFile() && file.delete()) total -= Math.max(0L, file.length());
+            if (file.isFile()) {
+                long fileBytes = Math.max(0L, file.length());
+                if (file.delete()) total -= fileBytes;
+            }
         }
     }
 
