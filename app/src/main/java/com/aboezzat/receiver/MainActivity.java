@@ -1028,15 +1028,112 @@ public class MainActivity extends Activity {
     }
 
     private void openInternalShareFilePicker() {
+        int navy = Color.rgb(9, 20, 39);
+        int muted = Color.rgb(177, 198, 222);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(12), dp(18), dp(12));
+
+        TextView intro = makeText("اختار ملف من جهازك أو ابعت ملف استلمته قبل كده إلى AboEzzat Cast.", 14,
+                muted, false);
+        intro.setPadding(dp(2), 0, dp(2), dp(12));
+        content.addView(intro);
+
+        TextView browse = createShareHubTile("تصفح ملفات الجهاز",
+                "صور • فيديو • صوت • مستندات • أي نوع ملف",
+                new int[]{Color.rgb(30, 107, 153), Color.rgb(25, 65, 111)}, Color.rgb(90, 220, 238));
+        LinearLayout.LayoutParams browseParams = new LinearLayout.LayoutParams(-1, dp(104));
+        browseParams.bottomMargin = dp(14);
+        content.addView(browse, browseParams);
+        browse.setOnClickListener(v -> launchInternalShareDocumentPicker("*/*"));
+
+        TextView recentTitle = makeText("الملفات المستلمة مؤخرًا", 16, Color.WHITE, true);
+        recentTitle.setPadding(dp(2), 0, dp(2), dp(8));
+        content.addView(recentTitle);
+
+        java.io.File directory = new java.io.File(getFilesDir(), "internal_share/incoming");
+        java.io.File[] recent = directory.listFiles(file -> file.isFile()
+                && !file.getName().endsWith(".part") && !file.getName().endsWith(".tmp"));
+        if (recent != null) java.util.Arrays.sort(recent, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        if (recent == null || recent.length == 0) {
+            TextView empty = makeText("لسه مفيش ملفات مستلمة. استخدم تصفح ملفات الجهاز لاختيار ملف.", 12,
+                    muted, false);
+            empty.setPadding(dp(4), dp(8), dp(4), dp(8));
+            content.addView(empty);
+        } else {
+            int count = Math.min(5, recent.length);
+            for (int i = 0; i < count; i++) {
+                java.io.File file = recent[i];
+                String mime = getInternalShareMimeType(file);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+                bg.setColor(Color.rgb(25, 39, 62));
+                bg.setCornerRadius(dp(13));
+                bg.setStroke(dp(1), Color.rgb(58, 82, 117));
+                row.setBackground(bg);
+                ImageView thumb = new ImageView(this);
+                thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                Bitmap bitmap = createInternalShareThumbnail(file, mime);
+                if (bitmap != null) thumb.setImageBitmap(bitmap);
+                else thumb.setImageResource(android.R.drawable.ic_menu_agenda);
+                LinearLayout.LayoutParams thumbParams = new LinearLayout.LayoutParams(dp(48), dp(48));
+                thumbParams.setMargins(0, 0, dp(10), 0);
+                row.addView(thumb, thumbParams);
+                LinearLayout labels = new LinearLayout(this);
+                labels.setOrientation(LinearLayout.VERTICAL);
+                TextView fileName = makeText(getInternalShareDisplayName(file), 13, Color.WHITE, true);
+                fileName.setMaxLines(1);
+                fileName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                labels.addView(fileName);
+                TextView fileMeta = makeText(android.text.format.Formatter.formatFileSize(this, file.length()),
+                        11, muted, false);
+                labels.addView(fileMeta);
+                row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1f));
+                TextView sendAction = makeText("إرسال", 12, Color.rgb(103, 224, 235), true);
+                row.addView(sendAction);
+                row.setFocusable(true);
+                row.setClickable(true);
+                row.setOnClickListener(v -> {
+                    pendingCastShareUri = null;
+                    try {
+                        pendingCastShareUri = getInternalShareUri(file);
+                        showPairedCastDevicesForShare();
+                    } catch (Exception error) {
+                        Toast.makeText(this, "تعذر تجهيز الملف للإرسال.", Toast.LENGTH_LONG).show();
+                    }
+                });
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+                rowParams.bottomMargin = dp(7);
+                content.addView(row, rowParams);
+            }
+        }
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(content, new android.widget.ScrollView.LayoutParams(-1, -2));
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("إرسال الملفات")
+                .setView(scroll).setNegativeButton("إغلاق", null).create();
+        dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(620)),
+                    Math.min(getResources().getDisplayMetrics().heightPixels - dp(70), dp(720)));
+        }
+    }
+
+    private void launchInternalShareDocumentPicker(String mimeType) {
         try {
             Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             picker.addCategory(Intent.CATEGORY_OPENABLE);
-            picker.setType("*/*");
+            picker.setType(mimeType == null || mimeType.isEmpty() ? "*/*" : mimeType);
             picker.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
                     | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
             startActivityForResult(picker, REQUEST_INTERNAL_SHARE_TO_CAST);
         } catch (Exception error) {
-            Toast.makeText(this, "تعذر فتح اختيار الملفات.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذر فتح ملفات الجهاز.", Toast.LENGTH_LONG).show();
         }
     }
 
