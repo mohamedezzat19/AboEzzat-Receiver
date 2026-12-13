@@ -1446,7 +1446,7 @@ public class MainActivity extends Activity {
         root.addView(hint);
 
         LinearLayout grid = new LinearLayout(this);
-        grid.setOrientation(LinearLayout.VERTICAL);
+        grid.setOrientation(LinearLayout.HORIZONTAL);
         grid.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams gridParams = new LinearLayout.LayoutParams(-1, 0, 1f);
         root.addView(grid, gridParams);
@@ -1456,45 +1456,26 @@ public class MainActivity extends Activity {
         TextView receive = createGuestShareQrTile(cyan);
         TextView receivedFiles = createShareHubTile("الملفات المستلمة", "عرض الملفات وحفظها",
                 new int[]{Color.rgb(46, 79, 139), Color.rgb(31, 51, 99)}, cyan);
-        TextView pair = createShareHubTile("ربط جهاز بـ QR", "ربط AboEzzat Cast",
-                new int[]{Color.rgb(62, 66, 133), Color.rgb(43, 48, 93)}, cyan);
 
-        LinearLayout topRow = new LinearLayout(this);
-        topRow.setOrientation(LinearLayout.HORIZONTAL);
-        topRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        topRow.setGravity(Gravity.CENTER);
-        LinearLayout bottomRow = new LinearLayout(this);
-        bottomRow.setOrientation(LinearLayout.HORIZONTAL);
-        bottomRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        bottomRow.setGravity(Gravity.CENTER);
-
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, 0, 1f);
-        rowParams.bottomMargin = dp(10);
-        grid.addView(topRow, rowParams);
-        LinearLayout.LayoutParams bottomParams = new LinearLayout.LayoutParams(-1, 0, 1f);
-        grid.addView(bottomRow, bottomParams);
-
-        // RTL row order: first tile is physically on the right.
-        topRow.addView(send, new LinearLayout.LayoutParams(0, -1, 1f));
-        LinearLayout.LayoutParams receiveParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        receiveParams.rightMargin = dp(10);
-        topRow.addView(receive, receiveParams);
-        LinearLayout.LayoutParams receivedParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        receivedParams.leftMargin = dp(6);
-        receivedParams.rightMargin = dp(6);
-        bottomRow.addView(receivedFiles, receivedParams);
-        LinearLayout.LayoutParams pairParams = new LinearLayout.LayoutParams(0, -1, 1f);
-        pairParams.leftMargin = dp(10);
-        bottomRow.addView(pair, pairParams);
+        // A single tall QR panel replaces both old left-hand tiles.
+        LinearLayout rightColumn = new LinearLayout(this);
+        rightColumn.setOrientation(LinearLayout.VERTICAL);
+        rightColumn.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout.LayoutParams rightColumnParams = new LinearLayout.LayoutParams(0, -1, 1f);
+        rightColumnParams.leftMargin = dp(10);
+        grid.addView(rightColumn, rightColumnParams);
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, 0, 1f);
+        actionParams.bottomMargin = dp(8);
+        rightColumn.addView(send, actionParams);
+        rightColumn.addView(receivedFiles, new LinearLayout.LayoutParams(-1, 0, 1f));
+        grid.addView(receive, new LinearLayout.LayoutParams(0, -1, 1f));
 
         send.setNextFocusLeftId(receive.getId());
         send.setNextFocusDownId(receivedFiles.getId());
-        receive.setNextFocusRightId(send.getId());
-        receive.setNextFocusDownId(pair.getId());
         receivedFiles.setNextFocusUpId(send.getId());
-        receivedFiles.setNextFocusRightId(pair.getId());
-        pair.setNextFocusUpId(receive.getId());
-        pair.setNextFocusLeftId(receivedFiles.getId());
+        receivedFiles.setNextFocusLeftId(receive.getId());
+        receive.setNextFocusRightId(send.getId());
+        receive.setNextFocusUpId(send.getId());
 
         // Live in-app receive status, synchronized with the same transfer state as the notification.
         LinearLayout transferCard = new LinearLayout(this);
@@ -1530,7 +1511,7 @@ public class MainActivity extends Activity {
         root.addView(transferCard, transferCardParams);
         transferCard.setVisibility(View.GONE);
 
-        TextView[] allTiles = {send, receive, receivedFiles, pair};
+        TextView[] allTiles = {send, receive, receivedFiles};
         for (TextView tile : allTiles) {
             tile.setOnFocusChangeListener((view, focused) -> {
                 view.setScaleX(focused ? 1.035f : 1f);
@@ -1542,7 +1523,6 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v -> openInternalShareFilePicker());
 
         receivedFiles.setOnClickListener(v -> showInternalShareInbox());
-        pair.setOnClickListener(v -> showSharePairingCode());
 
         AlertDialog dialog = newReceiverDialogBuilder().setView(root).create();
         final android.os.Handler transferUiHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -1605,11 +1585,11 @@ public class MainActivity extends Activity {
             android.graphics.drawable.BitmapDrawable qr = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
             // Keep the QR compact so the title and hint remain fully visible
             // inside the TV tile at common 720p/1080p display densities.
-            qr.setBounds(0, 0, dp(76), dp(76));
+            qr.setBounds(0, 0, dp(176), dp(176));
             tile.setText("استقبال الملفات" + String.valueOf((char)10)
-                    + "امسح الرمز أو اضغط لفتح صفحة الاستقبال");
-            tile.setTextSize(17);
-            tile.setPadding(dp(8), dp(8), dp(8), dp(8));
+                    + "امسح الرمز من موبايلك لرفع الملفات إلى Receiver");
+            tile.setTextSize(18);
+            tile.setPadding(dp(14), dp(14), dp(14), dp(14));
             tile.setCompoundDrawables(null, qr, null, null);
             tile.setCompoundDrawablePadding(dp(4));
             tile.setTag(url);
