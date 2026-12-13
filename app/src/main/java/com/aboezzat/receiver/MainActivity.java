@@ -1356,8 +1356,7 @@ public class MainActivity extends Activity {
 
         TextView send = createShareHubTile("إرسال", "إرسال ملفات إلى جهاز Cast",
                 new int[]{Color.rgb(40, 105, 220), Color.rgb(35, 66, 145)}, cyan);
-        TextView receive = createShareHubTile("استلام", "استقبال ملفات على Receiver",
-                new int[]{Color.rgb(27, 113, 128), Color.rgb(24, 72, 100)}, cyan);
+        TextView receive = createGuestShareQrTile(cyan);
         TextView receivedFiles = createShareHubTile("الملفات المستلمة", "عرض الملفات وحفظها",
                 new int[]{Color.rgb(46, 79, 139), Color.rgb(31, 51, 99)}, cyan);
         TextView pair = createShareHubTile("ربط جهاز بـ QR", "ربط AboEzzat Cast",
@@ -1410,11 +1409,12 @@ public class MainActivity extends Activity {
         }
 
         send.setOnClickListener(v -> openInternalShareFilePicker());
-        receive.setOnClickListener(v -> showGuestSharePortal());
+
         receivedFiles.setOnClickListener(v -> showInternalShareInbox());
         pair.setOnClickListener(v -> showSharePairingCode());
 
         AlertDialog dialog = newReceiverDialogBuilder().setView(root).create();
+        dialog.setOnDismissListener(ignored -> GuestShareServer.revoke(this));
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
@@ -1429,6 +1429,37 @@ public class MainActivity extends Activity {
         }
     }
 
+    private TextView createGuestShareQrTile(int focusColor) {
+        TextView tile = createShareHubTile("استقبال الملفات", "امسح الرمز لإرسال الملفات إلى Receiver",
+                new int[]{Color.rgb(27, 113, 128), Color.rgb(24, 72, 100)}, focusColor);
+        try {
+            String ip = getCurrentIpAddress();
+            if (ip == null || ip.trim().isEmpty()) throw new IllegalStateException("لا يوجد اتصال Wi-Fi");
+            String token = GuestShareServer.issueToken(this);
+            String url = "http://" + ip + ":" + GuestShareServer.PORT + "/?t=" + token;
+            com.google.zxing.common.BitMatrix matrix = new com.google.zxing.qrcode.QRCodeWriter().encode(
+                    url, com.google.zxing.BarcodeFormat.QR_CODE, 300, 300,
+                    java.util.Collections.singletonMap(com.google.zxing.EncodeHintType.MARGIN, 2));
+            Bitmap bitmap = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888);
+            for (int y = 0; y < 300; y++) for (int x = 0; x < 300; x++)
+                bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+            android.graphics.drawable.BitmapDrawable qr = new android.graphics.drawable.BitmapDrawable(getResources(), bitmap);
+            qr.setBounds(0, 0, dp(92), dp(92));
+            tile.setText("استقبال الملفات" + String.valueOf((char)10) + "امسح الرمز لإرسال الملفات");
+            tile.setCompoundDrawables(null, qr, null, null);
+            tile.setCompoundDrawablePadding(dp(7));
+            tile.setTag(url);
+            tile.setOnClickListener(v -> {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) clipboard.setPrimaryClip(android.content.ClipData.newPlainText("AboEzzat Share", url));
+                Toast.makeText(this, "تم نسخ رابط استقبال الملفات", Toast.LENGTH_SHORT).show();
+            });
+        } catch (Exception error) {
+            tile.setText("استقبال الملفات" + String.valueOf((char)10) + "اتصل بشبكة Wi-Fi لعرض QR");
+            tile.setEnabled(false);
+        }
+        return tile;
+    }
     private TextView createShareHubTile(String label, String description, int[] colors, int focusColor) {
         TextView tile = new TextView(this);
         tile.setId(View.generateViewId());
