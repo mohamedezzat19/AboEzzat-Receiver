@@ -211,6 +211,15 @@ public class MainActivity extends Activity {
     // Full TV browser chrome, separate from media-fallback playback.
     private FrameLayout browserOverlay;
     private FrameLayout browserBody;
+    private LinearLayout browserToolbar;
+    private ViewGroup browserToolbarOriginalParent;
+    private boolean browserToolbarInFullscreen = false;
+    private final Handler browserChromeHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hideFullscreenBrowserToolbar = () -> {
+        if (browserToolbarInFullscreen && browserToolbar != null) {
+            browserToolbar.setVisibility(View.GONE);
+        }
+    };
     private TextView tvVirtualCursor;
     private float tvCursorX = 0f;
     private float tvCursorY = 0f;
@@ -5837,6 +5846,7 @@ public class MainActivity extends Activity {
             tvCursorInitialized = true;
         }
         float step = dp(34);
+        revealBrowserToolbar();
         if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT) tvCursorX -= step;
         else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) tvCursorX += step;
         else if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP) tvCursorY -= step;
@@ -5936,6 +5946,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
         LinearLayout toolbar = new LinearLayout(this);
+        browserToolbar = toolbar;
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         // Reserve the top-left corner for the always-visible circular brand portrait.
@@ -6002,6 +6013,7 @@ public class MainActivity extends Activity {
             toolbar.addView(compactBrand, new LinearLayout.LayoutParams(dp(132), dp(46)));
             page.addView(toolbar, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
+            browserToolbarOriginalParent = page;
         } else {
             // Phone layout: keep the address field visible and put navigation actions
             // on a separate compact row instead of squeezing everything into one line.
@@ -6030,6 +6042,7 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
             actionsParams.topMargin = dp(3);
             page.addView(phoneActions, actionsParams);
+            browserToolbarOriginalParent = page;
         }
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -6043,6 +6056,13 @@ public class MainActivity extends Activity {
         browserBody = body;
         body.setTag("tv_browser_body");
         body.setBackgroundColor(Color.BLACK);
+        body.setOnTouchListener((v, event) -> {
+            if (event.getAction() == android.view.MotionEvent.ACTION_DOWN
+                    || event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                revealBrowserToolbar();
+            }
+            return false;
+        });
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
         bodyParams.topMargin = dp(8);
@@ -6056,6 +6076,30 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         browserOverlay.setVisibility(View.GONE);
         keepPersistentBrandBadgeOnTop();
+    }
+
+    private void revealBrowserToolbar() {
+        if (browserToolbar == null) return;
+        browserToolbar.setVisibility(View.VISIBLE);
+        if (browserToolbarInFullscreen) {
+            browserToolbar.bringToFront();
+            browserChromeHandler.removeCallbacks(hideFullscreenBrowserToolbar);
+            browserChromeHandler.postDelayed(hideFullscreenBrowserToolbar, 3200L);
+        }
+    }
+
+    private void restoreBrowserToolbarAfterFullscreen() {
+        browserChromeHandler.removeCallbacks(hideFullscreenBrowserToolbar);
+        if (browserToolbar == null || !browserToolbarInFullscreen) return;
+        ViewGroup parent = (ViewGroup) browserToolbar.getParent();
+        if (parent != null) parent.removeView(browserToolbar);
+        if (browserToolbarOriginalParent != null) {
+            browserToolbarOriginalParent.addView(browserToolbar, 0,
+                    new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                            isTelevisionDevice() ? dp(56) : dp(104)));
+        }
+        browserToolbarInFullscreen = false;
+        browserToolbar.setVisibility(View.VISIBLE);
     }
 
     private TextView makeBrowserButton(String label, String description) {
@@ -7174,6 +7218,30 @@ public class MainActivity extends Activity {
                     webFullscreenView = view;
                     webFullscreenCallback = callback;
                     fallbackWebView.setVisibility(View.GONE);
+                    if (browserToolbar != null && browserToolbar.getParent() instanceof ViewGroup) {
+                        browserToolbarOriginalParent = (ViewGroup) browserToolbar.getParent();
+                        browserToolbarOriginalParent.removeView(browserToolbar);
+                        browserToolbar.setBackgroundColor(Color.argb(232, 3, 12, 32));
+                        root.addView(browserToolbar, new FrameLayout.LayoutParams(
+                                FrameLayout.LayoutParams.MATCH_PARENT, dp(isTelevisionDevice() ? 56 : 104),
+                                Gravity.TOP));
+                        browserToolbarInFullscreen = true;
+                        browserToolbar.setVisibility(View.GONE);
+                        browserToolbar.setOnTouchListener((toolbarView, event) -> {
+                            if (event.getAction() == android.view.MotionEvent.ACTION_UP) {
+                                browserChromeHandler.removeCallbacks(hideFullscreenBrowserToolbar);
+                                browserChromeHandler.postDelayed(hideFullscreenBrowserToolbar, 3200L);
+                            }
+                            return false;
+                        });
+                    }
+                    view.setOnTouchListener((videoView, event) -> {
+                        if (event.getAction() == android.view.MotionEvent.ACTION_DOWN
+                                || event.getAction() == android.view.MotionEvent.ACTION_MOVE) {
+                            revealBrowserToolbar();
+                        }
+                        return false;
+                    });
                     root.addView(webFullscreenView, new FrameLayout.LayoutParams(
                             FrameLayout.LayoutParams.MATCH_PARENT,
                             FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER));
@@ -7200,6 +7268,7 @@ public class MainActivity extends Activity {
                     getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
                     getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
                     if (fallbackWebView != null) fallbackWebView.setVisibility(View.VISIBLE);
+                    restoreBrowserToolbarAfterFullscreen();
                 }
             });
             root.addView(fallbackWebView, new FrameLayout.LayoutParams(
