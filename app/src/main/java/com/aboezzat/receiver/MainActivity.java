@@ -3401,6 +3401,90 @@ public class MainActivity extends Activity {
         playManagedQueueItem();
     }
 
+    // Import files shared from other Android/Fire OS apps into Receiver's private inbox.
+    // Copy the content URI while its temporary read grant is valid; never persist the
+    // sender's URI as a playback path.
+    private boolean importSharedFiles(android.content.Intent intent) {
+        if (intent == null) return false;
+        String action = intent.getAction();
+        if (!android.content.Intent.ACTION_SEND.equals(action)
+                && !android.content.Intent.ACTION_SEND_MULTIPLE.equals(action)) return false;
+
+        java.util.ArrayList<Uri> incoming = new java.util.ArrayList<>();
+        android.content.ClipData clip = intent.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                Uri itemUri = clip.getItemAt(i).getUri();
+                if (itemUri != null && !incoming.contains(itemUri)) incoming.add(itemUri);
+            }
+        }
+        try {
+            if (incoming.isEmpty()) {
+                if (android.content.Intent.ACTION_SEND_MULTIPLE.equals(action)) {
+                    java.util.ArrayList<Uri> streams = intent.getParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM);
+                    if (streams != null) for (Uri item : streams) if (item != null && !incoming.contains(item)) incoming.add(item);
+                } else {
+                    Uri stream = intent.getParcelableExtra(android.content.Intent.EXTRA_STREAM);
+                    if (stream != null) incoming.add(stream);
+                }
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Could not read shared file URI", error);
+        }
+        if (incoming.isEmpty()) return false;
+
+        final java.util.ArrayList<Uri> filesToCopy = new java.util.ArrayList<>(incoming);
+        final String sharedMime = intent.getType();
+        new Thread(() -> {
+            int copied = 0;
+            java.io.File directory = new java.io.File(getFilesDir(), "internal_share/incoming");
+            if (!directory.exists() && !directory.mkdirs()) {
+                runOnUiThread(() -> Toast.makeText(this, "تعذر إنشاء مجلد الملفات المستلمة.", Toast.LENGTH_LONG).show());
+                return;
+            }
+            for (Uri source : filesToCopy) {
+                try (InputStream input = getContentResolver().openInputStream(source)) {
+                    if (input == null) continue;
+                    String name = source.getLastPathSegment();
+                    try (android.database.Cursor cursor = getContentResolver().query(
+                            source, new String[]{android.provider.OpenableColumns.DISPLAY_NAME},
+                            null, null, null)) {
+                        if (cursor != null && cursor.moveToFirst()) {
+                            int index = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                            if (index >= 0) name = cursor.getString(index);
+                        }
+                    } catch (Exception ignored) { }
+                    if (name == null || name.trim().isEmpty()) name = "shared_file";
+                    name = name.replaceAll("[\\\\/:*?\"<>|\\\\p{Cntrl}]", "_").trim();
+                    if (name.isEmpty() || ".".equals(name) || "..".equals(name)) name = "shared_file";
+                    java.io.File destination = new java.io.File(directory,
+                            System.currentTimeMillis() + "_" + name);
+                    try (java.io.FileOutputStream output = new java.io.FileOutputStream(destination)) {
+                        byte[] buffer = new byte[64 * 1024];
+                        int read;
+                        while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                        output.flush();
+                    }
+                    if (destination.length() > 0) copied++;
+                    else destination.delete();
+                } catch (Exception error) {
+                    Log.w(TAG, "Failed to import shared file: " + source.getScheme(), error);
+                }
+            }
+            final int importedCount = copied;
+            runOnUiThread(() -> {
+                if (importedCount > 0) {
+                    Toast.makeText(this, importedCount == 1 ? "تم استلام الملف بنجاح." :
+                            "تم استلام " + importedCount + " ملفات بنجاح.", Toast.LENGTH_LONG).show();
+                    showInternalShareInbox();
+                } else {
+                    Toast.makeText(this, "تعذر استلام الملف من التطبيق المرسل.", Toast.LENGTH_LONG).show();
+                }
+            });
+        }, "ReceiverSharedFileImport").start();
+        return true;
+    }
+
     private void handleExternalIntent(android.content.Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
@@ -3480,6 +3564,9 @@ public class MainActivity extends Activity {
             }
             return;
         }
+
+        // File shares are handled before text-link extraction so EXTRA_STREAM is not lost.
+        if (importSharedFiles(intent)) return;
 
         String url = null;
         if (android.content.Intent.ACTION_VIEW.equals(action)) {
