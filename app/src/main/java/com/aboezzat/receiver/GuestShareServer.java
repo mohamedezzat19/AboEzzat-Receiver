@@ -98,6 +98,8 @@ final class GuestShareServer implements Runnable {
             File dir = new File(context.getFilesDir(), "internal_share/incoming");
             if (!dir.exists() && !dir.mkdirs()) { respond(s,"507 Insufficient Storage","text/plain","Cannot create inbox"); return; }
             File temp = File.createTempFile("guest_", ".part", dir);
+            // Publish the transfer immediately so the progress indicator starts at 0%.
+            ReceiverServerService.notifyShareProgress(context, name, 0L, length, false);
             long written = 0;
             try (FileOutputStream out = new FileOutputStream(temp)) {
                 byte[] buffer = new byte[64 * 1024];
