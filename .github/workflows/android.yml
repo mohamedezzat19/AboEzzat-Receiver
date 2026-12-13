@@ -1,0 +1,249 @@
+name: Build AboEzzat Receiver APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  pull_request:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: write
+
+# Serialize builds and releases so two near-simultaneous pushes cannot race
+# while creating tags or publishing assets.
+concurrency:
+  group: aboezzat-receiver-release-pipeline
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    # Building the missing 32-bit FFmpeg ABI from source is intentionally
+    # part of CI; allow enough time for a reproducible native build.
+    timeout-minutes: 120
+
+    steps:
+      - name: Download project
+        uses: actions/checkout@v4
+
+      - name: Install Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Gradle 8.7
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$RUNNER_TEMP/gradle-8.7-bin.zip"
+          unzip -q "$RUNNER_TEMP/gradle-8.7-bin.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.7/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/gradle-8.7/bin/gradle" --version
+
+      - name: Detect signing configuration
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          if [[ -z "$KEYSTORE_BASE64" || -z "$STORE_PASSWORD" || -z "$KEY_PASSWORD" ]]; then
+            echo "HAS_SIGNING=false" >> "$GITHUB_ENV"
+            echo "::warning::Receiver signing secrets missing; no signed update will be published."
+            exit 0
+          fi
+
+          if ! echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release-keystore.jks"; then
+            echo "::error::Receiver keystore secret is not valid Base64."
+            exit 1
+          fi
+
+          ALIAS="$(keytool -list -keystore "$RUNNER_TEMP/release-keystore.jks" -storepass "$STORE_PASSWORD" -v 2>/dev/null | sed -n 's/^Alias name: //p' | head -n 1)"
+          if [[ -z "$ALIAS" ]]; then
+            echo "::error::Receiver keystore could not be opened. Check the keystore and store password."
+            exit 1
+          fi
+
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/release-keystore.jks" >> "$GITHUB_ENV"
+          echo "KEY_ALIAS=$ALIAS" >> "$GITHUB_ENV"
+          echo "HAS_SIGNING=true" >> "$GITHUB_ENV"
+          echo "Receiver signing configuration detected; secret values are not printed."
+
+      - name: Build and merge FFmpegKit armeabi-v7a libraries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Reuse the ARMv7 FFmpegKit libraries already shipped in the last
+          # signed Receiver release. This avoids rebuilding FFmpegKit from
+          # source on every app update while keeping the exact same 8.1.9 ABI.
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest"
+          HTTP_STATUS="$(curl -sS -o "$RUNNER_TEMP/latest-release.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$API")"
+          if [[ "$HTTP_STATUS" != "200" ]]; then
+            echo "::error::Could not download the last Receiver release to reuse its verified ARMv7 libraries (HTTP $HTTP_STATUS)."
+            exit 1
+          fi
+
+          PREVIOUS_APK_URL="$(jq -r '.assets[]? | select(.name == "app-release.apk") | .browser_download_url' "$RUNNER_TEMP/latest-release.json" | head -n 1)"
+          if [[ -z "$PREVIOUS_APK_URL" || "$PREVIOUS_APK_URL" == "null" ]]; then
+            echo "::error::The latest Receiver release has no app-release.apk."
+            exit 1
+          fi
+          curl -fL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$PREVIOUS_APK_URL" -o "$RUNNER_TEMP/previous-release.apk"
+
+          mkdir -p "$RUNNER_TEMP/previous-apk-libs" "$RUNNER_TEMP/ffmpeg-base" "$GITHUB_WORKSPACE/app/libs"
+          unzip -q "$RUNNER_TEMP/previous-release.apk" 'lib/armeabi-v7a/*' -d "$RUNNER_TEMP/previous-apk-libs"
+
+          curl -fL --retry 3 \
+            https://repo.maven.apache.org/maven2/dev/ffmpegkit-maintained/ffmpeg-kit-full/8.1.9/ffmpeg-kit-full-8.1.9.aar \
+            -o "$RUNNER_TEMP/ffmpeg-kit-full-8.1.9.aar"
+          unzip -q "$RUNNER_TEMP/ffmpeg-kit-full-8.1.9.aar" -d "$RUNNER_TEMP/ffmpeg-base"
+          mkdir -p "$RUNNER_TEMP/ffmpeg-base/jni/armeabi-v7a"
+
+          # Reuse only the ARMv7 native libraries whose filenames are present in
+          # the FFmpegKit AAR's ARM64 directory. The previous APK also contained
+          # LibVLC, so copying its entire lib directory would silently keep VLC's
+          # native binaries inside the FFmpegKit AAR after removing the dependency.
+          for ARM64_LIB in "$RUNNER_TEMP"/ffmpeg-base/jni/arm64-v8a/*.so; do
+            LIB_NAME="$(basename "$ARM64_LIB")"
+            ARMV7_SOURCE="$RUNNER_TEMP/previous-apk-libs/lib/armeabi-v7a/$LIB_NAME"
+            if [[ ! -s "$ARMV7_SOURCE" ]]; then
+              echo "::error::The previous APK is missing required FFmpegKit ARMv7 library: $LIB_NAME"
+              exit 1
+            fi
+            cp "$ARMV7_SOURCE" "$RUNNER_TEMP/ffmpeg-base/jni/armeabi-v7a/$LIB_NAME"
+          done
+
+          test -s "$RUNNER_TEMP/ffmpeg-base/jni/armeabi-v7a/libavutil.so" || {
+            echo "::error::The FFmpegKit AAR is missing the required armeabi-v7a libavutil.so."
+            exit 1
+          }
+
+          (cd "$RUNNER_TEMP/ffmpeg-base" && zip -q -r "$GITHUB_WORKSPACE/app/libs/ffmpeg-kit-full.aar" .)
+          unzip -Z1 "$GITHUB_WORKSPACE/app/libs/ffmpeg-kit-full.aar" | grep -q "jni/armeabi-v7a/libavutil.so" || {
+            echo "::error::ARMv7 libraries were not merged into the app dependency."
+            exit 1
+          }
+          unzip -Z1 "$GITHUB_WORKSPACE/app/libs/ffmpeg-kit-full.aar" | grep -q "jni/arm64-v8a/libavutil.so" || {
+            echo "::error::The original ARM64 libraries were not preserved."
+            exit 1
+          }
+          echo "Reused verified FFmpegKit armeabi-v7a libraries from the last Receiver release."
+      - name: Build signed release APK
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release-keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ env.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
+
+      - name: Verify APK package, version, and signature
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          APKSIGNER="$BUILD_TOOLS/apksigner"
+          AAPT="$BUILD_TOOLS/aapt"
+
+          test -s "$APK" || { echo "::error::Release APK is missing or empty."; exit 1; }
+          "$APKSIGNER" verify --verbose --print-certs "$APK" > "$RUNNER_TEMP/current-apk-signature.txt"
+          CURRENT_CERT="$(sed -n 's/.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/current-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$CURRENT_CERT" || { echo "::error::Could not read the APK signing certificate."; exit 1; }
+
+          BADGING="$("$AAPT" dump badging "$APK")"
+          PACKAGE_NAME="$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
+          APK_VERSION_CODE="$(printf '%s\n' "$BADGING" | sed -n "s/^package:.*versionCode='\([^']*\)'.*/\1/p" | head -n 1)"
+
+          if [[ "$PACKAGE_NAME" != "com.aboezzat.receiver" ]]; then
+            echo "::error::Wrong APK package: $PACKAGE_NAME"
+            exit 1
+          fi
+          if [[ "$APK_VERSION_CODE" != "$GITHUB_RUN_NUMBER" ]]; then
+            echo "::error::APK versionCode ($APK_VERSION_CODE) does not match workflow run number ($GITHUB_RUN_NUMBER)."
+            exit 1
+          fi
+
+          for ABI in armeabi-v7a arm64-v8a; do
+            if ! unzip -Z1 "$APK" | grep -q "^lib/$ABI/libavutil.so$"; then
+              echo "::error::Release APK is missing required ARM FFmpeg native libraries for $ABI."
+              exit 1
+            fi
+            echo "Verified APK ABI: $ABI"
+          done
+
+          echo "APK package, versionCode, signature, and native ABIs are valid."
+          echo "CURRENT_CERT=$CURRENT_CERT" >> "$GITHUB_ENV"
+
+      - name: Ensure signing key matches the last published release
+        if: ${{ env.HAS_SIGNING == 'true' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest"
+          HTTP_STATUS="$(curl -sS -o "$RUNNER_TEMP/latest-release.json" -w '%{http_code}' \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" "$API")"
+
+          if [[ "$HTTP_STATUS" == "404" ]]; then
+            echo "No previous release exists; signer continuity check will start with this release."
+            exit 0
+          fi
+          if [[ "$HTTP_STATUS" != "200" ]]; then
+            echo "::error::Could not inspect the latest release (HTTP $HTTP_STATUS). Refusing to publish an unchecked APK."
+            exit 1
+          fi
+
+          PREVIOUS_APK_URL="$(jq -r '.assets[]? | select(.name == "app-release.apk") | .browser_download_url' "$RUNNER_TEMP/latest-release.json" | head -n 1)"
+          if [[ -z "$PREVIOUS_APK_URL" || "$PREVIOUS_APK_URL" == "null" ]]; then
+            echo "::error::The latest release has no app-release.apk to verify against. Refusing to publish."
+            exit 1
+          fi
+
+          curl -fL --retry 3 -H "Authorization: Bearer $GH_TOKEN" "$PREVIOUS_APK_URL" -o "$RUNNER_TEMP/previous-release.apk"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/$(ls -1 "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$RUNNER_TEMP/previous-release.apk" > "$RUNNER_TEMP/previous-apk-signature.txt"
+          PREVIOUS_CERT="$(sed -n 's/.*certificate SHA-256 digest: *//p' "$RUNNER_TEMP/previous-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+
+          if [[ -z "$PREVIOUS_CERT" || "$CURRENT_CERT" != "$PREVIOUS_CERT" ]]; then
+            echo "::error::Signing certificate differs from the latest published Receiver APK. Update blocked to prevent Android signature-install failures."
+            exit 1
+          fi
+
+          echo "Signing certificate matches the latest published Receiver release."
+
+      - name: Upload signed release APK
+        if: ${{ env.HAS_SIGNING == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: AboEzzat-Receiver-release-${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish signed APK to GitHub Release
+        if: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && env.HAS_SIGNING == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: receiver-build-${{ github.run_number }}
+          name: Receiver Build ${{ github.run_number }}
+          body: "versionCode: ${{ github.run_number }}\nAutomated signed APK build. APK package/version/signature verified; signing certificate matches the previous release."
+          files: app/build/outputs/apk/release/app-release.apk
+          generate_release_notes: true
