@@ -1226,38 +1226,153 @@ public class MainActivity extends Activity {
     }
 
     private void showInternalShareHub() {
-        LinearLayout panel = new LinearLayout(this);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(12), dp(18), dp(8));
-        panel.setBackgroundColor(Color.rgb(13, 29, 53));
-        TextView intro = new TextView(this);
-        intro.setText("انقل الصور والفيديوهات والمستندات بين Receiver وCast بسهولة.");
-        intro.setTextColor(Color.rgb(190, 210, 230));
-        intro.setTextSize(14);
-        intro.setPadding(dp(4), dp(4), dp(4), dp(14));
-        panel.addView(intro);
+        final int navy = Color.rgb(10, 18, 38);
+        final int panelColor = Color.rgb(23, 36, 67);
+        final int blue = Color.rgb(65, 125, 245);
+        final int cyan = Color.rgb(79, 211, 220);
+        final int muted = Color.rgb(176, 194, 222);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(28), dp(24), dp(28), dp(22));
+        root.setBackground(new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(25, 48, 88), navy, Color.rgb(18, 27, 55)}));
+        root.setFocusableInTouchMode(true);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mark = new TextView(this);
+        mark.setText("⇄");
+        mark.setTextSize(30);
+        mark.setTextColor(Color.WHITE);
+        mark.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable markBg = new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[]{blue, Color.rgb(118, 76, 220)});
+        markBg.setCornerRadius(dp(17));
+        mark.setBackground(markBg);
+        mark.setPadding(dp(13), dp(7), dp(13), dp(7));
+        header.addView(mark);
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        brand.setPadding(dp(13), 0, 0, 0);
+        TextView title = new TextView(this);
+        title.setText("AboEzzat Share");
+        title.setTextColor(Color.WHITE);
+        title.setTextSize(23);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("مركز نقل الملفات بين أجهزتك");
+        subtitle.setTextColor(muted);
+        subtitle.setTextSize(13);
+        brand.addView(title);
+        brand.addView(subtitle);
+        header.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView ready = new TextView(this);
+        ready.setText("● جاهز");
+        ready.setTextColor(Color.rgb(111, 231, 177));
+        ready.setTextSize(13);
+        ready.setPadding(dp(12), dp(7), dp(12), dp(7));
+        android.graphics.drawable.GradientDrawable readyBg = new android.graphics.drawable.GradientDrawable();
+        readyBg.setColor(Color.rgb(20, 65, 58));
+        readyBg.setCornerRadius(dp(30));
+        ready.setBackground(readyBg);
+        header.addView(ready);
+        root.addView(header);
+
+        TextView hero = new TextView(this);
+        hero.setText("شارك ملفاتك بسرعة وأمان\\nبين Receiver وCast");
+        hero.setTextColor(Color.WHITE);
+        hero.setTextSize(25);
+        hero.setTypeface(null, android.graphics.Typeface.BOLD);
+        hero.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        hero.setPadding(dp(4), dp(24), dp(4), dp(8));
+        root.addView(hero);
+        TextView description = new TextView(this);
+        description.setText("صور • فيديو • مستندات • تقارير التشخيص\\nاتصال مباشر ومشفّر بين الأجهزة المرتبطة.");
+        description.setTextColor(muted);
+        description.setTextSize(14);
+        description.setGravity(Gravity.RIGHT);
+        description.setLineSpacing(dp(3), 1f);
+        root.addView(description);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, 0, 1);
+        actionsParams.topMargin = dp(22);
+        actionsParams.bottomMargin = dp(12);
+        root.addView(actions, actionsParams);
+
         TextView send = new TextView(this);
-        send.setText("📤  إرسال الملفات\\nاختيار جهاز AboEzzat Cast وإرسال ملف إليه");
+        send.setText("⇧\\nإرسال الملفات\\nاختيار جهاز Cast وإرسال الملفات والتقارير");
         TextView receive = new TextView(this);
-        receive.setText("📥  استقبال الملفات\\nعرض الملفات التي وصلت إلى هذا الجهاز");
-        for (TextView item : new TextView[]{send, receive}) {
-            item.setTextColor(Color.WHITE);
-            item.setTextSize(17);
-            item.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
-            item.setPadding(dp(18), dp(16), dp(18), dp(16));
-            item.setMinHeight(dp(82));
-            item.setBackground(makeReceiverSettingsItemBackground(Color.rgb(25, 49, 79), Color.rgb(80, 190, 230)));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.bottomMargin = dp(10);
-            panel.addView(item, params);
+        receive.setText("⇩\\nاستقبال الملفات\\nفتح الملفات التي وصلت إلى Receiver");
+        TextView[] cards = {send, receive};
+        for (int i = 0; i < cards.length; i++) {
+            TextView card = cards[i];
+            card.setTextColor(Color.WHITE);
+            card.setTextSize(17);
+            card.setTypeface(null, android.graphics.Typeface.BOLD);
+            card.setGravity(Gravity.CENTER);
+            card.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            card.setLineSpacing(dp(5), 1f);
+            card.setPadding(dp(12), dp(18), dp(12), dp(18));
+            card.setMinHeight(dp(150));
+            card.setFocusable(true);
+            card.setClickable(true);
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+                    android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                    i == 0 ? new int[]{Color.rgb(39, 91, 174), Color.rgb(41, 55, 111)}
+                            : new int[]{Color.rgb(34, 78, 91), Color.rgb(28, 55, 79)});
+            bg.setCornerRadius(dp(20));
+            bg.setStroke(dp(1), i == 0 ? Color.rgb(102, 153, 255) : cyan);
+            card.setBackground(bg);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1);
+            if (i == 0) lp.leftMargin = dp(8); else lp.rightMargin = dp(8);
+            actions.addView(card, lp);
         }
-        AlertDialog dialog = newReceiverDialogBuilder().setTitle("📂 مركز مشاركة الملفات")
-                .setView(panel).setNegativeButton("إغلاق", null).create();
+
+        TextView pair = new TextView(this);
+        pair.setText("▦   ربط جهاز Cast جديد باستخدام QR");
+        pair.setTextColor(Color.rgb(218, 231, 255));
+        pair.setTextSize(15);
+        pair.setGravity(Gravity.CENTER);
+        pair.setPadding(dp(14), dp(15), dp(14), dp(15));
+        pair.setFocusable(true);
+        pair.setClickable(true);
+        android.graphics.drawable.GradientDrawable pairBg = new android.graphics.drawable.GradientDrawable();
+        pairBg.setColor(panelColor);
+        pairBg.setCornerRadius(dp(15));
+        pairBg.setStroke(dp(1), Color.rgb(62, 89, 135));
+        pair.setBackground(pairBg);
+        root.addView(pair, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView footer = new TextView(this);
+        footer.setText("نقل محلي آمن  •  التحقق من سلامة الملفات  •  AboEzzat");
+        footer.setTextColor(Color.rgb(130, 151, 187));
+        footer.setTextSize(11);
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(15), 0, 0);
+        root.addView(footer);
+
+        AlertDialog dialog = newReceiverDialogBuilder().setView(root).create();
         send.setOnClickListener(v -> { dialog.dismiss(); showPairedCastDevicesForShare(); });
         receive.setOnClickListener(v -> { dialog.dismiss(); showInternalShareInbox(); });
+        pair.setOnClickListener(v -> { dialog.dismiss(); showSharePairingCode(); });
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
+                dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            }
+            send.requestFocus();
+        });
         dialog.show();
-        dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.rgb(13, 29, 53)));
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(navy));
+            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        }
     }
 
     private void showInternalShareInbox() {
