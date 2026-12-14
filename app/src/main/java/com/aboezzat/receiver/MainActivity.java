@@ -3881,10 +3881,7 @@ public class MainActivity extends Activity {
         if (url != null && !url.trim().isEmpty()) {
             clearPendingServerMedia();
             cancelManagedPlaybackQueue();
-            // A shared web link is a page-navigation request, not a media playback URL.
-            // Video extraction remains available from inside the browser's own controls.
-            pendingBrowserUrl = url;
-            openTvBrowser();
+            startSharedLinkMediaExtraction(url);
             return;
         }
 
@@ -8203,6 +8200,88 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
         if (fallbackWebView != null) fallbackWebView.setVisibility(View.VISIBLE);
         return true;
+    }
+
+    private void startSharedLinkMediaExtraction(String pageUrl) {
+        if (!isHttpUrl(pageUrl)) {
+            Toast.makeText(this, "رابط الصفحة غير صالح", Toast.LENGTH_LONG).show();
+            return;
+        }
+        Toast.makeText(this, "جاري استخراج رابط الفيديو المباشر...", Toast.LENGTH_SHORT).show();
+        String cookies = "";
+        try {
+            cookies = CookieManager.getInstance().getCookie(pageUrl);
+        } catch (Exception ignored) { }
+        final String requestCookies = cookies;
+        FastMediaExtractor.extractDirectMedia(pageUrl, requestCookies,
+                new FastMediaExtractor.ExtractorCallback() {
+            @Override public void onSuccess(String videoUrl, String platform) {
+                if (isFinishing() || isDestroyed()) return;
+                if (!isHttpUrl(videoUrl)) {
+                    showSharedLinkExtractionFallback(pageUrl, "لم يرجع المستخرج رابط فيديو مباشر صالحًا.");
+                    return;
+                }
+                java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+                headers.put("User-Agent", FastMediaExtractor.requestUserAgent(platform));
+                headers.put("Referer", pageUrl);
+                if (requestCookies != null && !requestCookies.trim().isEmpty()) {
+                    headers.put("Cookie", requestCookies);
+                }
+                String title = historyTitleForUrl(pageUrl);
+                String[] actions = new String[] {
+                        "تشغيل على الريسيفر",
+                        "تحميل فيديو",
+                        "تحميل MP3",
+                        "فتح الصفحة في المتصفح"
+                };
+                final java.util.Map<String, String> requestHeaders = headers;
+                new android.app.AlertDialog.Builder(MainActivity.this)
+                        .setTitle("تم استخراج رابط الفيديو المباشر")
+                        .setMessage("المصدر: " + platform + "\\nاختر المطلوب:")
+                        .setItems(actions, (dialog, which) -> {
+                            if (which == 0) {
+                                queueIncomingMedia(videoUrl, null, requestHeaders, pageUrl);
+                            } else if (which == 1) {
+                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, "",
+                                        title, requestHeaders, false, (ok, message) ->
+                                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                                        message, Toast.LENGTH_LONG).show()));
+                            } else if (which == 2) {
+                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, "",
+                                        title, requestHeaders, true, (ok, message) ->
+                                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                                        message, Toast.LENGTH_LONG).show()));
+                            } else {
+                                pendingBrowserUrl = pageUrl;
+                                openTvBrowser();
+                            }
+                        })
+                        .setOnCancelListener(dialog -> {
+                            // Keep the receiver idle; the user can retry from the shared link.
+                        })
+                        .show();
+            }
+
+            @Override public void onError(String error) {
+                if (isFinishing() || isDestroyed()) return;
+                showSharedLinkExtractionFallback(pageUrl, error);
+            }
+        });
+    }
+
+    private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("تعذر استخراج رابط مباشر")
+                .setMessage((reason == null || reason.trim().isEmpty()
+                        ? "الموقع لم يعرض رابط فيديو مباشرًا." : reason)
+                        + "\\nيمكنك فتح الصفحة في متصفح Receiver أو تجربة رابط آخر. "
+                        + "المحتوى المحمي أو الذي يتطلب تسجيل دخول قد لا يكون متاحًا.")
+                .setPositiveButton("فتح الصفحة في المتصفح", (dialog, which) -> {
+                    pendingBrowserUrl = pageUrl;
+                    openTvBrowser();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
     }
 
     private boolean isHttpUrl(String value) {
