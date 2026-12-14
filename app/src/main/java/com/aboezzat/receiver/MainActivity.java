@@ -4027,6 +4027,24 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        // Android calls this when the app is hidden/backgrounded under memory
+        // pressure. Run disk cleanup off the UI thread and throttle it to avoid
+        // repeated work; startup cleanup remains the normal safety net.
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            SharedPreferences maintenance = getSharedPreferences(
+                    "AboEzzatStorageMaintenance", MODE_PRIVATE);
+            long now = System.currentTimeMillis();
+            long last = maintenance.getLong("last_background_cleanup", 0L);
+            if (now - last >= 6L * 60L * 60L * 1000L) {
+                maintenance.edit().putLong("last_background_cleanup", now).apply();
+                AsyncTask.execute(() -> cleanupTemporaryStorage());
+            }
+        }
+    }
+
     // تحديث عنوان IP فور تغيّر الشبكة، وليس عند فتح الشاشة فقط.
     private void registerNetworkCallback() {
         if (networkCallbackRegistered) return;
