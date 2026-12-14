@@ -55,6 +55,12 @@ public final class FastMediaExtractor {
             error(callback, "الرابط غير صالح أو المنصة غير مدعومة بالاستخراج السريع");
             return;
         }
+        // If the shared item is already a direct media URL, don't download it as HTML
+        // and attempt page parsing. Hand the exact stream to the same play/download menu.
+        if (isDirectVideoUrl(url)) {
+            MAIN.post(() -> callback.onSuccess(url, platform));
+            return;
+        }
         String ua = "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
         Request request;
         try {
@@ -272,6 +278,23 @@ public final class FastMediaExtractor {
         return value.trim().replace("\\/", "/").replace("\\u002F", "/")
                 .replace("\\u0026", "&").replace("\\u003D", "=")
                 .replace("&amp;", "&");
+    }
+
+    private static boolean isDirectVideoUrl(String value) {
+        if (value == null) return false;
+        String path;
+        try {
+            path = Uri.parse(value).getPath();
+        } catch (Exception ignored) {
+            return false;
+        }
+        if (path == null) return false;
+        String lower = path.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".mp4") || lower.endsWith(".m4v")
+                || lower.endsWith(".webm") || lower.endsWith(".mov")
+                || lower.endsWith(".mkv") || lower.endsWith(".m3u8")
+                || lower.endsWith(".mpd") || lower.endsWith(".ism")
+                || lower.endsWith(".isml");
     }
 
     private static boolean isHttp(String value) {
