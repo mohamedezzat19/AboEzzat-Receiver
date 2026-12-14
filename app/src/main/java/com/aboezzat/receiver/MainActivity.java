@@ -6275,7 +6275,7 @@ public class MainActivity extends Activity {
                 socialCookie = android.webkit.CookieManager.getInstance().getCookie(pageUrl);
             }
             FastMediaExtractor.extractDirectMedia(pageUrl, socialCookie, new FastMediaExtractor.ExtractorCallback() {
-                @Override public void onSuccess(String mediaUrl, String platform) {
+                @Override public void onSuccess(String mediaUrl, String audioUrl, String platform) {
                     run.candidate(mediaUrl, "Social " + platform, false, false);
                 }
                 @Override public void onError(String reason) { run.failed(); }
