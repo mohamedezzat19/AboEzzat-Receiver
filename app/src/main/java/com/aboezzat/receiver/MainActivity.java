@@ -9419,14 +9419,70 @@ public class MainActivity extends Activity {
 
     private void startHistoryDownload(PlaybackHistoryItem item, boolean asMp3) {
         if (item == null) return;
+        boolean hls = !asMp3 && isHlsMediaUrl(item.videoUrl);
+        if (hls) {
+            final android.widget.EditText minutesInput = new android.widget.EditText(this);
+            minutesInput.setSingleLine(true);
+            minutesInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+            minutesInput.setText("0");
+            minutesInput.setSelectAllOnFocus(true);
+            long estimatedBytes = estimateCurrentPlaybackBytes();
+            String estimate = estimatedBytes > 0
+                    ? "الحجم التقريبي للمحتوى الحالي: " + android.text.format.Formatter.formatFileSize(this, estimatedBytes)
+                    : "الحجم يعتمد على جودة ومعدل البث. يمكن تقديره أثناء التشغيل.";
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setPadding(dp(20), dp(8), dp(20), dp(4));
+            TextView hint = makeText("مدة التسجيل بالدقائق (0 = تنزيل القائمة المسجلة كاملة)", 14, Color.WHITE, false);
+            content.addView(hint);
+            content.addView(minutesInput, new LinearLayout.LayoutParams(-1, dp(52)));
+            TextView sizeHint = makeText(estimate, 12, 0xFFB8C7D9, false);
+            content.addView(sizeHint);
+            newReceiverDialogBuilder().setTitle("تنزيل بث HLS")
+                    .setMessage("للبث المباشر حدد مدة التسجيل. إذا كان الفيديو مسجلًا اترك القيمة 0 لتنزيله كاملًا.")
+                    .setView(content)
+                    .setPositiveButton("متابعة", (dialog, which) -> {
+                        long minutes = 0L;
+                        try { minutes = Long.parseLong(minutesInput.getText().toString().trim()); }
+                        catch (Exception ignored) { }
+                        if (minutes < 0L || minutes > 1440L) {
+                            Toast.makeText(this, "أدخل مدة بين 0 و1440 دقيقة", Toast.LENGTH_LONG).show();
+                            return;
+                        }
+                        startHistoryDownloadNow(item, asMp3, minutes * 60L);
+                    })
+                    .setNegativeButton("إلغاء", null).show();
+            return;
+        }
+        startHistoryDownloadNow(item, asMp3, 0L);
+    }
+
+    private long estimateCurrentPlaybackBytes() {
+        if (player == null) return -1L;
+        try {
+            long bitrate = 0L;
+            if (player.getVideoFormat() != null && player.getVideoFormat().bitrate > 0)
+                bitrate += player.getVideoFormat().bitrate;
+            if (player.getAudioFormat() != null && player.getAudioFormat().bitrate > 0)
+                bitrate += player.getAudioFormat().bitrate;
+            long duration = player.getDuration();
+            if (bitrate <= 0L || duration <= 0L || duration == androidx.media3.common.C.TIME_UNSET)
+                return -1L;
+            return Math.max(1L, (bitrate / 8L) * (duration / 1000L));
+        } catch (Exception ignored) {
+            return -1L;
+        }
+    }
+
+    private void startHistoryDownloadNow(PlaybackHistoryItem item, boolean asMp3, long durationSeconds) {
         ProgressDialog progress = new ProgressDialog(this);
         progress.setTitle(asMp3 ? "تحميل MP3" : "تحميل MP4");
-        progress.setMessage("جاري تجهيز الملف بأعلى جودة متاحة...");
+        progress.setMessage("جاري تنزيل الوسائط وتجهيز الملف...");
         progress.setIndeterminate(true);
         progress.setCancelable(false);
         progress.show();
         HistoryMediaDownloader.download(this, item.videoUrl, item.audioUrl, item.title,
-                item.headers, asMp3, (success, message) -> runOnUiThread(() -> {
+                item.headers, asMp3, durationSeconds, (success, message) -> runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     if (progress.isShowing()) progress.dismiss();
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show();
