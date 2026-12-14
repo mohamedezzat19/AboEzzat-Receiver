@@ -3966,7 +3966,7 @@ public class MainActivity extends Activity {
         // Apply the greeting edited in the welcome designer immediately on return.
         if (connectionHeadingText != null) {
             connectionHeadingText.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                    .getString("welcome_greeting_override", "أهلاً بك يا أبو آدم"));
+                    .getString("welcome_greeting_override", ""));
         }
         android.content.SharedPreferences visibilityPrefs = getSharedPreferences("welcome_designer", MODE_PRIVATE);
         if (connectionBrandText != null) connectionBrandText.setVisibility(visibilityPrefs.getBoolean("hide_card_brand", false) ? View.GONE : View.VISIBLE);
@@ -3993,7 +3993,7 @@ public class MainActivity extends Activity {
             if (welcomeStatusHeadingOverlay != null) welcomeStatusHeadingOverlay.setText(cardPrefs.getString("status_heading", "جهاز الاستقبال جاهز"));
             if (welcomeStatusHintOverlay != null) welcomeStatusHintOverlay.setText(cardPrefs.getString("status_hint", "في انتظار الرابط من جهازك"));
             if (welcomeRemembranceOverlay != null) welcomeRemembranceOverlay.setText(cardPrefs.getString("remembrance_text", "سبحان الله وبحمده سبحان الله العظيم"));
-            if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", "أهلاً بك يا أبو آدم"));
+            if (welcomeGreetingOverlay != null) welcomeGreetingOverlay.setText(getSharedPreferences("receiver_settings", MODE_PRIVATE).getString("welcome_greeting_override", ""));
             // Home is a persistent underlay. Media surfaces are added above it;
             // never toggle or reconstruct the Home artwork during playback/resume.
             boolean mediaSurfaceVisible = isMediaSurfaceVisible();
@@ -4003,12 +4003,12 @@ public class MainActivity extends Activity {
                     : ((customBackground == null || customBackground.isEmpty()) ? "@default" : customBackground);
             if (!normalizedBackgroundUri.equals(appliedWelcomeBackgroundUri)) {
                 if (normalizedBackgroundUri.startsWith("@asset:")) {
-                    if (!loadBundledWelcomeBackground(bundledBackground)) welcomeBackground.setImageResource(R.drawable.welcome_background);
-                } else if ("@default".equals(normalizedBackgroundUri)) welcomeBackground.setImageResource(R.drawable.welcome_background);
+                    if (!loadBundledWelcomeBackground(bundledBackground)) welcomeBackground.setImageDrawable(null);
+                } else if ("@default".equals(normalizedBackgroundUri)) welcomeBackground.setImageDrawable(null);
                 else {
                     try { welcomeBackground.setImageURI(Uri.parse(customBackground));
-                        if (welcomeBackground.getDrawable() == null) welcomeBackground.setImageResource(R.drawable.welcome_background);
-                    } catch (Exception ignored) { welcomeBackground.setImageResource(R.drawable.welcome_background); }
+                        if (welcomeBackground.getDrawable() == null) welcomeBackground.setImageDrawable(null);
+                    } catch (Exception ignored) { welcomeBackground.setImageDrawable(null); }
                 }
                 appliedWelcomeBackgroundUri = normalizedBackgroundUri;
             }
@@ -4454,11 +4454,11 @@ public class MainActivity extends Activity {
         editableWelcomeArtwork = !customWelcomeBackground.isEmpty() || !bundledWelcomeBackground.isEmpty();
         if (!bundledWelcomeBackground.isEmpty() && loadBundledWelcomeBackground(bundledWelcomeBackground)) {
         } else if (customWelcomeBackground.isEmpty()) {
-            welcomeBackground.setImageResource(R.drawable.welcome_background);
+            welcomeBackground.setImageDrawable(null);
         } else {
             try { welcomeBackground.setImageURI(Uri.parse(customWelcomeBackground));
-                if (welcomeBackground.getDrawable() == null) welcomeBackground.setImageResource(R.drawable.welcome_background);
-            } catch (Exception ignored) { welcomeBackground.setImageResource(R.drawable.welcome_background); }
+                if (welcomeBackground.getDrawable() == null) welcomeBackground.setImageDrawable(null);
+            } catch (Exception ignored) { welcomeBackground.setImageDrawable(null); }
         }
         welcomeBackground.setScaleType(
                 ImageView.ScaleType.FIT_CENTER
@@ -4479,8 +4479,7 @@ public class MainActivity extends Activity {
         welcomeImageParams.topMargin = dp(8);
         root.addView(welcomeBackground, welcomeImageParams);
 
-        // The portrait is a separate circular layer over the portrait aperture in
-        // welcome_background.png. This keeps the original artwork and gold frame intact.
+        // Optional user-selected portrait layer. No personal photo or welcome artwork is bundled by default.
         welcomePortraitFrame = new FrameLayout(this);
         // The outer frame must NOT clip its own ornament. Clip only the photo inside it.
         welcomePortraitFrame.setBackgroundColor(Color.TRANSPARENT);
@@ -4506,12 +4505,11 @@ public class MainActivity extends Activity {
         welcomeBackground.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) ->
                 updateWelcomePortraitBounds());
 
-        // Replace only the embedded greeting text; the original gold/navy artwork stays unchanged.
+        // Greeting text is optional and remains blank until the user chooses to enter it.
         welcomeGreetingOverlay = new TextView(this);
         String welcomeGreetingOverride = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                 .getString("welcome_greeting_override", "");
-        welcomeGreetingOverlay.setText(welcomeGreetingOverride.isEmpty()
-                ? "أهلاً بك يا أبو آدم" : welcomeGreetingOverride);
+        welcomeGreetingOverlay.setText(welcomeGreetingOverride);
         welcomeGreetingOverlay.setVisibility(editableWelcomeArtwork && !welcomeGreetingOverlay.getText().toString().isEmpty() ? View.VISIBLE : View.GONE);
         welcomeGreetingOverlay.setTextColor(Color.rgb(244, 198, 91));
         welcomeGreetingOverlay.setTextSize(TypedValue.COMPLEX_UNIT_SP, 25);
@@ -4597,7 +4595,7 @@ public class MainActivity extends Activity {
 
         connectionHeadingText = makeText(
                 getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                        .getString("welcome_greeting_override", "أهلاً بك يا أبو آدم"),
+                        .getString("welcome_greeting_override", ""),
                 15,
                 Color.WHITE,
                 true
