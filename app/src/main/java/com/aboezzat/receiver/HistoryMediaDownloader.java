@@ -25,6 +25,16 @@ public final class HistoryMediaDownloader {
     public static void download(Context context, String videoUrl, String audioUrl,
                                 String title, Map<String, String> headers,
                                 boolean asMp3, Callback callback) {
+        download(context, videoUrl, audioUrl, title, headers, asMp3, 0L, callback);
+    }
+
+    /**
+     * maxDurationSeconds is used for live HLS/DASH capture. Zero means download
+     * the complete finite media resource/playlist (VOD).
+     */
+    public static void download(Context context, String videoUrl, String audioUrl,
+                                String title, Map<String, String> headers,
+                                boolean asMp3, long maxDurationSeconds, Callback callback) {
         final Context app = context.getApplicationContext();
         final String video = videoUrl == null ? "" : videoUrl.trim();
         final String audio = audioUrl == null ? "" : audioUrl.trim();
@@ -51,19 +61,23 @@ public final class HistoryMediaDownloader {
         if (asMp3) {
             String source = !audio.isEmpty() ? audio : video;
             command = "-y " + inputArgs(source, headerBlock)
+                    + durationArgs(maxDurationSeconds)
                     + " -map 0:a:0 -vn -c:a libmp3lame -q:a 2 "
                     + quote(output.getAbsolutePath());
         } else if (!video.isEmpty() && !audio.isEmpty()) {
             command = "-y " + inputArgs(video, headerBlock)
                     + " " + inputArgs(audio, headerBlock)
+                    + durationArgs(maxDurationSeconds)
                     + " -map 0:v:0 -map 1:a:0 -c copy -shortest -movflags +faststart "
                     + quote(output.getAbsolutePath());
         } else if (video.isEmpty()) {
             command = "-y " + inputArgs(audio, headerBlock)
+                    + durationArgs(maxDurationSeconds)
                     + " -map 0:a:0 -vn -c:a aac -b:a 256k -movflags +faststart "
                     + quote(output.getAbsolutePath());
         } else {
             command = "-y " + inputArgs(video, headerBlock)
+                    + durationArgs(maxDurationSeconds)
                     + " -map 0:v? -map 0:a? -c copy -movflags +faststart "
                     + quote(output.getAbsolutePath());
         }
@@ -77,7 +91,7 @@ public final class HistoryMediaDownloader {
                     Uri saved = publish(app, output, base + extension, asMp3);
                     message = saved == null
                             ? "تم التنزيل داخل مجلد التطبيق: " + output.getAbsolutePath()
-                            : "تم حفظ الملف في مجلد Download/AboEzzat Receiver";
+                            : "تم حفظ الملف في مجلد Download/AboAdam Receiver";
                 } catch (Exception e) {
                     ok = false;
                     message = "فشل حفظ الملف: " + safeMessage(e);
@@ -95,9 +109,17 @@ public final class HistoryMediaDownloader {
     }
 
     private static String inputArgs(String url, String headers) {
-        String args = "";
-        if (!headers.isEmpty()) args = "-headers " + quote(headers) + " ";
-        return args + "-i " + quote(url);
+        StringBuilder args = new StringBuilder();
+        // Keep HTTP options before each -i: FFmpeg applies them per input, which
+        // matters when video and audio are hosted on different authenticated CDNs.
+        if (!headers.isEmpty()) args.append("-headers ").append(quote(headers)).append(" ");
+        args.append("-rw_timeout 20000000 ");
+        args.append("-i ").append(quote(url));
+        return args.toString();
+    }
+
+    private static String durationArgs(long seconds) {
+        return seconds > 0L ? "-t " + seconds + " " : "";
     }
 
     private static String makeHeaders(Map<String, String> headers) {
@@ -107,9 +129,12 @@ public final class HistoryMediaDownloader {
             if (entry.getKey() == null || entry.getValue() == null) continue;
             String key = entry.getKey().trim().toLowerCase(java.util.Locale.ROOT);
             if (!(key.equals("user-agent") || key.equals("referer") || key.equals("origin")
-                    || key.equals("accept") || key.equals("accept-language"))) continue;
+                    || key.equals("cookie") || key.equals("authorization")
+                    || key.equals("accept") || key.equals("accept-language")
+                    || key.equals("range"))) continue;
             String value = entry.getValue();
-            if (value.length() > 2048 || value.contains("\r") || value.contains("\n")) continue;
+            int maxLength = key.equals("cookie") || key.equals("authorization") ? 8192 : 2048;
+            if (value.length() > maxLength || value.contains("\r") || value.contains("\n")) continue;
             out.append(entry.getKey()).append(": ").append(value).append("\r\n");
         }
         return out.toString();
@@ -120,10 +145,10 @@ public final class HistoryMediaDownloader {
     }
 
     private static String safeName(String value) {
-        String name = value == null ? "AboEzzat_Media" : value.trim();
+        String name = value == null ? "AboAdam_Media" : value.trim();
         name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", "_")
                 .replaceAll("\\s+", " ");
-        if (name.isEmpty()) name = "AboEzzat_Media";
+        if (name.isEmpty()) name = "AboAdam_Media";
         if (name.length() > 80) name = name.substring(0, 80).trim();
         return name;
     }
@@ -135,7 +160,7 @@ public final class HistoryMediaDownloader {
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             values.put(MediaStore.MediaColumns.MIME_TYPE, audio ? "audio/mpeg" : "video/mp4");
             values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/AboEzzat Receiver");
+                    Environment.DIRECTORY_DOWNLOADS + "/AboAdam Receiver");
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
             Uri item = context.getContentResolver().insert(collection, values);
