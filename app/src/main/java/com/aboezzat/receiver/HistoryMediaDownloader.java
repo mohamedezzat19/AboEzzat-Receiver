@@ -97,10 +97,31 @@ public final class HistoryMediaDownloader {
                     message = "فشل حفظ الملف: " + safeMessage(e);
                 }
             } else {
-                message = "تعذر إنشاء الملف. قد يكون المصدر محميًا أو غير متوافق مع الدمج.";
                 String details = session.getFailStackTrace();
-                if (details != null && !details.trim().isEmpty()) {
-                    android.util.Log.w("ReceiverHistoryDownload", details);
+                String outputText = session.getOutput();
+                String diagnostic = ((details == null ? "" : details) + "\\n"
+                        + (outputText == null ? "" : outputText)).toLowerCase(java.util.Locale.ROOT);
+                if (asMp3 && (diagnostic.contains("matches no streams")
+                        || diagnostic.contains("does not contain any stream")
+                        || diagnostic.contains("stream map") && diagnostic.contains("matches no streams"))) {
+                    message = "مصدر تيك توك الذي وصل للتطبيق لا يحتوي على مسار صوت قابل للاستخراج. نحتاج رابط الصوت المنفصل من الاستخراج.";
+                } else if (diagnostic.contains("403") || diagnostic.contains("401")
+                        || diagnostic.contains("forbidden") || diagnostic.contains("unauthorized")) {
+                    message = "منصة المصدر رفضت طلب التنزيل. بيانات الدخول أو صلاحية الرابط المؤقت غير متاحة.";
+                } else if (asMp3) {
+                    message = "فشل استخراج الصوت MP3 من المصدر. لم يتم إنشاء ملف فارغ.";
+                } else {
+                    message = "فشل تنزيل الوسائط أو دمج مساراتها. لم يتم إنشاء ملف فارغ.";
+                }
+                String safeDetails = details == null ? "" : details;
+                safeDetails = safeDetails.replaceAll("https?://\\\\S+", "[URL]");
+                if (outputText != null && !outputText.trim().isEmpty()) {
+                    String safeOutput = outputText.replaceAll("https?://\\\\S+", "[URL]");
+                    if (safeOutput.length() > 5000) safeOutput = safeOutput.substring(safeOutput.length() - 5000);
+                    safeDetails += "\\nFFmpeg output:\\n" + safeOutput;
+                }
+                if (!safeDetails.trim().isEmpty()) {
+                    android.util.Log.w("ReceiverHistoryDownload", safeDetails);
                 }
             }
             if (!ok) output.delete();
