@@ -128,10 +128,13 @@ public final class HistoryMediaDownloader {
         for (Map.Entry<String, String> entry : headers.entrySet()) {
             if (entry.getKey() == null || entry.getValue() == null) continue;
             String key = entry.getKey().trim().toLowerCase(java.util.Locale.ROOT);
+            // Never replay a playback Range header during a full-file download.
+            // Player requests may carry a small byte range (for example a probe or
+            // initial segment); forwarding it here makes FFmpeg save only that
+            // partial response and the download then appears to fail.
             if (!(key.equals("user-agent") || key.equals("referer") || key.equals("origin")
                     || key.equals("cookie") || key.equals("authorization")
-                    || key.equals("accept") || key.equals("accept-language")
-                    || key.equals("range"))) continue;
+                    || key.equals("accept") || key.equals("accept-language"))) continue;
             String value = entry.getValue();
             int maxLength = key.equals("cookie") || key.equals("authorization") ? 8192 : 2048;
             if (value.length() > maxLength || value.contains("\r") || value.contains("\n")) continue;
