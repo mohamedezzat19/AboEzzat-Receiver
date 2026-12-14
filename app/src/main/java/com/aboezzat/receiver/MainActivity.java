@@ -9419,12 +9419,13 @@ public class MainActivity extends Activity {
 
     private void startHistoryDownload(PlaybackHistoryItem item, boolean asMp3) {
         if (item == null) return;
-        boolean hls = !asMp3 && isHlsMediaUrl(item.videoUrl);
+        boolean hls = isHlsMediaUrl(item.videoUrl) || isHlsMediaUrl(item.audioUrl)
+                || isKnownHtmlHlsPlaylistUrl(item.videoUrl);
         if (hls) {
             final android.widget.EditText minutesInput = new android.widget.EditText(this);
             minutesInput.setSingleLine(true);
             minutesInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-            minutesInput.setText("0");
+            minutesInput.setText(player != null && player.isCurrentMediaItemLive() ? "30" : "0");
             minutesInput.setSelectAllOnFocus(true);
             long estimatedBytes = estimateCurrentPlaybackBytes(0L);
             String estimate = estimatedBytes > 0
