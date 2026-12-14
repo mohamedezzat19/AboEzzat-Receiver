@@ -20,7 +20,7 @@ import okhttp3.Response;
 /** Fallback extractor for public social pages; does not bypass login or DRM. */
 public final class FastMediaExtractor {
     public interface ExtractorCallback {
-        void onSuccess(String videoUrl, String platform);
+        void onSuccess(String videoUrl, String audioUrl, String platform);
         void onError(String error);
     }
 
@@ -39,6 +39,7 @@ public final class FastMediaExtractor {
     private static final Pattern PROP = Pattern.compile("(?:property|name)\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTENT = Pattern.compile("content\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"]", Pattern.CASE_INSENSITIVE);
     private static final Pattern JSON_VIDEO = Pattern.compile("['\\\"](browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|playable_url|playAddr|play_addr|downloadAddr|video_url|video_url_https|playbackUrl|hlsUrl|manifestUrl)['\\\"]\\s*:\\s*['\\\"]((?:\\\\.|[^'\\\"])*)['\\\"]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern JSON_AUDIO = Pattern.compile("\"(?:audio_url|audio_url_https|audioUrl|audioOnlyUrl|audio_play_url|audio_stream_url)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern MP4 = Pattern.compile("https?:\\\\?/\\\\?/[^\\\"'\\s<>]+?\\.(?:mp4|m3u8|mpd|webm)(?:[^\\\"'\\s<>]*)?", Pattern.CASE_INSENSITIVE);
 
     private FastMediaExtractor() {}
@@ -53,6 +54,12 @@ public final class FastMediaExtractor {
         final String platform = platformFor(url);
         if (platform == null || !isHttp(url)) {
             error(callback, "الرابط غير صالح أو المنصة غير مدعومة بالاستخراج السريع");
+            return;
+        }
+        // If the shared item is already a direct media URL, don't download it as HTML
+        // and attempt page parsing. Hand the exact stream to the same play/download menu.
+        if (isDirectVideoUrl(url)) {
+            MAIN.post(() -> callback.onSuccess(url, "", platform));
             return;
         }
         String ua = "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
@@ -82,8 +89,37 @@ public final class FastMediaExtractor {
                         error(callback, "الرابط غير متاح أو قد يتطلب تسجيل الدخول");
                         return;
                     }
-                    String html = closeable.body().string();
+                    String contentType = closeable.header("Content-Type", "").toLowerCase(Locale.ROOT);
+                    String resolvedUrl = closeable.request().url().toString();
+                    // Some CDNs serve signed media URLs without a file extension.
+                    // Trust the response MIME type and preserve the final redirected URL.
+                    if (contentType.startsWith("video/")
+                            || contentType.contains("mpegurl")
+                            || contentType.contains("dash+xml")
+                            || contentType.contains("vnd.apple.mpegurl")) {
+                        MAIN.post(() -> callback.onSuccess(resolvedUrl, "", platform));
+                        return;
+                    }
+                    // Never buffer an unbounded response: some share URLs redirect to
+                    // large downloads or non-HTML payloads. Only parse page-like content,
+                    // and cap the parser input so extraction cannot consume excessive RAM.
+                    boolean pageLike = contentType.isEmpty()
+                            || contentType.contains("text/html")
+                            || contentType.contains("application/xhtml")
+                            || contentType.contains("application/json")
+                            || contentType.contains("text/plain")
+                            || contentType.contains("javascript");
+                    if (!pageLike) {
+                        error(callback, "الرابط لا يعرض صفحة قابلة لاستخراج الفيديو منها");
+                        return;
+                    }
+                    String html = readBodyLimited(closeable.body().byteStream(), 4 * 1024 * 1024);
+                    if (html.isEmpty()) {
+                        error(callback, "صفحة المصدر فارغة أو أكبر من الحد المسموح للتحليل");
+                        return;
+                    }
                     String media = findBestMedia(html, platform);
+                    String audio = findBestAudio(html);
                     // Do not accept the first arbitrary .mp4 in the page: social pages can
                     // contain unrelated previews/ads, which caused the wrong short clip to play.
                     media = clean(media);
@@ -92,7 +128,8 @@ public final class FastMediaExtractor {
                         return;
                     }
                     final String result = media;
-                    MAIN.post(() -> callback.onSuccess(result, platform));
+                    final String audioResult = isHttp(audio) ? audio : "";
+                    MAIN.post(() -> callback.onSuccess(result, audioResult, platform));
                 } catch (Exception e) {
                     error(callback, "تعذر تحليل بيانات الفيديو");
                 }
@@ -111,7 +148,11 @@ public final class FastMediaExtractor {
             if (host.equals("tiktok.com") || host.endsWith(".tiktok.com")) return "TikTok";
             if (host.equals("x.com") || host.endsWith(".x.com") || host.equals("twitter.com") || host.endsWith(".twitter.com")) return "X";
         } catch (Exception ignored) {}
-        return null;
+        return "Web";
+    }
+
+    public static String requestUserAgent(String platform) {
+        return "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
     }
 
     /**
@@ -168,6 +209,17 @@ public final class FastMediaExtractor {
             }
         }
         return bestValue;
+    }
+
+    /** Find an explicitly named audio rendition in embedded page data. */
+    private static String findBestAudio(String html) {
+        Matcher matcher = JSON_AUDIO.matcher(html);
+        while (matcher.find()) {
+            String candidate = clean(matcher.group(1));
+            if (!isHttp(candidate) || isPreviewUrl(candidate)) continue;
+            return candidate;
+        }
+        return null;
     }
 
     private static int mediaFormatBonus(String value) {
@@ -263,11 +315,42 @@ public final class FastMediaExtractor {
         return m.find() ? clean(m.group()) : null;
     }
 
+    private static String readBodyLimited(java.io.InputStream input, int maxBytes)
+            throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[16 * 1024];
+        int total = 0;
+        int count;
+        while (total < maxBytes
+                && (count = input.read(buffer, 0, Math.min(buffer.length, maxBytes - total))) != -1) {
+            out.write(buffer, 0, count);
+            total += count;
+        }
+        return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     private static String clean(String value) {
         if (value == null) return null;
         return value.trim().replace("\\/", "/").replace("\\u002F", "/")
                 .replace("\\u0026", "&").replace("\\u003D", "=")
                 .replace("&amp;", "&");
+    }
+
+    private static boolean isDirectVideoUrl(String value) {
+        if (value == null) return false;
+        String path;
+        try {
+            path = Uri.parse(value).getPath();
+        } catch (Exception ignored) {
+            return false;
+        }
+        if (path == null) return false;
+        String lower = path.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".mp4") || lower.endsWith(".m4v")
+                || lower.endsWith(".webm") || lower.endsWith(".mov")
+                || lower.endsWith(".mkv") || lower.endsWith(".m3u8")
+                || lower.endsWith(".mpd") || lower.endsWith(".ism")
+                || lower.endsWith(".isml");
     }
 
     private static boolean isHttp(String value) {
