@@ -20,7 +20,7 @@ import okhttp3.Response;
 /** Fallback extractor for public social pages; does not bypass login or DRM. */
 public final class FastMediaExtractor {
     public interface ExtractorCallback {
-        void onSuccess(String videoUrl, String platform);
+        void onSuccess(String videoUrl, String audioUrl, String platform);
         void onError(String error);
     }
 
@@ -39,6 +39,7 @@ public final class FastMediaExtractor {
     private static final Pattern PROP = Pattern.compile("(?:property|name)\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]", Pattern.CASE_INSENSITIVE);
     private static final Pattern CONTENT = Pattern.compile("content\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"]", Pattern.CASE_INSENSITIVE);
     private static final Pattern JSON_VIDEO = Pattern.compile("['\\\"](browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|playable_url|playAddr|play_addr|downloadAddr|video_url|video_url_https|playbackUrl|hlsUrl|manifestUrl)['\\\"]\\s*:\\s*['\\\"]((?:\\\\.|[^'\\\"])*)['\\\"]", Pattern.CASE_INSENSITIVE);
+    private static final Pattern JSON_AUDIO = Pattern.compile("\"(?:audio_url|audio_url_https|audioUrl|audioOnlyUrl|audio_play_url|audio_stream_url)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", Pattern.CASE_INSENSITIVE);
     private static final Pattern MP4 = Pattern.compile("https?:\\\\?/\\\\?/[^\\\"'\\s<>]+?\\.(?:mp4|m3u8|mpd|webm)(?:[^\\\"'\\s<>]*)?", Pattern.CASE_INSENSITIVE);
 
     private FastMediaExtractor() {}
@@ -58,7 +59,7 @@ public final class FastMediaExtractor {
         // If the shared item is already a direct media URL, don't download it as HTML
         // and attempt page parsing. Hand the exact stream to the same play/download menu.
         if (isDirectVideoUrl(url)) {
-            MAIN.post(() -> callback.onSuccess(url, platform));
+            MAIN.post(() -> callback.onSuccess(url, "", platform));
             return;
         }
         String ua = "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
@@ -96,7 +97,7 @@ public final class FastMediaExtractor {
                             || contentType.contains("mpegurl")
                             || contentType.contains("dash+xml")
                             || contentType.contains("vnd.apple.mpegurl")) {
-                        MAIN.post(() -> callback.onSuccess(resolvedUrl, platform));
+                        MAIN.post(() -> callback.onSuccess(resolvedUrl, "", platform));
                         return;
                     }
                     // Never buffer an unbounded response: some share URLs redirect to
@@ -118,6 +119,7 @@ public final class FastMediaExtractor {
                         return;
                     }
                     String media = findBestMedia(html, platform);
+                    String audio = findBestAudio(html);
                     // Do not accept the first arbitrary .mp4 in the page: social pages can
                     // contain unrelated previews/ads, which caused the wrong short clip to play.
                     media = clean(media);
@@ -126,7 +128,8 @@ public final class FastMediaExtractor {
                         return;
                     }
                     final String result = media;
-                    MAIN.post(() -> callback.onSuccess(result, platform));
+                    final String audioResult = isHttp(audio) ? audio : "";
+                    MAIN.post(() -> callback.onSuccess(result, audioResult, platform));
                 } catch (Exception e) {
                     error(callback, "تعذر تحليل بيانات الفيديو");
                 }
@@ -206,6 +209,17 @@ public final class FastMediaExtractor {
             }
         }
         return bestValue;
+    }
+
+    /** Find an explicitly named audio rendition in embedded page data. */
+    private static String findBestAudio(String html) {
+        Matcher matcher = JSON_AUDIO.matcher(html);
+        while (matcher.find()) {
+            String candidate = clean(matcher.group(1));
+            if (!isHttp(candidate) || isPreviewUrl(candidate)) continue;
+            return candidate;
+        }
+        return null;
     }
 
     private static int mediaFormatBonus(String value) {
