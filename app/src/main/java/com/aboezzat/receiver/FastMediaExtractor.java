@@ -88,6 +88,17 @@ public final class FastMediaExtractor {
                         error(callback, "الرابط غير متاح أو قد يتطلب تسجيل الدخول");
                         return;
                     }
+                    String contentType = closeable.header("Content-Type", "").toLowerCase(Locale.ROOT);
+                    String resolvedUrl = closeable.request().url().toString();
+                    // Some CDNs serve signed media URLs without a file extension.
+                    // Trust the response MIME type and preserve the final redirected URL.
+                    if (contentType.startsWith("video/")
+                            || contentType.contains("mpegurl")
+                            || contentType.contains("dash+xml")
+                            || contentType.contains("vnd.apple.mpegurl")) {
+                        MAIN.post(() -> callback.onSuccess(resolvedUrl, platform));
+                        return;
+                    }
                     String html = closeable.body().string();
                     String media = findBestMedia(html, platform);
                     // Do not accept the first arbitrary .mp4 in the page: social pages can
