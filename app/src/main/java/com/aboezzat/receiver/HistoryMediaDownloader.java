@@ -99,7 +99,7 @@ public final class HistoryMediaDownloader {
             } else {
                 String details = session.getFailStackTrace();
                 String outputText = session.getOutput();
-                String diagnostic = ((details == null ? "" : details) + "\\n"
+                String diagnostic = ((details == null ? "" : details) + "\n"
                         + (outputText == null ? "" : outputText)).toLowerCase(java.util.Locale.ROOT);
                 if (asMp3 && (diagnostic.contains("matches no streams")
                         || diagnostic.contains("does not contain any stream")
@@ -114,11 +114,11 @@ public final class HistoryMediaDownloader {
                     message = "فشل تنزيل الوسائط أو دمج مساراتها. لم يتم إنشاء ملف فارغ.";
                 }
                 String safeDetails = details == null ? "" : details;
-                safeDetails = safeDetails.replaceAll("https?://\\\\S+", "[URL]");
+                safeDetails = safeDetails.replaceAll("https?://\\S+", "[URL]");
                 if (outputText != null && !outputText.trim().isEmpty()) {
-                    String safeOutput = outputText.replaceAll("https?://\\\\S+", "[URL]");
+                    String safeOutput = outputText.replaceAll("https?://\\S+", "[URL]");
                     if (safeOutput.length() > 5000) safeOutput = safeOutput.substring(safeOutput.length() - 5000);
-                    safeDetails += "\\nFFmpeg output:\\n" + safeOutput;
+                    safeDetails += "\nFFmpeg output:\n" + safeOutput;
                 }
                 if (!safeDetails.trim().isEmpty()) {
                     android.util.Log.w("ReceiverHistoryDownload", safeDetails);
