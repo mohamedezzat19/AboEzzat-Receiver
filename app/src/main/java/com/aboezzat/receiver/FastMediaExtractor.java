@@ -99,7 +99,24 @@ public final class FastMediaExtractor {
                         MAIN.post(() -> callback.onSuccess(resolvedUrl, platform));
                         return;
                     }
-                    String html = closeable.body().string();
+                    // Never buffer an unbounded response: some share URLs redirect to
+                    // large downloads or non-HTML payloads. Only parse page-like content,
+                    // and cap the parser input so extraction cannot consume excessive RAM.
+                    boolean pageLike = contentType.isEmpty()
+                            || contentType.contains("text/html")
+                            || contentType.contains("application/xhtml")
+                            || contentType.contains("application/json")
+                            || contentType.contains("text/plain")
+                            || contentType.contains("javascript");
+                    if (!pageLike) {
+                        error(callback, "الرابط لا يعرض صفحة قابلة لاستخراج الفيديو منها");
+                        return;
+                    }
+                    String html = readBodyLimited(closeable.body().byteStream(), 4 * 1024 * 1024);
+                    if (html.isEmpty()) {
+                        error(callback, "صفحة المصدر فارغة أو أكبر من الحد المسموح للتحليل");
+                        return;
+                    }
                     String media = findBestMedia(html, platform);
                     // Do not accept the first arbitrary .mp4 in the page: social pages can
                     // contain unrelated previews/ads, which caused the wrong short clip to play.
@@ -282,6 +299,20 @@ public final class FastMediaExtractor {
     private static String findMp4(String html) {
         Matcher m = MP4.matcher(html);
         return m.find() ? clean(m.group()) : null;
+    }
+
+    private static String readBodyLimited(java.io.InputStream input, int maxBytes)
+            throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[16 * 1024];
+        int total = 0;
+        int count;
+        while (total < maxBytes
+                && (count = input.read(buffer, 0, Math.min(buffer.length, maxBytes - total))) != -1) {
+            out.write(buffer, 0, count);
+            total += count;
+        }
+        return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
     }
 
     private static String clean(String value) {
