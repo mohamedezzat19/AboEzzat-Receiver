@@ -148,7 +148,7 @@ public final class HistoryMediaDownloader {
         String name = value == null ? "AboAdam_Media" : value.trim();
         name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]+", "_")
                 .replaceAll("\\s+", " ");
-        if (name.isEmpty()) name = "AboEzzat_Media";
+        if (name.isEmpty()) name = "AboAdam_Media";
         if (name.length() > 80) name = name.substring(0, 80).trim();
         return name;
     }
@@ -160,7 +160,7 @@ public final class HistoryMediaDownloader {
             values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
             values.put(MediaStore.MediaColumns.MIME_TYPE, audio ? "audio/mpeg" : "video/mp4");
             values.put(MediaStore.MediaColumns.RELATIVE_PATH,
-                    Environment.DIRECTORY_DOWNLOADS + "/AboEzzat Receiver");
+                    Environment.DIRECTORY_DOWNLOADS + "/AboAdam Receiver");
             values.put(MediaStore.MediaColumns.IS_PENDING, 1);
             Uri collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI;
             Uri item = context.getContentResolver().insert(collection, values);
