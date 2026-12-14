@@ -761,28 +761,24 @@ public class MainActivity extends Activity {
      * received files and saved tabs are deliberately outside this cleanup.
      */
     private void cleanupTemporaryStorage() {
-        // Only remove known regenerable caches. Never wipe cacheDir wholesale:
-        // an active Cast upload may be staging a large file there.
+        // Clear the complete disposable cache, not just two known subfolders.
+        // Preserve any staged share file that may belong to an in-flight transfer.
         try {
-            java.io.File cacheRoot = getCacheDir();
-            deleteTemporaryTree(new java.io.File(cacheRoot, "playback_history_thumbnails"));
-            deleteTemporaryTree(new java.io.File(cacheRoot, "arabic_subtitles"));
-
-            // Remove abandoned staging files only after a full day; active transfers
-            // are short-lived and delete their own staging file in a finally block.
-            java.io.File[] cachedItems = cacheRoot.listFiles();
-            long staleBefore = System.currentTimeMillis() - 24L * 60L * 60L * 1000L;
-            if (cachedItems != null) {
-                for (java.io.File item : cachedItems) {
-                    String name = item.getName();
-                    if (item.isFile() && name.startsWith("aboezzat-share-")
-                            && name.endsWith(".tmp") && item.lastModified() < staleBefore) {
-                        if (!item.delete()) Log.w(TAG, "Could not remove abandoned share staging file");
-                    }
-                }
-            }
+            clearCacheContentsPreservingActiveTransfers(getCacheDir());
         } catch (Exception error) {
             Log.w(TAG, "Temporary cache cleanup failed", error);
+        }
+
+        // External cache is also disposable; received media and user files are
+        // stored elsewhere and are never touched here.
+        try {
+            java.io.File externalCache = getExternalCacheDir();
+            if (externalCache != null && !externalCache.equals(getCacheDir())) {
+                deleteTemporaryTree(externalCache);
+                if (!externalCache.exists()) externalCache.mkdirs();
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "External temporary cache cleanup failed", error);
         }
 
         // Remove thumbnail data left by older builds in persistent filesDir.
@@ -790,6 +786,32 @@ public class MainActivity extends Activity {
             deleteTemporaryTree(new java.io.File(getFilesDir(), "playback_history_thumbnails"));
         } catch (Exception error) {
             Log.w(TAG, "Legacy thumbnail cleanup failed", error);
+        }
+    }
+
+    private void clearCacheContentsPreservingActiveTransfers(java.io.File directory) {
+        if (directory == null || !directory.isDirectory()) return;
+        java.io.File[] children = directory.listFiles();
+        if (children == null) return;
+        for (java.io.File child : children) {
+            String name = child.getName();
+            // Staged uploads are created in cacheDir and must survive a manual
+            // cleanup while the transfer is still running.
+            if (child.isFile() && name.startsWith("aboezzat-share-")
+                    && name.endsWith(".tmp")) {
+                continue;
+            }
+            if (child.isDirectory()) {
+                clearCacheContentsPreservingActiveTransfers(child);
+                java.io.File[] remaining = child.listFiles();
+                if (remaining == null || remaining.length == 0) {
+                    if (!child.delete() && child.exists()) {
+                        Log.w(TAG, "Could not remove cache directory: " + child.getName());
+                    }
+                }
+            } else if (!child.delete() && child.exists()) {
+                Log.w(TAG, "Could not remove cache file: " + child.getName());
+            }
         }
     }
 
