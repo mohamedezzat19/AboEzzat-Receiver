@@ -9426,10 +9426,10 @@ public class MainActivity extends Activity {
             minutesInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
             minutesInput.setText("0");
             minutesInput.setSelectAllOnFocus(true);
-            long estimatedBytes = estimateCurrentPlaybackBytes();
+            long estimatedBytes = estimateCurrentPlaybackBytes(0L);
             String estimate = estimatedBytes > 0
-                    ? "الحجم التقريبي للمحتوى الحالي: " + android.text.format.Formatter.formatFileSize(this, estimatedBytes)
-                    : "الحجم يعتمد على جودة ومعدل البث. يمكن تقديره أثناء التشغيل.";
+                    ? "الحجم التقريبي: " + android.text.format.Formatter.formatFileSize(this, estimatedBytes)
+                    : "الحجم يتغير حسب معدل البث والجودة المختارة.";
             LinearLayout content = new LinearLayout(this);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(20), dp(8), dp(20), dp(4));
@@ -9438,6 +9438,20 @@ public class MainActivity extends Activity {
             content.addView(minutesInput, new LinearLayout.LayoutParams(-1, dp(52)));
             TextView sizeHint = makeText(estimate, 12, 0xFFB8C7D9, false);
             content.addView(sizeHint);
+            minutesInput.addTextChangedListener(new android.text.TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+                @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    long minutes = 0L;
+                    try { minutes = Long.parseLong(s.toString().trim()); } catch (Exception ignored) { }
+                    long bytes = estimateCurrentPlaybackBytes(minutes > 0L ? minutes * 60L : 0L);
+                    if (bytes > 0L) {
+                        sizeHint.setText("الحجم التقريبي: " + android.text.format.Formatter.formatFileSize(MainActivity.this, bytes));
+                    } else {
+                        sizeHint.setText("الحجم يتغير حسب معدل البث والجودة المختارة.");
+                    }
+                }
+                @Override public void afterTextChanged(android.text.Editable s) { }
+            });
             newReceiverDialogBuilder().setTitle("تنزيل بث HLS")
                     .setMessage("للبث المباشر حدد مدة التسجيل. إذا كان الفيديو مسجلًا اترك القيمة 0 لتنزيله كاملًا.")
                     .setView(content)
@@ -9457,7 +9471,7 @@ public class MainActivity extends Activity {
         startHistoryDownloadNow(item, asMp3, 0L);
     }
 
-    private long estimateCurrentPlaybackBytes() {
+    private long estimateCurrentPlaybackBytes(long requestedDurationSeconds) {
         if (player == null) return -1L;
         try {
             long bitrate = 0L;
@@ -9465,10 +9479,15 @@ public class MainActivity extends Activity {
                 bitrate += player.getVideoFormat().bitrate;
             if (player.getAudioFormat() != null && player.getAudioFormat().bitrate > 0)
                 bitrate += player.getAudioFormat().bitrate;
-            long duration = player.getDuration();
-            if (bitrate <= 0L || duration <= 0L || duration == androidx.media3.common.C.TIME_UNSET)
-                return -1L;
-            return Math.max(1L, (bitrate / 8L) * (duration / 1000L));
+            if (bitrate <= 0L) return -1L;
+            long durationSeconds = requestedDurationSeconds;
+            if (durationSeconds <= 0L) {
+                long durationMs = player.getDuration();
+                if (durationMs <= 0L || durationMs == androidx.media3.common.C.TIME_UNSET)
+                    return -1L;
+                durationSeconds = durationMs / 1000L;
+            }
+            return Math.max(1L, (bitrate / 8L) * durationSeconds);
         } catch (Exception ignored) {
             return -1L;
         }
