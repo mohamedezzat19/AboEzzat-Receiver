@@ -89,6 +89,7 @@ public final class HistoryMediaDownloader {
             boolean ok = ReturnCode.isSuccess(session.getReturnCode())
                     && output.isFile() && output.length() > 0;
             if (!ok && !asMp3) {
+                logSessionDiagnostics("primary", session);
                 // Some source codecs/containers cannot be copied into MP4.
                 // Retry by transcoding to widely supported H.264 + AAC.
                 output.delete();
@@ -131,15 +132,39 @@ public final class HistoryMediaDownloader {
                 message = "فشل حفظ الملف: " + safeMessage(e);
             }
         } else {
-            message = "فشل التحويل أو الدمج (رمز FFmpeg: "
-                    + (session.getReturnCode() == null ? "غير متاح" : session.getReturnCode().toString()) + ")";
-            String details = session.getFailStackTrace();
-            if (details != null && !details.trim().isEmpty()) {
-                android.util.Log.w("ReceiverHistoryDownload", details);
+            String code = session.getReturnCode() == null
+                    ? "غير متاح" : session.getReturnCode().toString();
+            String outputText = session.getOutput();
+            String diagnostic = sanitizeDiagnostic(outputText);
+            message = "فشل التحويل أو الدمج (FFmpeg: " + code + ")";
+            if (!diagnostic.isEmpty()) {
+                message += "\\n" + diagnostic;
             }
+            logSessionDiagnostics("final", session);
         }
         if (!ok) output.delete();
         callback.onFinished(ok, message);
+    }
+
+
+    private static void logSessionDiagnostics(String stage,
+            com.arthenica.ffmpegkit.FFmpegSession session) {
+        if (session == null) return;
+        String output = sanitizeDiagnostic(session.getOutput());
+        String trace = sanitizeDiagnostic(session.getFailStackTrace());
+        android.util.Log.w("ReceiverHistoryDownload",
+                stage + " exit=" + (session.getReturnCode() == null
+                        ? "unknown" : session.getReturnCode().toString())
+                        + " output=" + output + " trace=" + trace);
+    }
+
+    private static String sanitizeDiagnostic(String value) {
+        if (value == null || value.trim().isEmpty()) return "";
+        String safe = value.replaceAll("https?://[^\\\\s\\\\'\\\\"]+", "[media-url]");
+        safe = safe.replaceAll("(?i)(cookie|authorization):[^\\\\r\\\\n]*", "$1: [redacted]");
+        safe = safe.replaceAll("[\\\\r\\\\n]+", " | ").trim();
+        if (safe.length() > 700) safe = safe.substring(Math.max(0, safe.length() - 700));
+        return safe;
     }
 
     private static String inputArgs(String url, String headers) {
