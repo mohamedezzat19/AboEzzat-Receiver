@@ -111,7 +111,11 @@ public final class FastMediaExtractor {
             if (host.equals("tiktok.com") || host.endsWith(".tiktok.com")) return "TikTok";
             if (host.equals("x.com") || host.endsWith(".x.com") || host.equals("twitter.com") || host.endsWith(".twitter.com")) return "X";
         } catch (Exception ignored) {}
-        return null;
+        return "Web";
+    }
+
+    public static String requestUserAgent(String platform) {
+        return "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
     }
 
     /**
