@@ -9186,8 +9186,9 @@ public class MainActivity extends Activity {
             if (entry.getKey() == null || entry.getValue() == null) continue;
             String key = entry.getKey().toLowerCase(Locale.ROOT);
             if (("user-agent".equals(key) || "referer".equals(key) || "origin".equals(key)
-                    || "accept".equals(key) || "accept-language".equals(key))
-                    && entry.getValue().length() <= 2048
+                    || "accept".equals(key) || "accept-language".equals(key)
+                    || "cookie".equals(key) || "authorization".equals(key))
+                    && entry.getValue().length() <= (("cookie".equals(key) || "authorization".equals(key)) ? 8192 : 2048)
                     && !entry.getValue().contains("\r") && !entry.getValue().contains("\n")) {
                 safe.put(entry.getKey(), entry.getValue());
             }
