@@ -8250,38 +8250,9 @@ public class MainActivity extends Activity {
                     headers.put("Cookie", requestCookies);
                 }
                 String title = historyTitleForUrl(pageUrl);
-                String[] actions = new String[] {
-                        "تشغيل على الريسيفر",
-                        "تحميل فيديو",
-                        "تحميل MP3",
-                        "فتح الصفحة في المتصفح"
-                };
                 final java.util.Map<String, String> requestHeaders = headers;
-                new android.app.AlertDialog.Builder(MainActivity.this)
-                        .setTitle("تم استخراج رابط الفيديو المباشر")
-                        .setMessage("المصدر: " + platform + "\nاختر المطلوب:")
-                        .setItems(actions, (dialog, which) -> {
-                            if (which == 0) {
-                                queueIncomingMedia(videoUrl, audioUrl, requestHeaders, pageUrl);
-                            } else if (which == 1) {
-                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
-                                        title, requestHeaders, false, (ok, message) ->
-                                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                                        message, Toast.LENGTH_LONG).show()));
-                            } else if (which == 2) {
-                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
-                                        title, requestHeaders, true, (ok, message) ->
-                                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                                        message, Toast.LENGTH_LONG).show()));
-                            } else {
-                                pendingBrowserUrl = pageUrl;
-                                openTvBrowser();
-                            }
-                        })
-                        .setOnCancelListener(dialog -> {
-                            // Keep the receiver idle; the user can retry from the shared link.
-                        })
-                        .show();
+                runOnUiThread(() -> showSharedMediaOptionsDialog(
+                        videoUrl, audioUrl, platform, title, requestHeaders, pageUrl));
             }
 
             @Override public void onError(String error) {
@@ -8289,6 +8260,87 @@ public class MainActivity extends Activity {
                 showSharedLinkExtractionFallback(pageUrl, error);
             }
         });
+    }
+
+    private void showSharedMediaOptionsDialog(String videoUrl, String audioUrl, String platform,
+            String title, java.util.Map<String, String> requestHeaders, String pageUrl) {
+        if (isFinishing() || isDestroyed() || !isHttpUrl(videoUrl)) return;
+
+        final int navy = Color.rgb(10, 24, 44);
+        final int card = Color.rgb(20, 43, 69);
+        final int gold = Color.rgb(242, 190, 76);
+        LinearLayout options = new LinearLayout(this);
+        options.setOrientation(LinearLayout.VERTICAL);
+        options.setPadding(dp(16), dp(8), dp(16), dp(8));
+
+        String[] labels = {
+                "▶   تشغيل على الريسيفر",
+                "⬇   تحميل الفيديو",
+                "♫   تحميل الصوت فقط (MP3)",
+                "▣   فتح الصفحة في المتصفح"
+        };
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("تم استخراج رابط الفيديو المباشر")
+                .setMessage("المصدر: " + platform + "\nاختار هتعمل إيه:")
+                .setView(options)
+                .setNegativeButton("إغلاق", null)
+                .create();
+
+        Runnable[] actions = new Runnable[] {
+                () -> queueIncomingMedia(videoUrl, audioUrl, requestHeaders, pageUrl),
+                () -> HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
+                        title, requestHeaders, false, (ok, message) ->
+                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                        message, Toast.LENGTH_LONG).show())),
+                () -> HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
+                        title, requestHeaders, true, (ok, message) ->
+                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
+                                        message, Toast.LENGTH_LONG).show())),
+                () -> {
+                    pendingBrowserUrl = pageUrl;
+                    openTvBrowser();
+                }
+        };
+
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            TextView option = new TextView(this);
+            option.setText(labels[i]);
+            option.setTextColor(Color.WHITE);
+            option.setTextSize(17);
+            option.setGravity(Gravity.CENTER_VERTICAL | Gravity.RIGHT);
+            option.setPadding(dp(18), dp(12), dp(18), dp(12));
+            option.setMinHeight(dp(58));
+            option.setFocusable(true);
+            option.setClickable(true);
+            android.graphics.drawable.GradientDrawable background =
+                    new android.graphics.drawable.GradientDrawable();
+            background.setColor(card);
+            background.setCornerRadius(dp(12));
+            background.setStroke(dp(1), i == 0 ? gold : Color.rgb(65, 91, 118));
+            option.setBackground(background);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(9);
+            options.addView(option, params);
+            option.setOnClickListener(v -> {
+                if (!dialog.isShowing()) return;
+                dialog.dismiss();
+                actions[index].run();
+            });
+        }
+
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(navy));
+                dialog.getWindow().setLayout(
+                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(560)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            if (options.getChildCount() > 0) options.getChildAt(0).requestFocus();
+        });
+        dialog.show();
     }
 
     private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
