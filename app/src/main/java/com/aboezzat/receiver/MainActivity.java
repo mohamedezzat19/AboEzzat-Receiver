@@ -916,7 +916,7 @@ public class MainActivity extends Activity {
                         String version = info.versionName == null ? "غير معروف" : info.versionName;
                         long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
                         newReceiverDialogBuilder().setTitle("معلومات الريسيفر")
-                                .setMessage("AboEzzat Receiver\\nالإصدار: " + version + "\\nرقم البناء: " + code)
+                                .setMessage("AboEzzat Receiver\nالإصدار: " + version + "\nرقم البناء: " + code)
                                 .setPositiveButton("حسنًا", null).show();
                     } catch (Exception e) {
                         Toast.makeText(this, "تعذّر قراءة معلومات الإصدار", Toast.LENGTH_SHORT).show();
@@ -8237,7 +8237,7 @@ public class MainActivity extends Activity {
                 final java.util.Map<String, String> requestHeaders = headers;
                 new android.app.AlertDialog.Builder(MainActivity.this)
                         .setTitle("تم استخراج رابط الفيديو المباشر")
-                        .setMessage("المصدر: " + platform + "\\nاختر المطلوب:")
+                        .setMessage("المصدر: " + platform + "\nاختر المطلوب:")
                         .setItems(actions, (dialog, which) -> {
                             if (which == 0) {
                                 queueIncomingMedia(videoUrl, null, requestHeaders, pageUrl);
@@ -8274,7 +8274,7 @@ public class MainActivity extends Activity {
                 .setTitle("تعذر استخراج رابط مباشر")
                 .setMessage((reason == null || reason.trim().isEmpty()
                         ? "الموقع لم يعرض رابط فيديو مباشرًا." : reason)
-                        + "\\nيمكنك فتح الصفحة في متصفح Receiver أو تجربة رابط آخر. "
+                        + "\nيمكنك فتح الصفحة في متصفح Receiver أو تجربة رابط آخر. "
                         + "المحتوى المحمي أو الذي يتطلب تسجيل دخول قد لا يكون متاحًا.")
                 .setPositiveButton("فتح الصفحة في المتصفح", (dialog, which) -> {
                     pendingBrowserUrl = pageUrl;
