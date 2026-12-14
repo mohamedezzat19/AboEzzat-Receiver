@@ -3768,6 +3768,45 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    private String extractSharedHttpUrl(android.content.Intent intent) {
+        if (intent == null) return null;
+        java.util.ArrayList<CharSequence> candidates = new java.util.ArrayList<>();
+        Uri data = intent.getData();
+        if (data != null && isHttpUrl(data.toString())) return data.toString();
+
+        try {
+            CharSequence text = intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT);
+            if (text != null) candidates.add(text);
+            CharSequence html = intent.getCharSequenceExtra(android.content.Intent.EXTRA_HTML_TEXT);
+            if (html != null) candidates.add(html);
+        } catch (Exception ignored) { }
+
+        android.content.ClipData clip = intent.getClipData();
+        if (clip != null) {
+            for (int i = 0; i < clip.getItemCount(); i++) {
+                android.content.ClipData.Item item = clip.getItemAt(i);
+                if (item == null) continue;
+                Uri itemUri = item.getUri();
+                if (itemUri != null && isHttpUrl(itemUri.toString())) return itemUri.toString();
+                CharSequence itemText = item.getText();
+                if (itemText != null) candidates.add(itemText);
+                String itemHtml = item.getHtmlText();
+                if (itemHtml != null) candidates.add(itemHtml);
+            }
+        }
+
+        java.util.regex.Pattern pattern = java.util.regex.Pattern
+                .compile("(?i)https?://[^\\s<>\\\"']+");
+        for (CharSequence candidate : candidates) {
+            java.util.regex.Matcher matcher = pattern.matcher(candidate);
+            while (matcher.find()) {
+                String value = matcher.group().replaceAll("[),.?!;،؛؟\\]}]+$", "");
+                if (isHttpUrl(value)) return value;
+            }
+        }
+        return null;
+    }
+
     private void handleExternalIntent(android.content.Intent intent) {
         if (intent == null) return;
         String action = intent.getAction();
@@ -3848,35 +3887,18 @@ public class MainActivity extends Activity {
             return;
         }
 
-        // File shares are handled before text-link extraction so EXTRA_STREAM is not lost.
-        if (importSharedFiles(intent)) return;
-
-        String url = null;
-        if (android.content.Intent.ACTION_VIEW.equals(action)) {
-            Uri data = intent.getData();
-            if (data != null) {
-                String scheme = data.getScheme();
-                if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
-                    url = data.toString();
-                }
-            }
-        } else if (android.content.Intent.ACTION_SEND.equals(action)) {
-            CharSequence sharedText = intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT);
-            if (sharedText != null) {
-                java.util.regex.Matcher matcher = java.util.regex.Pattern
-                        .compile("(?i)https?://[^\\s<>\\\"']+")
-                        .matcher(sharedText);
-                if (matcher.find()) {
-                    url = matcher.group().replaceAll("[),.?!;،؛؟\\]}]+$", "");
-                    Uri parsed = Uri.parse(url);
-                    String scheme = parsed.getScheme();
-                    if (parsed.getHost() == null
-                            || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
-                        url = null;
-                    }
-                }
-            }
+        // Resolve shared text/links before importing EXTRA_STREAM or ClipData.
+        // Several Android share sheets attach a preview URI to ClipData even when
+        // the actual payload is a URL; importing that URI first swallowed the link.
+        String url = extractSharedHttpUrl(intent);
+        if (url != null) {
+            clearPendingServerMedia();
+            cancelManagedPlaybackQueue();
+            startSharedLinkMediaExtraction(url);
+            return;
         }
+
+        if (importSharedFiles(intent)) return;
 
         if (url != null && !url.trim().isEmpty()) {
             clearPendingServerMedia();
