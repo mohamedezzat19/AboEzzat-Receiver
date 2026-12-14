@@ -8215,7 +8215,7 @@ public class MainActivity extends Activity {
         final String requestCookies = cookies;
         FastMediaExtractor.extractDirectMedia(pageUrl, requestCookies,
                 new FastMediaExtractor.ExtractorCallback() {
-            @Override public void onSuccess(String videoUrl, String platform) {
+            @Override public void onSuccess(String videoUrl, String audioUrl, String platform) {
                 if (isFinishing() || isDestroyed()) return;
                 if (!isHttpUrl(videoUrl)) {
                     showSharedLinkExtractionFallback(pageUrl, "لم يرجع المستخرج رابط فيديو مباشر صالحًا.");
@@ -8240,14 +8240,14 @@ public class MainActivity extends Activity {
                         .setMessage("المصدر: " + platform + "\nاختر المطلوب:")
                         .setItems(actions, (dialog, which) -> {
                             if (which == 0) {
-                                queueIncomingMedia(videoUrl, null, requestHeaders, pageUrl);
+                                queueIncomingMedia(videoUrl, audioUrl, requestHeaders, pageUrl);
                             } else if (which == 1) {
-                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, "",
+                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
                                         title, requestHeaders, false, (ok, message) ->
                                                 runOnUiThread(() -> Toast.makeText(MainActivity.this,
                                                         message, Toast.LENGTH_LONG).show()));
                             } else if (which == 2) {
-                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, "",
+                                HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
                                         title, requestHeaders, true, (ok, message) ->
                                                 runOnUiThread(() -> Toast.makeText(MainActivity.this,
                                                         message, Toast.LENGTH_LONG).show()));
