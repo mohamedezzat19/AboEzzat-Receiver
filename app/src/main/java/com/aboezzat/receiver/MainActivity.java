@@ -896,44 +896,27 @@ public class MainActivity extends Activity {
     private void showReceiverSettings() {
         final String[] options = {
                 "🔄  البحث عن التحديثات",
-                "🌐  إعدادات استخراج الفيديو",
                 "📶  إدارة الإنترنت وتوفير البيانات",
-                "🔌  إعدادات الاستقبال والبورت",
-                "♻  إعادة تشغيل خدمة الاستقبال",
-                "🧪  تشخيص الاتصال",
-                "📡  مشاركة تشخيص اكتشاف Web Video Caster",
                 "🕘  سجل المشاهدة",
-                "🧾  سجل الروابط الفاشلة والتشخيص",
                 "ℹ  معلومات الإصدار",
                 "🚀  فتح الفيديو تلقائيًا: " + ((android.os.Build.VERSION.SDK_INT < 23 || android.provider.Settings.canDrawOverlays(this)) ? "مسموح" : "يحتاج إذن"),
                 "🔐  إظهار كود الربط مع كاست",
                 "📱  وضع العرض: " + (isTelevisionDevice() ? "التلفزيون" : "الهاتف"),
-                "🎨  محرر شاشة الترحيب",
-                "🧩  محرر واجهة Gemini (HUD)",
                 "📂  مركز مشاركة الملفات",
-                "💾  إدارة التخزين وتنظيف الملفات المؤقتة"
+                "💾  إدارة التخزين وتنظيف الملفات المؤقتة",
+                "🛠  خيارات التطوير"
         };
         final Runnable[] actions = new Runnable[] {
                 () -> checkReceiverUpdate(),
-                () -> showExtractorSettings(),
                 () -> showDataUsageSettings(),
-                () -> showReceiverPortSettings(),
-                () -> {
-                    stopService(new android.content.Intent(this, ReceiverServerService.class));
-                    new Handler(Looper.getMainLooper()).postDelayed(this::startReceiverService, 500L);
-                    Toast.makeText(this, "جارٍ إعادة تشغيل خدمة الاستقبال…", Toast.LENGTH_LONG).show();
-                },
-                () -> showConnectionDiagnostics(),
-                () -> shareDlnaDiscoveryDiagnostics(),
                 () -> showPlaybackHistory(),
-                () -> showFailedMediaLog(),
                 () -> {
                     try {
                         android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
                         String version = info.versionName == null ? "غير معروف" : info.versionName;
                         long code = android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
                         newReceiverDialogBuilder().setTitle("معلومات الريسيفر")
-                                .setMessage("AboEzzat Receiver\nالإصدار: " + version + "\nرقم البناء: " + code)
+                                .setMessage("AboEzzat Receiver\\nالإصدار: " + version + "\\nرقم البناء: " + code)
                                 .setPositiveButton("حسنًا", null).show();
                     } catch (Exception e) {
                         Toast.makeText(this, "تعذّر قراءة معلومات الإصدار", Toast.LENGTH_SHORT).show();
@@ -942,17 +925,46 @@ public class MainActivity extends Activity {
                 () -> configureAutoForegroundPlayback(),
                 () -> showSharePairingCode(),
                 () -> showDeviceModePicker(false),
-                () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
-                () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class)),
                 () -> showInternalShareHub(),
-                () -> showStorageManagementDialog()
+                () -> showStorageManagementDialog(),
+                () -> showReceiverDeveloperOptions()
         };
+        showReceiverSettingsMenu("⚙ إعدادات الريسيفر", options, actions);
+    }
 
+    private void showReceiverDeveloperOptions() {
+        final String[] options = {
+                "🌐  إعدادات استخراج الفيديو",
+                "🔌  إعدادات الاستقبال والبورت",
+                "♻  إعادة تشغيل خدمة الاستقبال",
+                "🧪  تشخيص الاتصال",
+                "📡  مشاركة تشخيص اكتشاف Web Video Caster",
+                "🧾  سجل الروابط الفاشلة والتشخيص",
+                "🎨  محرر شاشة الترحيب",
+                "🧩  محرر واجهة Gemini (HUD)"
+        };
+        final Runnable[] actions = new Runnable[] {
+                () -> showExtractorSettings(),
+                () -> showReceiverPortSettings(),
+                () -> {
+                    stopService(new android.content.Intent(this, ReceiverServerService.class));
+                    new Handler(Looper.getMainLooper()).postDelayed(this::startReceiverService, 500L);
+                    Toast.makeText(this, "جارٍ إعادة تشغيل خدمة الاستقبال…", Toast.LENGTH_LONG).show();
+                },
+                () -> showConnectionDiagnostics(),
+                () -> shareDlnaDiscoveryDiagnostics(),
+                () -> showFailedMediaLog(),
+                () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
+                () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class))
+        };
+        showReceiverSettingsMenu("🛠 خيارات التطوير", options, actions);
+    }
+
+    private void showReceiverSettingsMenu(String title, String[] options, Runnable[] actions) {
         final int navy = Color.rgb(13, 29, 53);
         final int card = Color.rgb(25, 49, 79);
         final int cyan = Color.rgb(242, 190, 76);
         final int white = Color.rgb(248, 252, 255);
-        final int muted = Color.rgb(151, 183, 207);
         final int pad = dp(16);
 
         android.widget.LinearLayout content = new android.widget.LinearLayout(this);
@@ -1005,7 +1017,7 @@ public class MainActivity extends Activity {
                 Math.min(getResources().getDisplayMetrics().heightPixels * 3 / 4, dp(570))));
 
         AlertDialog dialog = newReceiverDialogBuilder()
-                .setTitle("⚙ إعدادات الريسيفر")
+                .setTitle(title)
                 .setView(content)
                 .setNegativeButton("إغلاق", null)
                 .create();
