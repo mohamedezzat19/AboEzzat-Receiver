@@ -76,36 +76,70 @@ public final class HistoryMediaDownloader {
                     + " -map 0:a:0 -vn -c:a aac -b:a 256k -movflags +faststart "
                     + quote(output.getAbsolutePath());
         } else {
+            // A progressive file may already contain both video and audio.
+            // Keep both streams when present; don't require a second audio URL.
             command = "-y " + inputArgs(video, headerBlock)
                     + durationArgs(maxDurationSeconds)
                     + " -map 0:v? -map 0:a? -c copy -movflags +faststart "
                     + quote(output.getAbsolutePath());
         }
 
-        FFmpegKit.executeAsync(command, session -> {
+        final String primaryCommand = command;
+        FFmpegKit.executeAsync(primaryCommand, session -> {
             boolean ok = ReturnCode.isSuccess(session.getReturnCode())
                     && output.isFile() && output.length() > 0;
-            String message;
-            if (ok) {
-                try {
-                    Uri saved = publish(app, output, base + extension, asMp3);
-                    message = saved == null
-                            ? "تم التنزيل داخل مجلد التطبيق: " + output.getAbsolutePath()
-                            : "تم حفظ الملف في مجلد Download/AboAdam Receiver";
-                } catch (Exception e) {
-                    ok = false;
-                    message = "فشل حفظ الملف: " + safeMessage(e);
+            if (!ok && !asMp3) {
+                // Some source codecs/containers cannot be copied into MP4.
+                // Retry by transcoding to widely supported H.264 + AAC.
+                output.delete();
+                String fallback;
+                if (!video.isEmpty() && !audio.isEmpty()) {
+                    fallback = "-y " + inputArgs(video, headerBlock)
+                            + " " + inputArgs(audio, headerBlock)
+                            + durationArgs(maxDurationSeconds)
+                            + " -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 23"
+                            + " -c:a aac -b:a 192k -shortest -movflags +faststart "
+                            + quote(output.getAbsolutePath());
+                } else {
+                    String source = !video.isEmpty() ? video : audio;
+                    fallback = "-y " + inputArgs(source, headerBlock)
+                            + durationArgs(maxDurationSeconds)
+                            + " -map 0:v? -map 0:a? -c:v libx264 -preset veryfast -crf 23"
+                            + " -c:a aac -b:a 192k -movflags +faststart "
+                            + quote(output.getAbsolutePath());
                 }
-            } else {
-                message = "تعذر إنشاء الملف. قد يكون المصدر محميًا أو غير متوافق مع الدمج.";
-                String details = session.getFailStackTrace();
-                if (details != null && !details.trim().isEmpty()) {
-                    android.util.Log.w("ReceiverHistoryDownload", details);
-                }
+                FFmpegKit.executeAsync(fallback, retry -> finishDownload(
+                        app, output, base + extension, asMp3, retry, callback));
+                return;
             }
-            if (!ok) output.delete();
-            callback.onFinished(ok, message);
+            finishDownload(app, output, base + extension, asMp3, session, callback);
         });
+    }
+
+    private static void finishDownload(Context app, File output, String fileName, boolean asMp3,
+                                       com.arthenica.ffmpegkit.FFmpegSession session, Callback callback) {
+        boolean ok = ReturnCode.isSuccess(session.getReturnCode()) && output.isFile() && output.length() > 0;
+        String message;
+        if (ok) {
+            try {
+                Uri saved = publish(app, output, fileName, asMp3);
+                message = saved == null
+                        ? "تم التنزيل داخل مجلد التطبيق: " + output.getAbsolutePath()
+                        : "تم حفظ الملف في مجلد Download/AboAdam Receiver";
+            } catch (Exception e) {
+                ok = false;
+                message = "فشل حفظ الملف: " + safeMessage(e);
+            }
+        } else {
+            message = "فشل التحويل أو الدمج (رمز FFmpeg: "
+                    + (session.getReturnCode() == null ? "غير متاح" : session.getReturnCode().toString()) + ")";
+            String details = session.getFailStackTrace();
+            if (details != null && !details.trim().isEmpty()) {
+                android.util.Log.w("ReceiverHistoryDownload", details);
+            }
+        }
+        if (!ok) output.delete();
+        callback.onFinished(ok, message);
     }
 
     private static String inputArgs(String url, String headers) {
@@ -130,8 +164,7 @@ public final class HistoryMediaDownloader {
             String key = entry.getKey().trim().toLowerCase(java.util.Locale.ROOT);
             if (!(key.equals("user-agent") || key.equals("referer") || key.equals("origin")
                     || key.equals("cookie") || key.equals("authorization")
-                    || key.equals("accept") || key.equals("accept-language")
-                    || key.equals("range"))) continue;
+                    || key.equals("accept") || key.equals("accept-language"))) continue;
             String value = entry.getValue();
             int maxLength = key.equals("cookie") || key.equals("authorization") ? 8192 : 2048;
             if (value.length() > maxLength || value.contains("\r") || value.contains("\n")) continue;
