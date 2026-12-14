@@ -138,7 +138,7 @@ public final class HistoryMediaDownloader {
             String diagnostic = sanitizeDiagnostic(outputText);
             message = "فشل التحويل أو الدمج (FFmpeg: " + code + ")";
             if (!diagnostic.isEmpty()) {
-                message += "\\n" + diagnostic;
+                message += "\n" + diagnostic;
             }
             logSessionDiagnostics("final", session);
         }
@@ -160,9 +160,9 @@ public final class HistoryMediaDownloader {
 
     private static String sanitizeDiagnostic(String value) {
         if (value == null || value.trim().isEmpty()) return "";
-        String safe = value.replaceAll("https?://[^\\\\s\\\\'\\\\"]+", "[media-url]");
-        safe = safe.replaceAll("(?i)(cookie|authorization):[^\\\\r\\\\n]*", "$1: [redacted]");
-        safe = safe.replaceAll("[\\\\r\\\\n]+", " | ").trim();
+        String safe = value.replaceAll("https?://[^\\s]+", "[media-url]");
+        safe = safe.replaceAll("(?i)(cookie|authorization):[^\\r\\n]*", "$1: [redacted]");
+        safe = safe.replaceAll("[\\r\\n]+", " | ").trim();
         if (safe.length() > 700) safe = safe.substring(Math.max(0, safe.length() - 700));
         return safe;
     }
