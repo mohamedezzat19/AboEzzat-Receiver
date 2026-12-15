@@ -7984,7 +7984,7 @@ public class MainActivity extends Activity {
                                     String key = entry.getKey();
                                     String value = entry.getValue();
                                     if (key != null && value != null && value.length() <= 8192
-                                            && !value.contains("\\r") && !value.contains("\\n")) {
+                                            && !value.contains("\r") && !value.contains("\n")) {
                                         String lower = key.toLowerCase(Locale.ROOT);
                                         if ("user-agent".equals(lower) || "referer".equals(lower)
                                                 || "origin".equals(lower) || "accept".equals(lower)
