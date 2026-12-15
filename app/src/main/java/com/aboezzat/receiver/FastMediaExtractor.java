@@ -253,7 +253,7 @@ public final class FastMediaExtractor {
         if (candidate == null || candidate.isEmpty()) return null;
         if (isHttp(candidate)) return candidate;
         try {
-            return Uri.parse(pageUrl).resolve(candidate).toString();
+            return new java.net.URI(pageUrl).resolve(candidate).toString();
         } catch (Exception ignored) {
             return null;
         }
