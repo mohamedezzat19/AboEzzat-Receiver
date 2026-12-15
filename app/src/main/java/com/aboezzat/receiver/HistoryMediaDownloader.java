@@ -18,6 +18,7 @@ import java.util.Map;
 public final class HistoryMediaDownloader {
     public interface Callback {
         void onFinished(boolean success, String message);
+        default void onProgress(String phase, long currentBytes, long totalBytes) {}
     }
 
     private HistoryMediaDownloader() {}
@@ -59,8 +60,11 @@ public final class HistoryMediaDownloader {
                     ? new File(stagingDir, "audio_" + System.nanoTime() + ".m4a") : null;
             new Thread(() -> {
                 try {
-                    if (stagedVideo != null) stageHttpMedia(video, headers, stagedVideo);
-                    if (stagedAudio != null) stageHttpMedia(audio, headers, stagedAudio);
+                    if (stagedVideo != null) stageHttpMedia(video, headers, stagedVideo,
+                            "جاري تنزيل الفيديو", callback);
+                    if (stagedAudio != null) stageHttpMedia(audio, headers, stagedAudio,
+                            "جاري تنزيل مسار الصوت", callback);
+                    callback.onProgress("جاري دمج وتجهيز الملف النهائي", -1L, -1L);
                     String localVideo = stagedVideo == null ? video : stagedVideo.getAbsolutePath();
                     String localAudio = stagedAudio == null ? audio : stagedAudio.getAbsolutePath();
                     download(app, localVideo, localAudio, title, null,
@@ -125,6 +129,7 @@ public final class HistoryMediaDownloader {
         }
 
         final String primaryCommand = command;
+        callback.onProgress("جاري تجهيز الملف النهائي", -1L, -1L);
         FFmpegKit.executeAsync(primaryCommand, session -> {
             boolean ok = ReturnCode.isSuccess(session.getReturnCode())
                     && output.isFile() && output.length() > 0;
@@ -149,6 +154,7 @@ public final class HistoryMediaDownloader {
                             + " -c:a aac -b:a 192k -movflags +faststart "
                             + quote(output.getAbsolutePath());
                 }
+                callback.onProgress("جاري إعادة التحويل بصيغة متوافقة", -1L, -1L);
                 FFmpegKit.executeAsync(fallback, retry -> finishDownload(
                         app, output, base + extension, asMp3, retry, session, video, audio, callback));
                 return;
@@ -291,8 +297,8 @@ public final class HistoryMediaDownloader {
                 || lower.matches(".*\\.mp4(?:[?#].*)?$");
     }
 
-    private static void stageHttpMedia(String url, Map<String, String> headers, File target)
-            throws Exception {
+    private static void stageHttpMedia(String url, Map<String, String> headers, File target,
+                                       String phase, Callback callback) throws Exception {
         okhttp3.Request.Builder request = new okhttp3.Request.Builder().url(url).get();
         if (headers != null) {
             for (Map.Entry<String, String> header : headers.entrySet()) {
@@ -315,11 +321,17 @@ public final class HistoryMediaDownloader {
             if (!response.isSuccessful() || response.body() == null) {
                 throw new java.io.IOException("HTTP " + response.code());
             }
+            long total = response.body().contentLength();
+            long copied = 0L;
             try (InputStream in = response.body().byteStream();
                  OutputStream out = new java.io.FileOutputStream(target)) {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                while ((count = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, count);
+                    copied += count;
+                    callback.onProgress(phase, copied, total);
+                }
                 out.flush();
             }
         }
