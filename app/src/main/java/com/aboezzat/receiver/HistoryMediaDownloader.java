@@ -57,9 +57,9 @@ public final class HistoryMediaDownloader {
                 return;
             }
             File stagedVideo = stageVideo
-                    ? new File(stagingDir, "video_" + System.nanoTime() + ".mp4") : null;
+                    ? new File(stagingDir, "video_" + System.nanoTime() + ".media") : null;
             File stagedAudio = stageAudio
-                    ? new File(stagingDir, "audio_" + System.nanoTime() + ".m4a") : null;
+                    ? new File(stagingDir, "audio_" + System.nanoTime() + ".audio") : null;
             new Thread(() -> {
                 try {
                     if (stagedVideo != null) stageHttpMedia(video, headers, stagedVideo,
@@ -330,11 +330,17 @@ public final class HistoryMediaDownloader {
                  OutputStream out = new java.io.FileOutputStream(target)) {
                 byte[] buffer = new byte[64 * 1024];
                 int count;
+                long lastProgressAt = 0L;
                 while ((count = in.read(buffer)) != -1) {
                     out.write(buffer, 0, count);
                     copied += count;
-                    callback.onProgress(phase, copied, total);
+                    long now = android.os.SystemClock.elapsedRealtime();
+                    if (now - lastProgressAt >= 250L || (total > 0L && copied >= total)) {
+                        callback.onProgress(phase, copied, total);
+                        lastProgressAt = now;
+                    }
                 }
+                callback.onProgress(phase, copied, total);
                 out.flush();
             }
         }
