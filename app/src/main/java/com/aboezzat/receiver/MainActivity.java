@@ -8625,22 +8625,40 @@ public class MainActivity extends Activity {
             return;
         }
 
-        java.util.List<YoutubeDirectExtractor.QualityOption> fallback = new java.util.ArrayList<>();
-        String source = audioOnly
-                ? (fallbackAudioUrl == null || fallbackAudioUrl.isEmpty()
-                    ? fallbackVideoUrl : fallbackAudioUrl)
-                : fallbackVideoUrl;
-        if (isHttpUrl(source)) {
-            fallback.add(new YoutubeDirectExtractor.QualityOption(source,
-                    audioOnly ? null : fallbackAudioUrl, title,
-                    audioOnly ? "جودة الصوت المتاحة من المصدر" : "جودة الفيديو المتاحة من المصدر"));
-        }
-        if (fallback.isEmpty()) {
-            Toast.makeText(this, "لم يتم العثور على رابط صالح للتنزيل", Toast.LENGTH_LONG).show();
-            return;
-        }
-        displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
-                fallbackAudioUrl, title, headers, audioOnly);
+        // Social/CDN links (TikTok, Instagram, Facebook, X, Threads, etc.)
+        // may expire shortly after extraction. Resolve the page again only when
+        // the user starts a download, instead of reusing the old signed URL.
+        String cookies = headers == null ? "" : headers.get("Cookie");
+        FastMediaExtractor.extractDirectMedia(pageUrl, cookies,
+                new FastMediaExtractor.ExtractorCallback() {
+            @Override public void onSuccess(String freshVideoUrl, String freshAudioUrl,
+                                            String freshPlatform) {
+                String source = audioOnly
+                        ? (isHttpUrl(freshAudioUrl) ? freshAudioUrl : freshVideoUrl)
+                        : freshVideoUrl;
+                if (!isHttpUrl(source)) {
+                    Toast.makeText(MainActivity.this,
+                            "المصدر لم يوفر رابط تنزيل حديثًا صالحًا",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                java.util.List<YoutubeDirectExtractor.QualityOption> refreshed =
+                        new java.util.ArrayList<>();
+                refreshed.add(new YoutubeDirectExtractor.QualityOption(source,
+                        audioOnly ? null : freshAudioUrl, title,
+                        audioOnly ? "المسار الصوتي المتاح من المصدر · MP3"
+                                : "الجودة المباشرة المتاحة من المصدر"));
+                displaySharedDownloadQualityPicker(refreshed, freshVideoUrl,
+                        freshAudioUrl, title, headers, audioOnly);
+            }
+
+            @Override public void onError(String reason) {
+                Toast.makeText(MainActivity.this,
+                        "تعذر تحديث رابط المصدر قبل التنزيل: "
+                                + (reason == null ? "خطأ غير معروف" : reason),
+                        Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void displaySharedDownloadQualityPicker(
