@@ -10523,7 +10523,7 @@ public class MainActivity extends Activity {
                         } else {
                             MediaSource videoSource = factory.createMediaSource(videoItem);
                             MediaSource audioSource = factory.createMediaSource(
-                                    MediaItem.fromUri(audioUrl));
+                                    createPlaybackMediaItem(audioUrl));
                             player.setMediaSource(new MergingMediaSource(
                                     true, videoSource, audioSource));
                         }
@@ -11709,7 +11709,7 @@ public class MainActivity extends Activity {
                 MediaSource videoSource = factory.createMediaSource(videoItem);
                 if (currentPlaybackAudioUrl != null && !currentPlaybackAudioUrl.trim().isEmpty()) {
                     MediaSource audioSource = factory.createMediaSource(
-                            MediaItem.fromUri(currentPlaybackAudioUrl));
+                            createPlaybackMediaItem(currentPlaybackAudioUrl));
                     player.setMediaSource(new MergingMediaSource(true, videoSource, audioSource));
                 } else {
                     player.setMediaSource(videoSource);
