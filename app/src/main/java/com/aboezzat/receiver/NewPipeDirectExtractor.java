@@ -154,27 +154,54 @@ public final class NewPipeDirectExtractor {
                     List<VideoStream> separate = validVideo(info.getVideoOnlyStreams());
                     List<VideoStream> combined = validVideo(info.getVideoStreams());
                     List<AudioStream> audio = validAudio(info.getAudioStreams());
-                    separate.sort(Comparator.comparingInt(NewPipeDirectExtractor::height).reversed()
-                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
-                    combined.sort(Comparator.comparingInt(NewPipeDirectExtractor::height).reversed()
-                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
+                    Comparator<VideoStream> byQuality = Comparator
+                            .comparingInt(NewPipeDirectExtractor::height).reversed()
+                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed());
+                    separate.sort(byQuality);
+                    combined.sort(byQuality);
                     audio.sort(Comparator.comparingInt(AudioStream::getAverageBitrate).reversed());
                     String audioUrl = !audio.isEmpty() ? audio.get(0).getContent() : null;
-                    List<VideoStream> candidates = !separate.isEmpty() && audioUrl != null
-                            ? separate : combined;
-                    java.util.HashSet<Integer> seen = new java.util.HashSet<>();
-                    for (VideoStream stream : candidates) {
+
+                    // Merge both real source representations instead of choosing
+                    // one list and silently hiding resolutions from the other.
+                    // For the same resolution, prefer a progressive stream because
+                    // it already contains audio and avoids a needless mux step.
+                    java.util.TreeMap<Integer, VideoStream> progressiveByHeight =
+                            new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+                    for (VideoStream stream : combined) {
                         int h = height(stream);
-                        if (h > 0 && !seen.add(h)) continue;
-                        String resolution = stream.getResolution();
-                        if (resolution == null || resolution.trim().isEmpty()) {
-                            resolution = h > 0 ? h + "p" : "جودة متاحة";
+                        if (h > 0 && !progressiveByHeight.containsKey(h)) {
+                            progressiveByHeight.put(h, stream);
                         }
-                        String label = resolution + (candidates == separate
-                                ? " · صوت منفصل مرفق" : " · صوت وصورة");
+                    }
+                    java.util.TreeMap<Integer, VideoStream> separateByHeight =
+                            new java.util.TreeMap<>(java.util.Collections.reverseOrder());
+                    for (VideoStream stream : separate) {
+                        int h = height(stream);
+                        if (h > 0 && !separateByHeight.containsKey(h)) {
+                            separateByHeight.put(h, stream);
+                        }
+                    }
+                    java.util.TreeSet<Integer> resolutions = new java.util.TreeSet<>(
+                            java.util.Collections.reverseOrder());
+                    resolutions.addAll(progressiveByHeight.keySet());
+                    if (audioUrl != null) resolutions.addAll(separateByHeight.keySet());
+
+                    for (Integer h : resolutions) {
+                        VideoStream progressive = progressiveByHeight.get(h);
+                        VideoStream split = separateByHeight.get(h);
+                        boolean useSeparate = progressive == null
+                                || (split != null && h > progressiveByHeight.firstKey());
+                        VideoStream selected = useSeparate ? split : progressive;
+                        if (selected == null) continue;
+                        String resolution = selected.getResolution();
+                        if (resolution == null || resolution.trim().isEmpty()) {
+                            resolution = h + "p";
+                        }
                         options.add(new YoutubeDirectExtractor.QualityOption(
-                                stream.getContent(), candidates == separate ? audioUrl : null,
-                                info.getName(), label));
+                                selected.getContent(), useSeparate ? audioUrl : null,
+                                info.getName(), resolution + (useSeparate
+                                        ? " · فيديو وصوت منفصلان" : " · صوت وصورة مدمجان")));
                     }
                     if (options.isEmpty()) {
                         String manifest = isHttp(info.getHlsUrl()) ? info.getHlsUrl() : info.getDashMpdUrl();
