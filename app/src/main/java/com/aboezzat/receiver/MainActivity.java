@@ -8028,7 +8028,8 @@ public class MainActivity extends Activity {
                     }
                     if (!candidate.isEmpty() && isBrowserCaptureVideoCandidate(candidate)
                             && !isAudioOnlyBrowserRequest(candidate, request) && !isImageUrl(candidate)
-                            && !tvBrowserMode && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
+                            && (!tvBrowserMode || sharedBrowserCaptureMode)
+                            && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
                         fallbackStreamCaptured = true;
                         final boolean forSharedDownload = sharedBrowserCaptureMode;
                         if (forSharedDownload) sharedBrowserCaptureMode = false;
