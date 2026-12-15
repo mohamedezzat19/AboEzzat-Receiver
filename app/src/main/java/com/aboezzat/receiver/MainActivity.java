@@ -623,18 +623,18 @@ public class MainActivity extends Activity {
             appVersion = packageInfo.versionName + " (" + packageInfo.versionCode + ")";
         } catch (Exception ignored) { }
         StringBuilder report = new StringBuilder();
-        report.append("AboAdam Receiver - Unified Diagnostics\\n")
+        report.append("AboAdam Receiver - Unified Diagnostics\n")
                 .append("Generated: ").append(new java.text.SimpleDateFormat(
-                        "yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date())).append("\\n")
-                .append("App version: ").append(appVersion).append("\\n")
+                        "yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date())).append("\n")
+                .append("App version: ").append(appVersion).append("\n")
                 .append("Device: ").append(android.os.Build.MANUFACTURER).append(" ")
                 .append(android.os.Build.MODEL).append(" / Android ")
-                .append(android.os.Build.VERSION.RELEASE).append("\\n")
-                .append("IP: ").append(ip).append("\\nPort: ").append(port).append("\\n")
-                .append("Network connected: ").append(networkConnected).append("\\n")
-                .append("\\n=== TLS / Connection ===\\n")
+                .append(android.os.Build.VERSION.RELEASE).append("\n")
+                .append("IP: ").append(ip).append("\nPort: ").append(port).append("\n")
+                .append("Network connected: ").append(networkConnected).append("\n")
+                .append("\n=== TLS / Connection ===\n")
                 .append(tls.getString("last_tls_result", "لم تُسجل محاولة TLS بعد"))
-                .append("\\nTLS time: ").append(tlsTime)
+                .append("\nTLS time: ").append(tlsTime)
                 .append("\n\n=== Failed extraction / playback / download / FFmpeg entries (")
                 .append(failures.length()).append(") ===\n");
         for (int i = 0; i < failures.length(); i++) {
