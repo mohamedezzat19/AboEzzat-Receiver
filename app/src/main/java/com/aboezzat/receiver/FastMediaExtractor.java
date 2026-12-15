@@ -70,6 +70,27 @@ public final class FastMediaExtractor {
             MAIN.post(() -> callback.onSuccess(url, "", platform));
             return;
         }
+        // Route YouTube through its fresh NewPipe extractor even when the caller
+        // enters through the generic social extractor. This prevents stale
+        // googlevideo URLs from HTML metadata being reused for playback/download.
+        if ("YouTube".equals(platform)) {
+            YoutubeDirectExtractor.extract(url, new YoutubeDirectExtractor.Callback() {
+                @Override public void onSuccess(String videoUrl, String audioUrl,
+                                                String title, String quality) {
+                    if (!isHttp(videoUrl)) {
+                        error(callback, "مستخرج YouTube لم يرجع رابط فيديو صالحًا");
+                        return;
+                    }
+                    callback.onSuccess(videoUrl, audioUrl, "YouTube");
+                }
+
+                @Override public void onError(String reason) {
+                    error(callback, reason == null || reason.trim().isEmpty()
+                            ? "تعذر استخراج رابط YouTube حديث" : reason);
+                }
+            });
+            return;
+        }
         String ua = "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
         Request request;
         try {
