@@ -5563,6 +5563,33 @@ public class MainActivity extends Activity {
     }
 
 
+    private boolean isAudioOnlyBrowserRequest(String value, android.webkit.WebResourceRequest request) {
+        if (value == null) return true;
+        String lower = value.toLowerCase(Locale.ROOT);
+        try {
+            Uri uri = Uri.parse(value);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            if (path.contains("/audio/") || path.contains("/aud/") || path.contains("/audioplayback")
+                    || lower.contains("mime=audio") || lower.contains("mime%3daudio")
+                    || lower.contains("content_type=audio") || lower.contains("type=audio")
+                    || lower.contains("audio_playback")) return true;
+        } catch (Exception ignored) { }
+        try {
+            java.util.Map<String, String> headers = request == null ? null : request.getRequestHeaders();
+            if (headers != null) {
+                for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                    if (entry.getKey() == null || entry.getValue() == null) continue;
+                    if ("accept".equalsIgnoreCase(entry.getKey())) {
+                        String accept = entry.getValue().toLowerCase(Locale.ROOT).trim();
+                        if ((accept.startsWith("audio/") || accept.contains("audio/mpeg"))
+                                && !accept.contains("video/") && !accept.contains("*/*")) return true;
+                    }
+                }
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
     // Avoid handing audio tracks or individual HLS segments to the video player.
     // The shared download flow can resolve qualities from the original page URL.
     private boolean isBrowserCaptureVideoCandidate(String value) {
@@ -7999,7 +8026,8 @@ public class MainActivity extends Activity {
                         return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
                                 new java.io.ByteArrayInputStream(new byte[0]));
                     }
-                    if (!candidate.isEmpty() && isBrowserCaptureVideoCandidate(candidate) && !isImageUrl(candidate)
+                    if (!candidate.isEmpty() && isBrowserCaptureVideoCandidate(candidate)
+                            && !isAudioOnlyBrowserRequest(candidate, request) && !isImageUrl(candidate)
                             && !tvBrowserMode && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
                         fallbackStreamCaptured = true;
                         final boolean forSharedDownload = sharedBrowserCaptureMode;
