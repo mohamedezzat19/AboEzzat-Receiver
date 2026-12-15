@@ -42,56 +42,37 @@ public final class HistoryMediaDownloader {
         // FFmpegKit's bundled build has no HTTPS protocol. Stage direct MP4
         // sources with Android's TLS-capable OkHttp stack before handing the
         // local file to FFmpegKit. This also preserves the source audio for MP3.
-        if (isLikelyProgressiveMp4(video) && audio.isEmpty()) {
+        boolean stageVideo = isLikelyProgressiveMp4(video);
+        boolean stageAudio = isLikelyProgressiveAudioMp4(audio);
+        // Separate YouTube-style MP4 video/audio renditions must both be staged
+        // through Android TLS before FFmpegKit sees them; this FFmpeg build has
+        // HTTPS disabled and cannot fetch either signed CDN URL itself.
+        if (stageVideo && (audio.isEmpty() || stageAudio)) {
             File stagingDir = new File(app.getCacheDir(), "history_downloads");
             if (!stagingDir.exists() && !stagingDir.mkdirs()) {
                 callback.onFinished(false, "تعذر تجهيز مساحة التنزيل");
                 return;
             }
-            File staged = new File(stagingDir, "source_" + System.nanoTime() + ".mp4");
+            File stagedVideo = stageVideo
+                    ? new File(stagingDir, "video_" + System.nanoTime() + ".mp4") : null;
+            File stagedAudio = stageAudio
+                    ? new File(stagingDir, "audio_" + System.nanoTime() + ".m4a") : null;
             new Thread(() -> {
                 try {
-                    okhttp3.Request.Builder request = new okhttp3.Request.Builder().url(video).get();
-                    if (headers != null) {
-                        for (Map.Entry<String, String> header : headers.entrySet()) {
-                            if (header.getKey() == null || header.getValue() == null) continue;
-                            String key = header.getKey().trim();
-                            String value = header.getValue();
-                            if (value.contains("\\r") || value.contains("\\n")) continue;
-                            if (key.equalsIgnoreCase("user-agent") || key.equalsIgnoreCase("referer")
-                                    || key.equalsIgnoreCase("origin") || key.equalsIgnoreCase("cookie")
-                                    || key.equalsIgnoreCase("authorization") || key.equalsIgnoreCase("accept")
-                                    || key.equalsIgnoreCase("accept-language")) {
-                                request.header(key, value);
-                            }
-                        }
-                    }
-                    okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
-                            .followRedirects(true).followSslRedirects(true)
-                            .retryOnConnectionFailure(true).build();
-                    try (okhttp3.Response response = client.newCall(request.build()).execute()) {
-                        if (!response.isSuccessful() || response.body() == null) {
-                            throw new java.io.IOException("HTTP " + response.code());
-                        }
-                        try (InputStream in = response.body().byteStream();
-                             OutputStream out = new java.io.FileOutputStream(staged)) {
-                            byte[] buffer = new byte[64 * 1024];
-                            int count;
-                            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                            out.flush();
-                        }
-                    }
-                    if (!staged.isFile() || staged.length() < 1024) {
-                        throw new java.io.IOException("ملف الفيديو المستلم غير مكتمل");
-                    }
-                    download(app, staged.getAbsolutePath(), "", title, null,
+                    if (stagedVideo != null) stageHttpMedia(video, headers, stagedVideo);
+                    if (stagedAudio != null) stageHttpMedia(audio, headers, stagedAudio);
+                    String localVideo = stagedVideo == null ? video : stagedVideo.getAbsolutePath();
+                    String localAudio = stagedAudio == null ? audio : stagedAudio.getAbsolutePath();
+                    download(app, localVideo, localAudio, title, null,
                             asMp3, maxDurationSeconds, (success, message) -> {
-                                staged.delete();
+                                if (stagedVideo != null) stagedVideo.delete();
+                                if (stagedAudio != null) stagedAudio.delete();
                                 callback.onFinished(success, message);
                             });
                 } catch (Exception error) {
-                    staged.delete();
-                    callback.onFinished(false, "تعذر جلب ملف HTTPS قبل التحويل: "
+                    if (stagedVideo != null) stagedVideo.delete();
+                    if (stagedAudio != null) stagedAudio.delete();
+                    callback.onFinished(false, "تعذر جلب مسارات الوسائط قبل التحويل: "
                             + safeMessage(error));
                 }
             }, "Receiver-MP4-HTTPS").start();
@@ -297,6 +278,54 @@ public final class HistoryMediaDownloader {
         safe = safe.replaceAll("[\\r\\n]+", " | ").trim();
         if (safe.length() > 700) safe = safe.substring(Math.max(0, safe.length() - 700));
         return safe;
+    }
+
+    private static boolean isLikelyProgressiveAudioMp4(String value) {
+        if (value == null || value.isEmpty()) return false;
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if (!(lower.startsWith("http://") || lower.startsWith("https://"))) return false;
+        return lower.contains("mime_type=audio_mp4")
+                || lower.contains("mime=audio%2fmp4")
+                || lower.contains("mime=audio/mp4")
+                || lower.matches(".*\\.m4a(?:[?#].*)?$")
+                || lower.matches(".*\\.mp4(?:[?#].*)?$");
+    }
+
+    private static void stageHttpMedia(String url, Map<String, String> headers, File target)
+            throws Exception {
+        okhttp3.Request.Builder request = new okhttp3.Request.Builder().url(url).get();
+        if (headers != null) {
+            for (Map.Entry<String, String> header : headers.entrySet()) {
+                if (header.getKey() == null || header.getValue() == null) continue;
+                String key = header.getKey().trim();
+                String value = header.getValue();
+                if (value.contains("\\r") || value.contains("\\n")) continue;
+                if (key.equalsIgnoreCase("user-agent") || key.equalsIgnoreCase("referer")
+                        || key.equalsIgnoreCase("origin") || key.equalsIgnoreCase("cookie")
+                        || key.equalsIgnoreCase("authorization") || key.equalsIgnoreCase("accept")
+                        || key.equalsIgnoreCase("accept-language")) {
+                    request.header(key, value);
+                }
+            }
+        }
+        okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
+                .followRedirects(true).followSslRedirects(true)
+                .retryOnConnectionFailure(true).build();
+        try (okhttp3.Response response = client.newCall(request.build()).execute()) {
+            if (!response.isSuccessful() || response.body() == null) {
+                throw new java.io.IOException("HTTP " + response.code());
+            }
+            try (InputStream in = response.body().byteStream();
+                 OutputStream out = new java.io.FileOutputStream(target)) {
+                byte[] buffer = new byte[64 * 1024];
+                int count;
+                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                out.flush();
+            }
+        }
+        if (!target.isFile() || target.length() < 1024) {
+            throw new java.io.IOException("ملف الوسائط المستلم غير مكتمل");
+        }
     }
 
     private static boolean isLikelyProgressiveMp4(String value) {
