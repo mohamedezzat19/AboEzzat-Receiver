@@ -48,7 +48,9 @@ public final class HistoryMediaDownloader {
         // Separate YouTube-style MP4 video/audio renditions must both be staged
         // through Android TLS before FFmpegKit sees them; this FFmpeg build has
         // HTTPS disabled and cannot fetch either signed CDN URL itself.
-        if (stageVideo && (audio.isEmpty() || stageAudio)) {
+        if ((stageVideo || stageAudio)
+                && (video.isEmpty() || stageVideo)
+                && (audio.isEmpty() || stageAudio)) {
             File stagingDir = new File(app.getCacheDir(), "history_downloads");
             if (!stagingDir.exists() && !stagingDir.mkdirs()) {
                 callback.onFinished(false, "تعذر تجهيز مساحة التنزيل");
@@ -293,8 +295,9 @@ public final class HistoryMediaDownloader {
         return lower.contains("mime_type=audio_mp4")
                 || lower.contains("mime=audio%2fmp4")
                 || lower.contains("mime=audio/mp4")
-                || lower.matches(".*\\.m4a(?:[?#].*)?$")
-                || lower.matches(".*\\.mp4(?:[?#].*)?$");
+                || lower.contains("mime_type=audio_webm")
+                || lower.contains("mime=audio%2fwebm")
+                || lower.matches(".*\\.(m4a|mp4|webm|aac|opus|mp3)(?:[?#].*)?$");
     }
 
     private static void stageHttpMedia(String url, Map<String, String> headers, File target,
@@ -347,7 +350,9 @@ public final class HistoryMediaDownloader {
         return lower.contains("mime_type=video_mp4")
                 || lower.contains("mime=video%2fmp4")
                 || lower.contains("mime=video/mp4")
-                || lower.matches(".*\\.mp4(?:[?#].*)?$");
+                || lower.contains("mime_type=video_webm")
+                || lower.contains("mime=video%2fwebm")
+                || lower.matches(".*\\.(mp4|m4v|webm|mov|mkv)(?:[?#].*)?$");
     }
 
     private static String inputArgs(String url, String headers) {
