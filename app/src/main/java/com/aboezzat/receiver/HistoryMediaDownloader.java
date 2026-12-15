@@ -302,6 +302,7 @@ public final class HistoryMediaDownloader {
     private static boolean isLikelyProgressiveMp4(String value) {
         if (value == null || value.isEmpty()) return false;
         String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if (!(lower.startsWith("http://") || lower.startsWith("https://"))) return false;
         return lower.contains("mime_type=video_mp4")
                 || lower.contains("mime=video%2fmp4")
                 || lower.contains("mime=video/mp4")
