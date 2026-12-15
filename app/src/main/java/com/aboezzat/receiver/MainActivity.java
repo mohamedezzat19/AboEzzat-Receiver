@@ -8390,6 +8390,122 @@ public class MainActivity extends Activity {
         });
     }
 
+    private void startSharedDownloadWithProgress(String videoUrl, String audioUrl,
+            String title, java.util.Map<String, String> headers, boolean asMp3) {
+        final int navy = Color.rgb(8, 19, 34);
+        final int panel = Color.rgb(18, 39, 62);
+        final int gold = Color.rgb(226, 183, 91);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(22), dp(18), dp(22), dp(12));
+        root.setBackgroundColor(navy);
+
+        TextView headline = new TextView(this);
+        headline.setText(asMp3 ? "جاري تجهيز ملف MP3" : "جاري تنزيل الفيديو");
+        headline.setTextColor(Color.WHITE);
+        headline.setTextSize(19);
+        headline.setGravity(Gravity.RIGHT);
+        root.addView(headline);
+
+        TextView status = new TextView(this);
+        status.setText("جاري الاتصال بالمصدر وتجهيز التنزيل...");
+        status.setTextColor(Color.rgb(202, 215, 228));
+        status.setTextSize(14);
+        status.setGravity(Gravity.RIGHT);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        statusParams.topMargin = dp(12);
+        root.addView(status, statusParams);
+
+        ProgressBar progressBar = new ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(1000);
+        progressBar.setIndeterminate(true);
+        if (Build.VERSION.SDK_INT >= 21) progressBar.setProgressTintList(
+                android.content.res.ColorStateList.valueOf(gold));
+        LinearLayout.LayoutParams barParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(9));
+        barParams.topMargin = dp(16);
+        root.addView(progressBar, barParams);
+
+        TextView details = new TextView(this);
+        details.setText("جارٍ حساب الحجم والوقت المتبقي...");
+        details.setTextColor(Color.rgb(175, 193, 211));
+        details.setTextSize(12);
+        details.setGravity(Gravity.RIGHT);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        detailParams.topMargin = dp(10);
+        root.addView(details, detailParams);
+
+        android.graphics.drawable.GradientDrawable bg =
+                new android.graphics.drawable.GradientDrawable();
+        bg.setColor(panel);
+        bg.setCornerRadius(dp(18));
+        root.setBackground(bg);
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("AboAdam · مدير التنزيلات")
+                .setView(root)
+                .setCancelable(false)
+                .create();
+        dialog.show();
+        final long startedAt = android.os.SystemClock.elapsedRealtime();
+        final Handler timerHandler = new Handler(Looper.getMainLooper());
+        final Runnable timer = new Runnable() {
+            @Override public void run() {
+                if (!dialog.isShowing()) return;
+                long seconds = (android.os.SystemClock.elapsedRealtime() - startedAt) / 1000L;
+                details.setText("الوقت المنقضي: " + String.format(java.util.Locale.US,
+                        "%02d:%02d", seconds / 60L, seconds % 60L));
+                timerHandler.postDelayed(this, 1000L);
+            }
+        };
+        timerHandler.post(timer);
+
+        HistoryMediaDownloader.download(this, videoUrl, audioUrl, title, headers, asMp3,
+                new HistoryMediaDownloader.Callback() {
+            @Override public void onProgress(String phase, long currentBytes, long totalBytes) {
+                runOnUiThread(() -> {
+                    if (!dialog.isShowing()) return;
+                    status.setText(phase == null ? "جاري التنزيل..." : phase);
+                    if (totalBytes > 0L && currentBytes >= 0L) {
+                        progressBar.setIndeterminate(false);
+                        int percent = (int) Math.min(1000L,
+                                Math.max(0L, currentBytes * 1000L / totalBytes));
+                        progressBar.setProgress(percent);
+                        details.setText(String.format(java.util.Locale.US, "%.1f%%  ·  %s / %s",
+                                percent / 10.0, formatDownloadBytes(currentBytes),
+                                formatDownloadBytes(totalBytes)));
+                    } else {
+                        progressBar.setIndeterminate(true);
+                    }
+                });
+            }
+
+            @Override public void onFinished(boolean success, String message) {
+                runOnUiThread(() -> {
+                    timerHandler.removeCallbacks(timer);
+                    if (dialog.isShowing()) dialog.dismiss();
+                    if (!isFinishing() && !isDestroyed()) {
+                        Toast.makeText(MainActivity.this, message,
+                                success ? Toast.LENGTH_LONG : Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private String formatDownloadBytes(long bytes) {
+        if (bytes < 0L) return "—";
+        if (bytes < 1024L) return bytes + " B";
+        double value = bytes / 1024.0;
+        if (value < 1024.0) return String.format(java.util.Locale.US, "%.1f KB", value);
+        value /= 1024.0;
+        if (value < 1024.0) return String.format(java.util.Locale.US, "%.1f MB", value);
+        return String.format(java.util.Locale.US, "%.2f GB", value / 1024.0);
+    }
+
     private void showSharedMediaOptionsDialog(String videoUrl, String audioUrl, String platform,
             String title, java.util.Map<String, String> requestHeaders, String pageUrl) {
         if (isFinishing() || isDestroyed() || !isHttpUrl(videoUrl)) return;
@@ -8416,14 +8532,10 @@ public class MainActivity extends Activity {
 
         Runnable[] actions = new Runnable[] {
                 () -> queueIncomingMedia(videoUrl, audioUrl, requestHeaders, pageUrl),
-                () -> HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
-                        title, requestHeaders, false, (ok, message) ->
-                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                        message, Toast.LENGTH_LONG).show())),
-                () -> HistoryMediaDownloader.download(MainActivity.this, videoUrl, audioUrl,
-                        title, requestHeaders, true, (ok, message) ->
-                                runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                        message, Toast.LENGTH_LONG).show())),
+                () -> startSharedDownloadWithProgress(videoUrl, audioUrl, title,
+                        requestHeaders, false),
+                () -> startSharedDownloadWithProgress(videoUrl, audioUrl, title,
+                        requestHeaders, true),
                 () -> {
                     pendingBrowserUrl = pageUrl;
                     openTvBrowser();
