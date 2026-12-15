@@ -117,12 +117,20 @@ public final class FastMediaExtractor {
         }
         CLIENT.newCall(request).enqueue(new Callback() {
             @Override public void onFailure(Call call, IOException e) {
-                error(callback, "فشل الاتصال: " + (e.getMessage() == null ? "خطأ شبكة" : e.getMessage()));
+                if ("Facebook".equals(platform)) {
+                    tryFacebookFallback(url, cookies, callback, 0);
+                } else {
+                    error(callback, "فشل الاتصال: " + (e.getMessage() == null ? "خطأ شبكة" : e.getMessage()));
+                }
             }
             @Override public void onResponse(Call call, Response response) {
                 try (Response closeable = response) {
                     if (!closeable.isSuccessful() || closeable.body() == null) {
-                        error(callback, "الرابط غير متاح أو قد يتطلب تسجيل الدخول");
+                        if ("Facebook".equals(platform)) {
+                            tryFacebookFallback(url, cookies, callback, 0);
+                        } else {
+                            error(callback, "الرابط غير متاح أو قد يتطلب تسجيل الدخول");
+                        }
                         return;
                     }
                     String contentType = closeable.header("Content-Type", "").toLowerCase(Locale.ROOT);
@@ -160,14 +168,94 @@ public final class FastMediaExtractor {
                     // contain unrelated previews/ads, which caused the wrong short clip to play.
                     media = clean(media);
                     if (!isHttp(media)) {
-                        error(callback, "لم يتم العثور على رابط فيديو مباشر صالح");
+                        if ("Facebook".equals(platform)) {
+                            tryFacebookFallback(url, cookies, callback, 0);
+                        } else {
+                            error(callback, "لم يتم العثور على رابط فيديو مباشر صالح");
+                        }
                         return;
                     }
                     final String result = media;
                     final String audioResult = isHttp(audio) ? audio : "";
                     MAIN.post(() -> callback.onSuccess(result, audioResult, platform));
                 } catch (Exception e) {
-                    error(callback, "تعذر تحليل بيانات الفيديو");
+                    if ("Facebook".equals(platform)) {
+                        tryFacebookFallback(url, cookies, callback, 0);
+                    } else {
+                        error(callback, "تعذر تحليل بيانات الفيديو");
+                    }
+                }
+            }
+        });
+    }
+
+    /**
+     * Facebook share/r links often return a shell/login-oriented desktop page
+     * instead of the Reel payload. Retry the same share token through the
+     * mobile and mbasic hosts, preserving the caller's WebView cookies.
+     * These are ordinary public-page requests; no login or DRM is bypassed.
+     */
+    private static void tryFacebookFallback(String originalUrl, String cookies,
+                                            ExtractorCallback callback, int attempt) {
+        final String[] hosts = {"m.facebook.com", "mbasic.facebook.com"};
+        if (attempt >= hosts.length) {
+            error(callback, "فيسبوك أعاد صفحة بدون رابط فيديو عام؛ قد يحتاج المنشور إلى تسجيل دخول أو صلاحية مشاهدة");
+            return;
+        }
+        final String fallbackUrl;
+        try {
+            fallbackUrl = Uri.parse(originalUrl).buildUpon()
+                    .authority(hosts[attempt]).build().toString();
+        } catch (Exception ex) {
+            error(callback, "تعذر تجهيز رابط Facebook البديل");
+            return;
+        }
+        Request.Builder builder = new Request.Builder().url(fallbackUrl)
+                .header("User-Agent", MOBILE_UA)
+                .header("Referer", originalUrl)
+                .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                .header("Accept-Language", "en-US,en;q=0.8")
+                .get();
+        if (cookies != null && !cookies.trim().isEmpty()) {
+            builder.header("Cookie", cookies);
+        }
+        CLIENT.newCall(builder.build()).enqueue(new Callback() {
+            @Override public void onFailure(Call call, IOException e) {
+                tryFacebookFallback(originalUrl, cookies, callback, attempt + 1);
+            }
+
+            @Override public void onResponse(Call call, Response response) {
+                try (Response closeable = response) {
+                    if (!closeable.isSuccessful() || closeable.body() == null) {
+                        tryFacebookFallback(originalUrl, cookies, callback, attempt + 1);
+                        return;
+                    }
+                    String contentType = closeable.header("Content-Type", "").toLowerCase(Locale.ROOT);
+                    String resolvedUrl = closeable.request().url().toString();
+                    if (contentType.startsWith("video/") || contentType.contains("mpegurl")
+                            || contentType.contains("dash+xml")
+                            || contentType.contains("vnd.apple.mpegurl")) {
+                        MAIN.post(() -> callback.onSuccess(resolvedUrl, "", "Facebook"));
+                        return;
+                    }
+                    boolean pageLike = contentType.isEmpty() || contentType.contains("text/html")
+                            || contentType.contains("application/xhtml")
+                            || contentType.contains("application/json")
+                            || contentType.contains("text/plain") || contentType.contains("javascript");
+                    if (!pageLike) {
+                        tryFacebookFallback(originalUrl, cookies, callback, attempt + 1);
+                        return;
+                    }
+                    String html = readBodyLimited(closeable.body().byteStream(), 4 * 1024 * 1024);
+                    String media = clean(findBestMedia(html, "Facebook", resolvedUrl));
+                    String audio = clean(findBestAudio(html));
+                    if (!isHttp(media)) {
+                        tryFacebookFallback(originalUrl, cookies, callback, attempt + 1);
+                        return;
+                    }
+                    MAIN.post(() -> callback.onSuccess(media, isHttp(audio) ? audio : "", "Facebook"));
+                } catch (Exception ex) {
+                    tryFacebookFallback(originalUrl, cookies, callback, attempt + 1);
                 }
             }
         });
