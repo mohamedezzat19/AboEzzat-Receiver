@@ -38,6 +38,65 @@ public final class HistoryMediaDownloader {
         final Context app = context.getApplicationContext();
         final String video = videoUrl == null ? "" : videoUrl.trim();
         final String audio = audioUrl == null ? "" : audioUrl.trim();
+
+        // FFmpegKit's bundled build has no HTTPS protocol. Stage direct MP4
+        // sources with Android's TLS-capable OkHttp stack before handing the
+        // local file to FFmpegKit. This also preserves the source audio for MP3.
+        if (isLikelyProgressiveMp4(video) && audio.isEmpty()) {
+            File stagingDir = new File(app.getCacheDir(), "history_downloads");
+            if (!stagingDir.exists() && !stagingDir.mkdirs()) {
+                callback.onFinished(false, "تعذر تجهيز مساحة التنزيل");
+                return;
+            }
+            File staged = new File(stagingDir, "source_" + System.nanoTime() + ".mp4");
+            new Thread(() -> {
+                try {
+                    okhttp3.Request.Builder request = new okhttp3.Request.Builder().url(video).get();
+                    if (headers != null) {
+                        for (Map.Entry<String, String> header : headers.entrySet()) {
+                            if (header.getKey() == null || header.getValue() == null) continue;
+                            String key = header.getKey().trim();
+                            String value = header.getValue();
+                            if (value.contains("\\r") || value.contains("\\n")) continue;
+                            if (key.equalsIgnoreCase("user-agent") || key.equalsIgnoreCase("referer")
+                                    || key.equalsIgnoreCase("origin") || key.equalsIgnoreCase("cookie")
+                                    || key.equalsIgnoreCase("authorization") || key.equalsIgnoreCase("accept")
+                                    || key.equalsIgnoreCase("accept-language")) {
+                                request.header(key, value);
+                            }
+                        }
+                    }
+                    okhttp3.OkHttpClient client = new okhttp3.OkHttpClient.Builder()
+                            .followRedirects(true).followSslRedirects(true)
+                            .retryOnConnectionFailure(true).build();
+                    try (okhttp3.Response response = client.newCall(request.build()).execute()) {
+                        if (!response.isSuccessful() || response.body() == null) {
+                            throw new java.io.IOException("HTTP " + response.code());
+                        }
+                        try (InputStream in = response.body().byteStream();
+                             OutputStream out = new java.io.FileOutputStream(staged)) {
+                            byte[] buffer = new byte[64 * 1024];
+                            int count;
+                            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
+                            out.flush();
+                        }
+                    }
+                    if (!staged.isFile() || staged.length() < 1024) {
+                        throw new java.io.IOException("ملف الفيديو المستلم غير مكتمل");
+                    }
+                    download(app, staged.getAbsolutePath(), "", title, null,
+                            asMp3, maxDurationSeconds, (success, message) -> {
+                                staged.delete();
+                                callback.onFinished(success, message);
+                            });
+                } catch (Exception error) {
+                    staged.delete();
+                    callback.onFinished(false, "تعذر جلب ملف HTTPS قبل التحويل: "
+                            + safeMessage(error));
+                }
+            }, "Receiver-MP4-HTTPS").start();
+            return;
+        }
         if (video.isEmpty() && audio.isEmpty()) {
             callback.onFinished(false, "الرابط غير متاح للتنزيل");
             return;
@@ -98,14 +157,14 @@ public final class HistoryMediaDownloader {
                     fallback = "-y " + inputArgs(video, headerBlock)
                             + " " + inputArgs(audio, headerBlock)
                             + durationArgs(maxDurationSeconds)
-                            + " -map 0:v:0 -map 1:a:0 -c:v libx264 -preset veryfast -crf 23"
+                            + " -map 0:v:0 -map 1:a:0 -c:v libopenh264 -b:v 4M"
                             + " -c:a aac -b:a 192k -shortest -movflags +faststart "
                             + quote(output.getAbsolutePath());
                 } else {
                     String source = !video.isEmpty() ? video : audio;
                     fallback = "-y " + inputArgs(source, headerBlock)
                             + durationArgs(maxDurationSeconds)
-                            + " -map 0:v? -map 0:a? -c:v libx264 -preset veryfast -crf 23"
+                            + " -map 0:v? -map 0:a? -c:v libopenh264 -b:v 4M"
                             + " -c:a aac -b:a 192k -movflags +faststart "
                             + quote(output.getAbsolutePath());
                 }
@@ -174,7 +233,7 @@ public final class HistoryMediaDownloader {
                     : (!videoUrl.isEmpty() ? videoUrl : audioUrl);
             entry.put("time", System.currentTimeMillis());
             entry.put("phase", asMp3 ? "تنزيل الصوت / FFmpeg" : "تنزيل الفيديو / FFmpeg");
-            entry.put("requested_url", requested == null ? "" : requested);
+            entry.put("requested_url", requested == null ? "" : sanitizeDiagnostic(requested));
             entry.put("resolved_url", "");
             StringBuilder reason = new StringBuilder(message == null ? "فشل التنزيل" : message);
             if (primary != null) appendSessionFailure(reason, "المحاولة الأساسية", primary);
@@ -238,6 +297,15 @@ public final class HistoryMediaDownloader {
         safe = safe.replaceAll("[\\r\\n]+", " | ").trim();
         if (safe.length() > 700) safe = safe.substring(Math.max(0, safe.length() - 700));
         return safe;
+    }
+
+    private static boolean isLikelyProgressiveMp4(String value) {
+        if (value == null || value.isEmpty()) return false;
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("mime_type=video_mp4")
+                || lower.contains("mime=video%2fmp4")
+                || lower.contains("mime=video/mp4")
+                || lower.matches(".*\\\\.mp4(?:[?#].*)?$");
     }
 
     private static String inputArgs(String url, String headers) {
