@@ -309,6 +309,9 @@ public class MainActivity extends Activity {
     private String pendingBrowserUrl = "";
     private volatile boolean fallbackStreamCaptured = false;
     private volatile String fallbackPageUrl = "";
+    // When page extraction fails, let the internal browser hand its first
+    // public media request back to the shared-download flow.
+    private volatile boolean sharedBrowserCaptureMode = false;
     private final Handler backPressHandler = new Handler(Looper.getMainLooper());
     private boolean backPressedOnceInBrowser = false;
     private final Runnable resetBrowserBackPress = () -> backPressedOnceInBrowser = false;
@@ -7970,10 +7973,42 @@ public class MainActivity extends Activity {
                     if (!candidate.isEmpty() && isDirectStreamUrl(candidate) && !isImageUrl(candidate)
                             && !tvBrowserMode && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
                         fallbackStreamCaptured = true;
+                        final boolean forSharedDownload = sharedBrowserCaptureMode;
+                        if (forSharedDownload) sharedBrowserCaptureMode = false;
+                        final java.util.Map<String, String> capturedHeaders = new java.util.LinkedHashMap<>();
+                        try {
+                            java.util.Map<String, String> requestHeaders = request == null
+                                    ? null : request.getRequestHeaders();
+                            if (requestHeaders != null) {
+                                for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                                    String key = entry.getKey();
+                                    String value = entry.getValue();
+                                    if (key != null && value != null && value.length() <= 8192
+                                            && !value.contains("\\r") && !value.contains("\\n")) {
+                                        String lower = key.toLowerCase(Locale.ROOT);
+                                        if ("user-agent".equals(lower) || "referer".equals(lower)
+                                                || "origin".equals(lower) || "accept".equals(lower)
+                                                || "accept-language".equals(lower) || "cookie".equals(lower)) {
+                                            capturedHeaders.put(key, value);
+                                        }
+                                    }
+                                }
+                            }
+                        } catch (Exception ignored) { }
+                        if (!capturedHeaders.containsKey("Referer")
+                                && !capturedHeaders.containsKey("referer")) {
+                            capturedHeaders.put("Referer", fallbackPageUrl);
+                        }
                         runOnUiThread(() -> {
-                            if (fallbackWebView != null
-                                    && fallbackWebView.getVisibility() == View.VISIBLE
-                                    && isDirectStreamUrl(candidate)) {
+                            if (fallbackWebView == null
+                                    || fallbackWebView.getVisibility() != View.VISIBLE
+                                    || !isDirectStreamUrl(candidate)) return;
+                            if (forSharedDownload) {
+                                String title = historyTitleForUrl(fallbackPageUrl);
+                                Log.i(TAG, "Captured public media request for shared download flow");
+                                showSharedMediaOptionsDialog(candidate, null, "متصفح Receiver",
+                                        title, capturedHeaders, fallbackPageUrl);
+                            } else {
                                 Log.i(TAG, "Captured public media request from fallback page");
                                 extractionStatus = "stream_captured";
                                 persistExtractionState();
@@ -8757,8 +8792,13 @@ public class MainActivity extends Activity {
                         + "\nيمكنك فتح الصفحة في متصفح Receiver أو تجربة رابط آخر. "
                         + "المحتوى المحمي أو الذي يتطلب تسجيل دخول قد لا يكون متاحًا.")
                 .setPositiveButton("فتح الصفحة في المتصفح", (dialog, which) -> {
+                    sharedBrowserCaptureMode = true;
+                    fallbackStreamCaptured = false;
                     pendingBrowserUrl = pageUrl;
                     openTvBrowser();
+                    Toast.makeText(this,
+                            "شغّل الفيديو داخل الصفحة؛ Receiver هيلتقط طلب الوسائط المتاح",
+                            Toast.LENGTH_LONG).show();
                 })
                 .setNegativeButton("إغلاق", null)
                 .show();
