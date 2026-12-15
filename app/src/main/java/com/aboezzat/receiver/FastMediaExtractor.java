@@ -40,6 +40,14 @@ public final class FastMediaExtractor {
     private static final Pattern CONTENT = Pattern.compile("content\\s*=\\s*['\\\"]([^'\\\"]*)['\\\"]", Pattern.CASE_INSENSITIVE);
     private static final Pattern JSON_VIDEO = Pattern.compile("['\\\"](browser_native_hd_url|browser_native_sd_url|playable_url_quality_hd|playable_url|playAddr|play_addr|downloadAddr|video_url|video_url_https|playbackUrl|hlsUrl|manifestUrl)['\\\"]\\s*:\\s*['\\\"]((?:\\\\.|[^'\\\"])*)['\\\"]", Pattern.CASE_INSENSITIVE);
     private static final Pattern JSON_AUDIO = Pattern.compile("\"(?:audio_url|audio_url_https|audioUrl|audioOnlyUrl|audio_play_url|audio_stream_url)\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"", Pattern.CASE_INSENSITIVE);
+    // Generic HTML5 and schema.org fallbacks cover many sites that do not expose
+    // the same social-platform JSON field names.
+    private static final Pattern HTML_VIDEO_SOURCE = Pattern.compile(
+            "<(?:video|source)\\b[^>]*?\\b(?:src|data-src)\\s*=\\s*['\\\"]([^'\\\"]+)['\\\"]",
+            Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+    private static final Pattern JSON_LD_CONTENT_URL = Pattern.compile(
+            "['\\\"](?:contentUrl|content_url|video_url|videoUrl)['\\\"]\\s*:\\s*['\\\"]((?:\\\\.|[^'\\\"])*)['\\\"]",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern MP4 = Pattern.compile("https?:\\\\?/\\\\?/[^\\\"'\\s<>]+?\\.(?:mp4|m3u8|mpd|webm)(?:[^\\\"'\\s<>]*)?", Pattern.CASE_INSENSITIVE);
 
     private FastMediaExtractor() {}
@@ -118,7 +126,7 @@ public final class FastMediaExtractor {
                         error(callback, "صفحة المصدر فارغة أو أكبر من الحد المسموح للتحليل");
                         return;
                     }
-                    String media = findBestMedia(html, platform);
+                    String media = findBestMedia(html, platform, resolvedUrl);
                     String audio = findBestAudio(html);
                     // Do not accept the first arbitrary .mp4 in the page: social pages can
                     // contain unrelated previews/ads, which caused the wrong short clip to play.
@@ -147,6 +155,17 @@ public final class FastMediaExtractor {
             if (host.equals("instagram.com") || host.endsWith(".instagram.com")) return "Instagram";
             if (host.equals("tiktok.com") || host.endsWith(".tiktok.com")) return "TikTok";
             if (host.equals("x.com") || host.endsWith(".x.com") || host.equals("twitter.com") || host.endsWith(".twitter.com")) return "X";
+            if (host.equals("youtu.be") || host.equals("youtube.com") || host.endsWith(".youtube.com")) return "YouTube";
+            if (host.equals("vimeo.com") || host.endsWith(".vimeo.com")) return "Vimeo";
+            if (host.equals("dailymotion.com") || host.endsWith(".dailymotion.com")
+                    || host.equals("dai.ly")) return "Dailymotion";
+            if (host.equals("reddit.com") || host.endsWith(".reddit.com")
+                    || host.equals("redd.it")) return "Reddit";
+            if (host.equals("twitch.tv") || host.endsWith(".twitch.tv")) return "Twitch";
+            if (host.equals("pinterest.com") || host.endsWith(".pinterest.com")
+                    || host.equals("pin.it")) return "Pinterest";
+            if (host.equals("snapchat.com") || host.endsWith(".snapchat.com")) return "Snapchat";
+            if (host.equals("soundcloud.com") || host.endsWith(".soundcloud.com")) return "SoundCloud";
         } catch (Exception ignored) {}
         return "Web";
     }
@@ -160,7 +179,7 @@ public final class FastMediaExtractor {
      * metadata URL won immediately, even when the page also exposed a better
      * quality-specific playback URL in its JSON payload.
      */
-    private static String findBestMedia(String html, String platform) {
+    private static String findBestMedia(String html, String platform, String pageUrl) {
         String bestValue = null;
         int bestScore = Integer.MIN_VALUE;
 
@@ -208,7 +227,36 @@ public final class FastMediaExtractor {
                 bestValue = value;
             }
         }
+        // Some sites expose only HTML5 video/source tags or schema.org JSON-LD.
+        // Use these only after platform-specific metadata/JSON candidates.
+        if (bestValue == null) {
+            bestValue = findHtml5OrJsonLdMedia(html, pageUrl);
+        }
         return bestValue;
+    }
+
+    private static String findHtml5OrJsonLdMedia(String html, String pageUrl) {
+        Matcher jsonLd = JSON_LD_CONTENT_URL.matcher(html);
+        while (jsonLd.find()) {
+            String candidate = resolveMediaUrl(clean(jsonLd.group(1)), pageUrl);
+            if (isHttp(candidate) && !isPreviewUrl(candidate)) return candidate;
+        }
+        Matcher htmlSource = HTML_VIDEO_SOURCE.matcher(html);
+        while (htmlSource.find()) {
+            String candidate = resolveMediaUrl(clean(htmlSource.group(1)), pageUrl);
+            if (isHttp(candidate) && !isPreviewUrl(candidate)) return candidate;
+        }
+        return null;
+    }
+
+    private static String resolveMediaUrl(String candidate, String pageUrl) {
+        if (candidate == null || candidate.isEmpty()) return null;
+        if (isHttp(candidate)) return candidate;
+        try {
+            return Uri.parse(pageUrl).resolve(candidate).toString();
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     /** Find an explicitly named audio rendition in embedded page data. */
