@@ -8726,7 +8726,16 @@ public class MainActivity extends Activity {
         // Social/CDN links (TikTok, Instagram, Facebook, X, Threads, etc.)
         // may expire shortly after extraction. Resolve the page again only when
         // the user starts a download, instead of reusing the old signed URL.
-        String cookies = headers == null ? "" : headers.get("Cookie");
+        String cookies = "";
+        if (headers != null) {
+            for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey() != null && "cookie".equalsIgnoreCase(entry.getKey())
+                        && entry.getValue() != null) {
+                    cookies = entry.getValue();
+                    break;
+                }
+            }
+        }
         FastMediaExtractor.extractDirectMedia(pageUrl, cookies,
                 new FastMediaExtractor.ExtractorCallback() {
             @Override public void onSuccess(String freshVideoUrl, String freshAudioUrl,
