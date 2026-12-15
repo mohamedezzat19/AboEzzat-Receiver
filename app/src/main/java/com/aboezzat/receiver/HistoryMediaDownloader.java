@@ -110,15 +110,17 @@ public final class HistoryMediaDownloader {
                             + quote(output.getAbsolutePath());
                 }
                 FFmpegKit.executeAsync(fallback, retry -> finishDownload(
-                        app, output, base + extension, asMp3, retry, callback));
+                        app, output, base + extension, asMp3, retry, session, video, audio, callback));
                 return;
             }
-            finishDownload(app, output, base + extension, asMp3, session, callback);
+            finishDownload(app, output, base + extension, asMp3, session, null, video, audio, callback);
         });
     }
 
     private static void finishDownload(Context app, File output, String fileName, boolean asMp3,
-                                       com.arthenica.ffmpegkit.FFmpegSession session, Callback callback) {
+                                       com.arthenica.ffmpegkit.FFmpegSession session,
+                                       com.arthenica.ffmpegkit.FFmpegSession primarySession,
+                                       String videoUrl, String audioUrl, Callback callback) {
         boolean ok = ReturnCode.isSuccess(session.getReturnCode()) && output.isFile() && output.length() > 0;
         String message;
         if (ok) {
@@ -142,10 +144,81 @@ public final class HistoryMediaDownloader {
             }
             logSessionDiagnostics("final", session);
         }
-        if (!ok) output.delete();
+        if (!ok) {
+            output.delete();
+            recordDownloadFailure(app, asMp3, videoUrl, audioUrl, message,
+                    primarySession, session);
+        }
         callback.onFinished(ok, message);
     }
 
+
+
+    /**
+     * Keep every failed video/audio download in the same Unified Diagnostics log
+     * used by playback and extraction failures. Never persist request headers.
+     */
+    private static void recordDownloadFailure(Context context, boolean asMp3,
+            String videoUrl, String audioUrl, String message,
+            com.arthenica.ffmpegkit.FFmpegSession primary,
+            com.arthenica.ffmpegkit.FFmpegSession last) {
+        try {
+            android.content.SharedPreferences prefs =
+                    context.getSharedPreferences("receiver_settings", Context.MODE_PRIVATE);
+            final String key = "failed_media_log_v1";
+            org.json.JSONArray old = new org.json.JSONArray(prefs.getString(key, "[]"));
+            org.json.JSONArray next = new org.json.JSONArray();
+            org.json.JSONObject entry = new org.json.JSONObject();
+            String requested = asMp3
+                    ? (!audioUrl.isEmpty() ? audioUrl : videoUrl)
+                    : (!videoUrl.isEmpty() ? videoUrl : audioUrl);
+            entry.put("time", System.currentTimeMillis());
+            entry.put("phase", asMp3 ? "تنزيل الصوت / FFmpeg" : "تنزيل الفيديو / FFmpeg");
+            entry.put("requested_url", requested == null ? "" : requested);
+            entry.put("resolved_url", "");
+            StringBuilder reason = new StringBuilder(message == null ? "فشل التنزيل" : message);
+            if (primary != null) appendSessionFailure(reason, "المحاولة الأساسية", primary);
+            if (last != null) appendSessionFailure(reason, "المحاولة الأخيرة", last);
+            entry.put("reason", reason.toString());
+            entry.put("incoming_intent", "download=true; engine=FFmpegKit; format="
+                    + (asMp3 ? "MP3" : "MP4")
+                    + "; video+audio=" + (!empty(videoUrl) && !empty(audioUrl)));
+            String version = "unknown";
+            try {
+                android.content.pm.PackageInfo info = context.getPackageManager()
+                        .getPackageInfo(context.getPackageName(), 0);
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    version = info.getLongVersionCode() + " (" + info.versionName + ")";
+                } else {
+                    version = info.versionCode + " (" + info.versionName + ")";
+                }
+            } catch (Exception ignored) {}
+            entry.put("version", version);
+            next.put(entry);
+            for (int i = 0; i < old.length() && next.length() < 40; i++) {
+                org.json.JSONObject item = old.optJSONObject(i);
+                if (item != null) next.put(item);
+            }
+            prefs.edit().putString(key, next.toString()).apply();
+        } catch (Exception e) {
+            android.util.Log.w("ReceiverHistoryDownload", "Could not save unified download failure", e);
+        }
+    }
+
+    private static boolean empty(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
+    private static void appendSessionFailure(StringBuilder out, String label,
+            com.arthenica.ffmpegkit.FFmpegSession session) {
+        if (session == null) return;
+        out.append("\\n").append(label).append(": exit=")
+                .append(session.getReturnCode() == null ? "unknown" : session.getReturnCode().toString());
+        String output = sanitizeDiagnostic(session.getOutput());
+        String trace = sanitizeDiagnostic(session.getFailStackTrace());
+        if (!output.isEmpty()) out.append("; output=").append(output);
+        if (!trace.isEmpty()) out.append("; trace=").append(trace);
+    }
 
     private static void logSessionDiagnostics(String stage,
             com.arthenica.ffmpegkit.FFmpegSession session) {
