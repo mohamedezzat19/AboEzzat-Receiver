@@ -599,24 +599,42 @@ public class MainActivity extends Activity {
         int port = getSharedPreferences("receiver_settings", MODE_PRIVATE)
                 .getInt("receiver_port", 8081);
         SharedPreferences tls = getSharedPreferences("ReceiverTlsDiagnostics", MODE_PRIVATE);
-        SharedPreferences state = getSharedPreferences("AboEzzatReceiverState", MODE_PRIVATE);
+        long lastTlsTime = tls.getLong("last_tls_time", 0L);
+        String tlsTime = lastTlsTime > 0L
+                ? new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                        .format(new java.util.Date(lastTlsTime)) : "غير متاح";
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
+        boolean networkConnected = false;
+        if (cm != null) {
+            for (Network network : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                if (caps != null
+                        && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                        && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                        || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))) {
+                    networkConnected = true;
+                    break;
+                }
+            }
+        }
+        String appVersion = "غير معروف";
+        try {
+            android.content.pm.PackageInfo packageInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
+            appVersion = packageInfo.versionName + " (" + packageInfo.versionCode + ")";
+        } catch (Exception ignored) { }
         StringBuilder report = new StringBuilder();
-        report.append("AboAdam Receiver - Unified Diagnostics\n")
+        report.append("AboAdam Receiver - Unified Diagnostics\\n")
                 .append("Generated: ").append(new java.text.SimpleDateFormat(
-                        "yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date())).append("\n")
+                        "yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date())).append("\\n")
+                .append("App version: ").append(appVersion).append("\\n")
                 .append("Device: ").append(android.os.Build.MANUFACTURER).append(" ")
                 .append(android.os.Build.MODEL).append(" / Android ")
-                .append(android.os.Build.VERSION.RELEASE).append("\n")
-                .append("IP: ").append(ip).append("\nPort: ").append(port).append("\n")
-                .append("\n=== TLS / Connection ===\n")
+                .append(android.os.Build.VERSION.RELEASE).append("\\n")
+                .append("IP: ").append(ip).append("\\nPort: ").append(port).append("\\n")
+                .append("Network connected: ").append(networkConnected).append("\\n")
+                .append("\\n=== TLS / Connection ===\\n")
                 .append(tls.getString("last_tls_result", "لم تُسجل محاولة TLS بعد"))
-                .append("\nTLS time: ").append(tls.getLong("last_tls_time", 0L))
-                .append("\n=== Receiver State ===\n")
-                .append("extracting=").append(state.getBoolean("extracting", false))
-                .append(", attempt=").append(state.getInt("attempt", 0))
-                .append(", status=").append(state.getString("status", "idle"))
-                .append(", mediaActive=").append(state.getBoolean("media_active", false))
-                .append(", mediaType=").append(state.getString("media_type", "none"))
+                .append("\\nTLS time: ").append(tlsTime)
                 .append("\n\n=== Failed extraction / playback / download / FFmpeg entries (")
                 .append(failures.length()).append(") ===\n");
         for (int i = 0; i < failures.length(); i++) {
