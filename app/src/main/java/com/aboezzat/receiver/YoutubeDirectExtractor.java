@@ -63,7 +63,7 @@ public final class YoutubeDirectExtractor {
 
     private YoutubeDirectExtractor() {}
 
-    private static synchronized void initialize() {
+    static synchronized void initialize() {
         if (initialized) return;
         NewPipe.init(new Downloader() {
             @Override
