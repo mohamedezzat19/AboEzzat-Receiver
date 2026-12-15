@@ -122,6 +122,79 @@ public final class NewPipeDirectExtractor {
         });
     }
 
+
+    /**
+     * Enumerate real source renditions for the download quality picker.
+     * audioOnly=true returns each available audio bitrate as a separate option.
+     */
+    public static void extractAvailableQualities(String pageUrl, boolean audioOnly,
+            YoutubeDirectExtractor.QualityCallback callback) {
+        if (callback == null) return;
+        WORKER.execute(() -> {
+            try {
+                YoutubeDirectExtractor.initialize();
+                StreamingService service = NewPipe.getServiceByUrl(pageUrl);
+                StreamInfo info = StreamInfo.getInfo(service, pageUrl);
+                List<YoutubeDirectExtractor.QualityOption> options = new ArrayList<>();
+
+                if (audioOnly) {
+                    List<AudioStream> audio = validAudio(info.getAudioStreams());
+                    audio.sort(Comparator.comparingInt(AudioStream::getAverageBitrate).reversed());
+                    for (AudioStream stream : audio) {
+                        int bitrate = stream.getAverageBitrate();
+                        String label = bitrate > 0 ? bitrate + " kbps" : "جودة صوت متاحة";
+                        options.add(new YoutubeDirectExtractor.QualityOption(
+                                stream.getContent(), null, info.getName(), label));
+                    }
+                } else if (info.getStreamType() == StreamType.LIVE_STREAM) {
+                    String live = isHttp(info.getHlsUrl()) ? info.getHlsUrl() : info.getDashMpdUrl();
+                    if (isHttp(live)) options.add(new YoutubeDirectExtractor.QualityOption(
+                            live, null, info.getName(), "بث مباشر · جودة تلقائية"));
+                } else {
+                    List<VideoStream> separate = validVideo(info.getVideoOnlyStreams());
+                    List<VideoStream> combined = validVideo(info.getVideoStreams());
+                    List<AudioStream> audio = validAudio(info.getAudioStreams());
+                    separate.sort(Comparator.comparingInt(NewPipeDirectExtractor::height).reversed()
+                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
+                    combined.sort(Comparator.comparingInt(NewPipeDirectExtractor::height).reversed()
+                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
+                    audio.sort(Comparator.comparingInt(AudioStream::getAverageBitrate).reversed());
+                    String audioUrl = !audio.isEmpty() ? audio.get(0).getContent() : null;
+                    List<VideoStream> candidates = !separate.isEmpty() && audioUrl != null
+                            ? separate : combined;
+                    java.util.HashSet<Integer> seen = new java.util.HashSet<>();
+                    for (VideoStream stream : candidates) {
+                        int h = height(stream);
+                        if (h > 0 && !seen.add(h)) continue;
+                        String resolution = stream.getResolution();
+                        if (resolution == null || resolution.trim().isEmpty()) {
+                            resolution = h > 0 ? h + "p" : "جودة متاحة";
+                        }
+                        String label = resolution + (candidates == separate
+                                ? " · صوت منفصل مرفق" : " · صوت وصورة");
+                        options.add(new YoutubeDirectExtractor.QualityOption(
+                                stream.getContent(), candidates == separate ? audioUrl : null,
+                                info.getName(), label));
+                    }
+                    if (options.isEmpty()) {
+                        String manifest = isHttp(info.getHlsUrl()) ? info.getHlsUrl() : info.getDashMpdUrl();
+                        if (isHttp(manifest)) options.add(new YoutubeDirectExtractor.QualityOption(
+                                manifest, null, info.getName(), "جودة تلقائية · HLS/DASH"));
+                    }
+                }
+                if (options.isEmpty()) throw new IOException(audioOnly
+                        ? "المصدر لم يوفر مسارات صوت منفصلة" : "المصدر لم يوفر جودات فيديو متعددة");
+                final List<YoutubeDirectExtractor.QualityOption> result = options;
+                MAIN.post(() -> callback.onSuccess(result));
+            } catch (Throwable error) {
+                String reason = error.getMessage();
+                if (reason == null || reason.trim().isEmpty()) reason = "تعذر استخراج الجودات المتاحة";
+                final String message = reason;
+                MAIN.post(() -> callback.onError(message));
+            }
+        });
+    }
+
     private static List<VideoStream> validVideo(List<VideoStream> source) {
         List<VideoStream> result = new ArrayList<>();
         if (source == null) return result;
