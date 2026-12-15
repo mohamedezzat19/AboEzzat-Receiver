@@ -185,6 +185,7 @@ public class MainActivity extends Activity {
     private TextView playerSubtitleButton;
     private boolean currentPlaybackHasVideo = false;
     private String currentPlaybackAudioUrl = "";
+    private boolean currentPlaybackAudioFallbackAttempted = false;
     private java.util.Map<String, String> currentPlaybackHeaders = java.util.Collections.emptyMap();
     private final java.util.ArrayList<String> playbackQueue = new java.util.ArrayList<>();
     private int playbackQueueIndex = -1;
@@ -10235,6 +10236,7 @@ public class MainActivity extends Activity {
     private void playContent(String mediaUrl, String audioUrl, java.util.Map<String, String> requestHeaders) {
         final String historyVideoUrl = mediaUrl;
         final String historyAudioUrl = audioUrl;
+        currentPlaybackAudioFallbackAttempted = false;
 
         if (mediaUrl != null
                 && !mediaUrl.trim().isEmpty()
@@ -10412,6 +10414,39 @@ public class MainActivity extends Activity {
                             }
                             setPlayerBufferingVisible(false);
                             String detail = getPlaybackFailureDiagnostic(error);
+                            // X/Twitter can return a malformed fragment for its separate AAC HLS
+                            // rendition. Retry the video playlist without optional audio once.
+                            String failedResponse = lastMediaHttpResponseDiagnostic == null
+                                    ? "" : lastMediaHttpResponseDiagnostic;
+                            boolean failedOnSeparateAudio = currentPlaybackAudioUrl != null
+                                    && !currentPlaybackAudioUrl.trim().isEmpty()
+                                    && failedResponse.contains("video.twimg.com")
+                                    && failedResponse.contains("/aud/");
+                            if (!currentPlaybackAudioFallbackAttempted
+                                    && failedOnSeparateAudio
+                                    && error.errorCode == androidx.media3.common.PlaybackException
+                                            .ERROR_CODE_PARSING_CONTAINER_MALFORMED
+                                    && player != null
+                                    && currentPlaybackUrl != null
+                                    && !currentPlaybackUrl.trim().isEmpty()) {
+                                currentPlaybackAudioFallbackAttempted = true;
+                                String failedAudio = currentPlaybackAudioUrl;
+                                currentPlaybackAudioUrl = "";
+                                try {
+                                    DefaultMediaSourceFactory videoOnlyFactory =
+                                            createMediaSourceFactory(currentPlaybackHeaders, currentPlaybackUrl);
+                                    player.setMediaSource(videoOnlyFactory.createMediaSource(
+                                            createPlaybackMediaItem(currentPlaybackUrl)));
+                                    player.prepare();
+                                    player.play();
+                                    playbackStatusMessage = "تعذر تحليل مسار الصوت المنفصل؛ تمت إعادة محاولة الفيديو بدونه.";
+                                    Log.w(TAG, "Retrying X/Twitter video without malformed separate audio rendition.");
+                                    return;
+                                } catch (Exception retryError) {
+                                    currentPlaybackAudioUrl = failedAudio;
+                                    Log.w(TAG, "Video-only retry after separate audio failure could not start.", retryError);
+                                }
+                            }
                             if (isTikTokLiveCdnVideoUrl(currentPlaybackUrl)
                                     && currentPlaybackUrl.toLowerCase(Locale.ROOT).contains(".flv")) {
                                 TikTokFfmpegHlsPipeline pipeline = tikTokFfmpegHlsPipeline;
