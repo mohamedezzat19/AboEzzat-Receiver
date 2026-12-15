@@ -573,6 +573,81 @@ public class MainActivity extends Activity {
         startActivity(android.content.Intent.createChooser(intent, "إرسال تقرير الفشل"));
     }
 
+    /**
+     * One diagnostics hub for extraction, downloads/FFmpeg, network/TLS,
+     * Receiver state and Web Video Caster discovery. Keep diagnostic entry
+     * points consolidated here instead of adding one menu item per subsystem.
+     */
+    private void showUnifiedDiagnostics() {
+        org.json.JSONArray failures = readFailedMediaLog();
+        File dlnaLog = new File(getCacheDir(), "dlna-diagnostics.txt");
+        String dlnaText = "لا يوجد سجل Web Video Caster حتى الآن.";
+        if (dlnaLog.isFile() && dlnaLog.length() > 0L) {
+            try (InputStream in = new java.io.FileInputStream(dlnaLog);
+                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[4096];
+                int n;
+                while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
+                dlnaText = new String(out.toByteArray(), StandardCharsets.UTF_8);
+            } catch (Exception e) {
+                dlnaText = "تعذر قراءة سجل Web Video Caster: " + e.getMessage();
+            }
+        }
+
+        String ip = getCurrentIpAddress();
+        if (ip == null || ip.trim().isEmpty()) ip = "غير معروف";
+        int port = getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                .getInt("receiver_port", 8081);
+        SharedPreferences tls = getSharedPreferences("ReceiverTlsDiagnostics", MODE_PRIVATE);
+        SharedPreferences state = getSharedPreferences("AboEzzatReceiverState", MODE_PRIVATE);
+        StringBuilder report = new StringBuilder();
+        report.append("AboAdam Receiver - Unified Diagnostics\n")
+                .append("Generated: ").append(new java.text.SimpleDateFormat(
+                        "yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date())).append("\n")
+                .append("Device: ").append(android.os.Build.MANUFACTURER).append(" ")
+                .append(android.os.Build.MODEL).append(" / Android ")
+                .append(android.os.Build.VERSION.RELEASE).append("\n")
+                .append("IP: ").append(ip).append("\nPort: ").append(port).append("\n")
+                .append("\n=== TLS / Connection ===\n")
+                .append(tls.getString("last_tls_result", "لم تُسجل محاولة TLS بعد"))
+                .append("\nTLS time: ").append(tls.getLong("last_tls_time", 0L))
+                .append("\n=== Receiver State ===\n")
+                .append("extracting=").append(state.getBoolean("extracting", false))
+                .append(", attempt=").append(state.getInt("attempt", 0))
+                .append(", status=").append(state.getString("status", "idle"))
+                .append(", mediaActive=").append(state.getBoolean("media_active", false))
+                .append(", mediaType=").append(state.getString("media_type", "none"))
+                .append("\n\n=== Failed extraction / playback / download / FFmpeg entries (")
+                .append(failures.length()).append(") ===\n");
+        for (int i = 0; i < failures.length(); i++) {
+            org.json.JSONObject item = failures.optJSONObject(i);
+            if (item != null) {
+                report.append("\n--- Entry ").append(i + 1).append(" ---\n")
+                        .append(buildFailedMediaReport(item, false)).append("\n");
+            }
+        }
+        report.append("\n=== Web Video Caster discovery log ===\n")
+                .append(dlnaText.length() > 30000 ? dlnaText.substring(dlnaText.length() - 30000) : dlnaText);
+
+        String summary = "مركز التشخيص الموحد\n"
+                + "• سجل الروابط الفاشلة والتنزيل وFFmpeg: " + failures.length() + " محاولة\n"
+                + "• Web Video Caster: " + (dlnaLog.isFile() && dlnaLog.length() > 0L
+                        ? "يوجد سجل محفوظ" : "لا يوجد سجل بعد") + "\n"
+                + "• الشبكة وTLS وحالة الريسيفر: مضافة تلقائيًا في التقرير\n\n"
+                + "كل التشخيصات والتقارير أصبحت من هنا فقط.";
+        newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة والتشخيص")
+                .setMessage(summary)
+                .setPositiveButton("مشاركة التقرير الكامل", (d, w) -> {
+                    android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                    share.setType("text/plain");
+                    share.putExtra(android.content.Intent.EXTRA_SUBJECT, "AboAdam Receiver - Unified Diagnostics");
+                    share.putExtra(android.content.Intent.EXTRA_TEXT, report.toString());
+                    startActivity(android.content.Intent.createChooser(share, "مشاركة تقرير التشخيص الموحد"));
+                })
+                .setNeutralButton("عرض محاولات الفشل", (d, w) -> showFailedMediaLog())
+                .setNegativeButton("إغلاق", null).show();
+    }
+
     private void showFailedMediaLog() {
         org.json.JSONArray entries = readFailedMediaLog();
         if (entries.length() == 0) {
@@ -937,8 +1012,6 @@ public class MainActivity extends Activity {
                 "🌐  إعدادات استخراج الفيديو",
                 "🔌  إعدادات الاستقبال والبورت",
                 "♻  إعادة تشغيل خدمة الاستقبال",
-                "🧪  تشخيص الاتصال",
-                "📡  مشاركة تشخيص اكتشاف Web Video Caster",
                 "🧾  سجل الروابط الفاشلة والتشخيص",
                 "🎨  محرر شاشة الترحيب",
                 "🧩  محرر واجهة Gemini (HUD)"
@@ -951,9 +1024,7 @@ public class MainActivity extends Activity {
                     new Handler(Looper.getMainLooper()).postDelayed(this::startReceiverService, 500L);
                     Toast.makeText(this, "جارٍ إعادة تشغيل خدمة الاستقبال…", Toast.LENGTH_LONG).show();
                 },
-                () -> showConnectionDiagnostics(),
-                () -> shareDlnaDiscoveryDiagnostics(),
-                () -> showFailedMediaLog(),
+                () -> showUnifiedDiagnostics(),
                 () -> startActivity(new android.content.Intent(this, WelcomeDesignerActivity.class)),
                 () -> startActivity(new android.content.Intent(this, OverlayHudEditorActivity.class))
         };
