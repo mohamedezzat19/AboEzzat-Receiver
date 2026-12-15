@@ -63,17 +63,33 @@ public final class NewPipeDirectExtractor {
                     List<VideoStream> videoOnly = validVideo(info.getVideoOnlyStreams());
                     List<AudioStream> audioStreams = validAudio(info.getAudioStreams());
 
-                    if (!progressive.isEmpty()) {
-                        progressive.sort(Comparator
-                                .comparingInt(NewPipeDirectExtractor::height).reversed()
-                                .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
+                    progressive.sort(Comparator
+                            .comparingInt(NewPipeDirectExtractor::height).reversed()
+                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
+                    videoOnly.sort(Comparator
+                            .comparingInt(NewPipeDirectExtractor::height).reversed()
+                            .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
+                    audioStreams.sort(Comparator.comparingInt(AudioStream::getAverageBitrate).reversed());
+
+                    // Prefer separate tracks only when they provide a genuinely
+                    // higher video resolution than the best progressive rendition.
+                    // This avoids needlessly muxing two streams when the quality is
+                    // the same, but does not silently cap downloads at a low
+                    // progressive resolution when a higher-quality video-only
+                    // stream and matching audio are available.
+                    boolean betterSeparateVideo = !videoOnly.isEmpty()
+                            && !audioStreams.isEmpty()
+                            && (progressive.isEmpty()
+                                || height(videoOnly.get(0)) > height(progressive.get(0)));
+
+                    if (betterSeparateVideo) {
+                        videoUrl = videoOnly.get(0).getContent();
+                        audioUrl = audioStreams.get(0).getContent();
+                        label += " · فيديو وصوت منفصلان";
+                    } else if (!progressive.isEmpty()) {
                         videoUrl = progressive.get(0).getContent();
                         label += " · صوت وصورة";
                     } else if (!videoOnly.isEmpty() && !audioStreams.isEmpty()) {
-                        videoOnly.sort(Comparator
-                                .comparingInt(NewPipeDirectExtractor::height).reversed()
-                                .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed()));
-                        audioStreams.sort(Comparator.comparingInt(AudioStream::getAverageBitrate).reversed());
                         videoUrl = videoOnly.get(0).getContent();
                         audioUrl = audioStreams.get(0).getContent();
                         label += " · فيديو وصوت منفصلان";
