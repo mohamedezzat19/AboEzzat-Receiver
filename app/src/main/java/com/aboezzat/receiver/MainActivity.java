@@ -8637,10 +8637,21 @@ public class MainActivity extends Activity {
                         ? (isHttpUrl(freshAudioUrl) ? freshAudioUrl : freshVideoUrl)
                         : freshVideoUrl;
                 if (!isHttpUrl(source)) {
-                    Toast.makeText(MainActivity.this,
-                            "المصدر لم يوفر رابط تنزيل حديثًا صالحًا",
-                            Toast.LENGTH_LONG).show();
-                    return;
+                    // Keep the previously extracted URL as a last-resort path;
+                    // some public pages block a second metadata request even
+                    // while their already-resolved media URL is still valid.
+                    String previous = audioOnly
+                            ? (isHttpUrl(fallbackAudioUrl) ? fallbackAudioUrl : fallbackVideoUrl)
+                            : fallbackVideoUrl;
+                    if (!isHttpUrl(previous)) {
+                        Toast.makeText(MainActivity.this,
+                                "المصدر لم يوفر رابط تنزيل صالحًا",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    source = previous;
+                    freshVideoUrl = fallbackVideoUrl;
+                    freshAudioUrl = fallbackAudioUrl;
                 }
                 java.util.List<YoutubeDirectExtractor.QualityOption> refreshed =
                         new java.util.ArrayList<>();
@@ -8653,8 +8664,21 @@ public class MainActivity extends Activity {
             }
 
             @Override public void onError(String reason) {
+                String previous = audioOnly
+                        ? (isHttpUrl(fallbackAudioUrl) ? fallbackAudioUrl : fallbackVideoUrl)
+                        : fallbackVideoUrl;
+                if (isHttpUrl(previous)) {
+                    java.util.List<YoutubeDirectExtractor.QualityOption> fallback =
+                            new java.util.ArrayList<>();
+                    fallback.add(new YoutubeDirectExtractor.QualityOption(previous,
+                            audioOnly ? null : fallbackAudioUrl, title,
+                            "الرابط المستخرج سابقًا · محاولة احتياطية"));
+                    displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
+                            fallbackAudioUrl, title, headers, audioOnly);
+                    return;
+                }
                 Toast.makeText(MainActivity.this,
-                        "تعذر تحديث رابط المصدر قبل التنزيل: "
+                        "تعذر استخراج رابط حديث أو استخدام الرابط السابق: "
                                 + (reason == null ? "خطأ غير معروف" : reason),
                         Toast.LENGTH_LONG).show();
             }
