@@ -10423,10 +10423,26 @@ public class MainActivity extends Activity {
                             // rendition. Retry the video playlist without optional audio once.
                             String failedResponse = lastMediaHttpResponseDiagnostic == null
                                     ? "" : lastMediaHttpResponseDiagnostic;
-                            boolean failedOnSeparateAudio = currentPlaybackAudioUrl != null
-                                    && !currentPlaybackAudioUrl.trim().isEmpty()
-                                    && failedResponse.contains("video.twimg.com")
-                                    && failedResponse.contains("/aud/");
+                            boolean failedOnSeparateAudio = false;
+                            if (currentPlaybackAudioUrl != null
+                                    && !currentPlaybackAudioUrl.trim().isEmpty()) {
+                                try {
+                                    Uri audioUri = Uri.parse(currentPlaybackAudioUrl);
+                                    String audioHost = audioUri.getHost();
+                                    String audioPath = audioUri.getEncodedPath();
+                                    boolean responseMatchesAudio = audioHost != null
+                                            && failedResponse.contains(audioHost)
+                                            && (audioPath == null || audioPath.isEmpty()
+                                                || failedResponse.contains(audioPath));
+                                    // Some CDNs return a tiny/truncated audio fragment with
+                                    // HTTP 200. Treat a malformed parser response on a known
+                                    // separate audio request as an audio-track failure, not
+                                    // as proof that the video itself is unusable.
+                                    boolean suspiciouslyShortAudio = lastMediaHttpBytesReceived > 0
+                                            && lastMediaHttpBytesReceived < 1024;
+                                    failedOnSeparateAudio = responseMatchesAudio || suspiciouslyShortAudio;
+                                } catch (Exception ignored) { }
+                            }
                             if (!currentPlaybackAudioFallbackAttempted
                                     && failedOnSeparateAudio
                                     && error.errorCode == androidx.media3.common.PlaybackException
