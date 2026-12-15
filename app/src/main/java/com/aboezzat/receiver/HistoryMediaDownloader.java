@@ -43,8 +43,11 @@ public final class HistoryMediaDownloader {
         // FFmpegKit's bundled build has no HTTPS protocol. Stage direct MP4
         // sources with Android's TLS-capable OkHttp stack before handing the
         // local file to FFmpegKit. This also preserves the source audio for MP3.
-        boolean stageVideo = isLikelyProgressiveMp4(video);
-        boolean stageAudio = isLikelyProgressiveAudioMp4(audio);
+        // Signed CDN URLs may not carry a .mp4/.m4a suffix. Stage ordinary
+        // HTTP(S) media through Android TLS, then validate the response type.
+        // HLS/DASH manifests stay out of this progressive-file path.
+        boolean stageVideo = shouldStageHttpMedia(video);
+        boolean stageAudio = shouldStageHttpMedia(audio);
         // Separate YouTube-style MP4 video/audio renditions must both be staged
         // through Android TLS before FFmpegKit sees them; this FFmpeg build has
         // HTTPS disabled and cannot fetch either signed CDN URL itself.
@@ -288,16 +291,15 @@ public final class HistoryMediaDownloader {
         return safe;
     }
 
-    private static boolean isLikelyProgressiveAudioMp4(String value) {
-        if (value == null || value.isEmpty()) return false;
-        String lower = value.toLowerCase(java.util.Locale.ROOT);
+    private static boolean shouldStageHttpMedia(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        String lower = value.trim().toLowerCase(java.util.Locale.ROOT);
         if (!(lower.startsWith("http://") || lower.startsWith("https://"))) return false;
-        return lower.contains("mime_type=audio_mp4")
-                || lower.contains("mime=audio%2fmp4")
-                || lower.contains("mime=audio/mp4")
-                || lower.contains("mime_type=audio_webm")
-                || lower.contains("mime=audio%2fwebm")
-                || lower.matches(".*\\.(m4a|mp4|webm|aac|opus|mp3)(?:[?#].*)?$");
+        if (lower.matches(".*\\.(m3u8|mpd)(?:[?#].*)?$")
+                || lower.contains("application/vnd.apple.mpegurl")
+                || lower.contains("application/x-mpegurl")
+                || lower.contains("dash+xml")) return false;
+        return true;
     }
 
     private static void stageHttpMedia(String url, Map<String, String> headers, File target,
@@ -324,6 +326,17 @@ public final class HistoryMediaDownloader {
             if (!response.isSuccessful() || response.body() == null) {
                 throw new java.io.IOException("HTTP " + response.code());
             }
+            String contentType = response.header("Content-Type", "");
+            String normalizedType = contentType == null ? ""
+                    : contentType.toLowerCase(java.util.Locale.ROOT);
+            if (normalizedType.contains("mpegurl") || normalizedType.contains("dash+xml")
+                    || normalizedType.startsWith("text/")
+                    || normalizedType.contains("html")
+                    || normalizedType.contains("json")
+                    || normalizedType.contains("xml")) {
+                throw new java.io.IOException("المصدر ليس ملف وسائط مباشرًا ("
+                        + normalizedType + ")");
+            }
             long total = response.body().contentLength();
             long copied = 0L;
             try (InputStream in = response.body().byteStream();
@@ -347,18 +360,6 @@ public final class HistoryMediaDownloader {
         if (!target.isFile() || target.length() < 1024) {
             throw new java.io.IOException("ملف الوسائط المستلم غير مكتمل");
         }
-    }
-
-    private static boolean isLikelyProgressiveMp4(String value) {
-        if (value == null || value.isEmpty()) return false;
-        String lower = value.toLowerCase(java.util.Locale.ROOT);
-        if (!(lower.startsWith("http://") || lower.startsWith("https://"))) return false;
-        return lower.contains("mime_type=video_mp4")
-                || lower.contains("mime=video%2fmp4")
-                || lower.contains("mime=video/mp4")
-                || lower.contains("mime_type=video_webm")
-                || lower.contains("mime=video%2fwebm")
-                || lower.matches(".*\\.(mp4|m4v|webm|mov|mkv)(?:[?#].*)?$");
     }
 
     private static String inputArgs(String url, String headers) {
