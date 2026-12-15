@@ -330,23 +330,10 @@ public final class YoutubeDirectExtractor {
     }
 
     private static List<VideoStream> chooseDistinctStableQualities(List<VideoStream> streams) {
+        // The quality picker must expose every distinct resolution actually
+        // offered by YouTube, including 1440p/2160p when available. The
+        // 1080p stability preference belongs only to automatic selection.
         List<VideoStream> candidates = new ArrayList<>(streams);
-        if (candidates.isEmpty()) return candidates;
-        boolean hasAtOrBelowCeiling = false;
-        int lowestAboveCeiling = Integer.MAX_VALUE;
-        for (VideoStream stream : candidates) {
-            int height = videoHeight(stream);
-            if (height > 0 && height <= MAX_STABLE_HEIGHT) hasAtOrBelowCeiling = true;
-            else if (height > MAX_STABLE_HEIGHT && height < lowestAboveCeiling) {
-                lowestAboveCeiling = height;
-            }
-        }
-        if (hasAtOrBelowCeiling) {
-            candidates.removeIf(stream -> videoHeight(stream) > MAX_STABLE_HEIGHT);
-        } else if (lowestAboveCeiling != Integer.MAX_VALUE) {
-            final int fallbackHeight = lowestAboveCeiling;
-            candidates.removeIf(stream -> videoHeight(stream) != fallbackHeight);
-        }
         candidates.sort(Comparator
                 .comparingInt(YoutubeDirectExtractor::videoHeight).reversed()
                 .thenComparing(Comparator.comparingInt(VideoStream::getBitrate).reversed())
