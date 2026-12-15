@@ -8318,6 +8318,45 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "رابط الصفحة غير صالح", Toast.LENGTH_LONG).show();
             return;
         }
+        // YouTube pages need the same fresh NewPipe extraction path used by
+        // native YouTube playback. Generic HTML metadata often returns a stale
+        // googlevideo URL (HTTP 403) or no media URL at all.
+        if (isYouTubeUrl(pageUrl)) {
+            Toast.makeText(this, "جاري استخراج رابط YouTube حديث...", Toast.LENGTH_SHORT).show();
+            YoutubeDirectExtractor.extract(pageUrl, new YoutubeDirectExtractor.Callback() {
+                @Override public void onSuccess(String videoUrl, String audioUrl,
+                                                String title, String quality) {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!isHttpUrl(videoUrl)) {
+                        showSharedLinkExtractionFallback(pageUrl,
+                                "مستخرج YouTube لم يرجع رابط فيديو صالحًا.");
+                        return;
+                    }
+                    java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+                    String userAgent = YoutubeDirectExtractor.getStreamUserAgent();
+                    if (userAgent != null && !userAgent.trim().isEmpty()) {
+                        headers.put("User-Agent", userAgent);
+                    }
+                    headers.put("Referer", "https://www.youtube.com/");
+                    headers.put("Origin", "https://www.youtube.com");
+                    headers.put("Accept-Language", "ar-EG,ar;q=0.9,en-US;q=0.8");
+                    String safeTitle = title == null || title.trim().isEmpty()
+                            ? historyTitleForUrl(pageUrl) : title;
+                    runOnUiThread(() -> showSharedMediaOptionsDialog(
+                            videoUrl, audioUrl, "YouTube · " + quality,
+                            safeTitle, headers, pageUrl));
+                }
+
+                @Override public void onError(String reason) {
+                    if (isFinishing() || isDestroyed()) return;
+                    recordReceiverFailure("استخراج YouTube للمشاركة", pageUrl, "",
+                            reason == null ? "تعذر استخراج رابط YouTube حديث" : reason);
+                    showSharedLinkExtractionFallback(pageUrl, reason);
+                }
+            });
+            return;
+        }
+
         Toast.makeText(this, "جاري استخراج رابط الفيديو المباشر...", Toast.LENGTH_SHORT).show();
         String cookies = "";
         try {
