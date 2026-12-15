@@ -306,7 +306,7 @@ public final class HistoryMediaDownloader {
         return lower.contains("mime_type=video_mp4")
                 || lower.contains("mime=video%2fmp4")
                 || lower.contains("mime=video/mp4")
-                || lower.matches(".*\\\\.mp4(?:[?#].*)?$");
+                || lower.matches(".*\\.mp4(?:[?#].*)?$");
     }
 
     private static String inputArgs(String url, String headers) {
