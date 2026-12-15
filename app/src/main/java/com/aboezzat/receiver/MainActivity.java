@@ -8387,7 +8387,12 @@ public class MainActivity extends Activity {
 
             @Override public void onError(String error) {
                 if (isFinishing() || isDestroyed()) return;
-                showSharedLinkExtractionFallback(pageUrl, error);
+                String failureReason = error == null || error.trim().isEmpty()
+                        ? "لم يتم العثور على رابط فيديو مباشر صالح" : error;
+                // Keep share-to-download extraction failures in the same unified
+                // diagnostics history as playback/download/FFmpeg failures.
+                recordReceiverFailure("استخراج رابط التنزيل", pageUrl, "", failureReason);
+                showSharedLinkExtractionFallback(pageUrl, failureReason);
             }
         });
     }
