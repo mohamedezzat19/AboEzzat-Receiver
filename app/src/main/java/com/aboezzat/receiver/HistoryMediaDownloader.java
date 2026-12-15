@@ -299,7 +299,7 @@ public final class HistoryMediaDownloader {
                 if (header.getKey() == null || header.getValue() == null) continue;
                 String key = header.getKey().trim();
                 String value = header.getValue();
-                if (value.contains("\\r") || value.contains("\\n")) continue;
+                if (value.contains("\r") || value.contains("\n")) continue;
                 if (key.equalsIgnoreCase("user-agent") || key.equalsIgnoreCase("referer")
                         || key.equalsIgnoreCase("origin") || key.equalsIgnoreCase("cookie")
                         || key.equalsIgnoreCase("authorization") || key.equalsIgnoreCase("accept")
