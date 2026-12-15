@@ -293,6 +293,42 @@ public final class YoutubeDirectExtractor {
         });
     }
 
+
+    /** Enumerate all audio bitrates available for MP3 extraction. */
+    public static void extractAvailableAudioQualities(String pageUrl, QualityCallback callback) {
+        if (callback == null) return;
+        WORKER.execute(() -> {
+            try {
+                String canonicalPageUrl = normalizeYouTubePageUrl(pageUrl);
+                if (canonicalPageUrl == null) throw new IOException("رابط YouTube غير صالح");
+                initialize();
+                StreamInfo info = StreamInfo.getInfo(canonicalPageUrl);
+                List<AudioStream> streams = new ArrayList<>(info.getAudioStreams());
+                streams.removeIf(stream -> stream == null || !stream.isUrl()
+                        || !isHttp(stream.getContent()));
+                streams.sort(Comparator.comparingInt(AudioStream::getAverageBitrate).reversed());
+                List<QualityOption> options = new ArrayList<>();
+                for (AudioStream stream : streams) {
+                    int bitrate = stream.getAverageBitrate();
+                    String language = audioLanguage(stream);
+                    String label = (bitrate > 0 ? bitrate + " kbps" : "جودة صوت متاحة")
+                            + (language == null || language.trim().isEmpty() ? "" : " · " + language);
+                    options.add(new QualityOption(stream.getContent(), null, info.getName(), label));
+                }
+                if (options.isEmpty()) throw new IOException("YouTube لم يوفر مسارات صوت منفصلة");
+                final List<QualityOption> result = options;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                        () -> callback.onSuccess(result));
+            } catch (Throwable error) {
+                String message = error.getMessage();
+                final String reason = message == null || message.trim().isEmpty()
+                        ? "تعذر استخراج جودات الصوت" : message;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(
+                        () -> callback.onError(reason));
+            }
+        });
+    }
+
     private static List<VideoStream> chooseDistinctStableQualities(List<VideoStream> streams) {
         List<VideoStream> candidates = new ArrayList<>(streams);
         if (candidates.isEmpty()) return candidates;

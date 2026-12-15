@@ -8533,10 +8533,10 @@ public class MainActivity extends Activity {
 
         Runnable[] actions = new Runnable[] {
                 () -> queueIncomingMedia(videoUrl, audioUrl, requestHeaders, pageUrl),
-                () -> startSharedDownloadWithProgress(videoUrl, audioUrl, title,
-                        requestHeaders, false),
-                () -> startSharedDownloadWithProgress(videoUrl, audioUrl, title,
-                        requestHeaders, true),
+                () -> showSharedDownloadQualityPicker(pageUrl, videoUrl, audioUrl,
+                        title, platform, requestHeaders, false),
+                () -> showSharedDownloadQualityPicker(pageUrl, videoUrl, audioUrl,
+                        title, platform, requestHeaders, true),
                 () -> {
                     pendingBrowserUrl = pageUrl;
                     openTvBrowser();
@@ -8583,6 +8583,123 @@ public class MainActivity extends Activity {
         });
         dialog.show();
     }
+
+
+    private void showSharedDownloadQualityPicker(String pageUrl, String fallbackVideoUrl,
+            String fallbackAudioUrl, String title, String platform,
+            java.util.Map<String, String> headers, boolean audioOnly) {
+        YoutubeDirectExtractor.QualityCallback callback = new YoutubeDirectExtractor.QualityCallback() {
+            @Override public void onSuccess(java.util.List<YoutubeDirectExtractor.QualityOption> options) {
+                displaySharedDownloadQualityPicker(options, fallbackVideoUrl, fallbackAudioUrl,
+                        title, headers, audioOnly);
+            }
+            @Override public void onError(String reason) {
+                java.util.List<YoutubeDirectExtractor.QualityOption> fallback = new java.util.ArrayList<>();
+                String source = audioOnly
+                        ? (fallbackAudioUrl == null || fallbackAudioUrl.isEmpty()
+                            ? fallbackVideoUrl : fallbackAudioUrl)
+                        : fallbackVideoUrl;
+                if (isHttpUrl(source)) {
+                    fallback.add(new YoutubeDirectExtractor.QualityOption(source,
+                            audioOnly ? null : fallbackAudioUrl, title,
+                            audioOnly ? "جودة المصدر المتاحة" : "جودة المصدر الافتراضية"));
+                }
+                if (fallback.isEmpty()) {
+                    Toast.makeText(MainActivity.this,
+                            reason == null ? "تعذر استخراج الجودات" : reason,
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
+                        fallbackAudioUrl, title, headers, audioOnly);
+            }
+        };
+
+        if (isYouTubeUrl(pageUrl)) {
+            if (audioOnly) YoutubeDirectExtractor.extractAvailableAudioQualities(pageUrl, callback);
+            else YoutubeDirectExtractor.extractAvailableQualities(pageUrl, callback);
+            return;
+        }
+        if (NewPipeDirectExtractor.supportsUrl(pageUrl)) {
+            NewPipeDirectExtractor.extractAvailableQualities(pageUrl, audioOnly, callback);
+            return;
+        }
+
+        java.util.List<YoutubeDirectExtractor.QualityOption> fallback = new java.util.ArrayList<>();
+        String source = audioOnly
+                ? (fallbackAudioUrl == null || fallbackAudioUrl.isEmpty()
+                    ? fallbackVideoUrl : fallbackAudioUrl)
+                : fallbackVideoUrl;
+        if (isHttpUrl(source)) {
+            fallback.add(new YoutubeDirectExtractor.QualityOption(source,
+                    audioOnly ? null : fallbackAudioUrl, title,
+                    audioOnly ? "جودة الصوت المتاحة من المصدر" : "جودة الفيديو المتاحة من المصدر"));
+        }
+        if (fallback.isEmpty()) {
+            Toast.makeText(this, "لم يتم العثور على رابط صالح للتنزيل", Toast.LENGTH_LONG).show();
+            return;
+        }
+        displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
+                fallbackAudioUrl, title, headers, audioOnly);
+    }
+
+    private void displaySharedDownloadQualityPicker(
+            java.util.List<YoutubeDirectExtractor.QualityOption> qualityOptions,
+            String fallbackVideoUrl, String fallbackAudioUrl, String title,
+            java.util.Map<String, String> headers, boolean audioOnly) {
+        if (isFinishing() || isDestroyed() || qualityOptions == null || qualityOptions.isEmpty()) return;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(10), dp(18), dp(8));
+
+        TextView hint = new TextView(this);
+        hint.setText(audioOnly ? "اختار جودة الصوت قبل تحويله إلى MP3:"
+                : "اختار دقة الفيديو المطلوبة:");
+        hint.setTextColor(Color.WHITE);
+        hint.setTextSize(15);
+        hint.setGravity(Gravity.RIGHT);
+        content.addView(hint);
+
+        android.widget.RadioGroup group = new android.widget.RadioGroup(this);
+        group.setOrientation(android.widget.RadioGroup.VERTICAL);
+        int firstId = View.NO_ID;
+        for (int i = 0; i < qualityOptions.size(); i++) {
+            YoutubeDirectExtractor.QualityOption item = qualityOptions.get(i);
+            android.widget.RadioButton choice = new android.widget.RadioButton(this);
+            choice.setId(View.generateViewId());
+            choice.setText(item.quality == null ? "جودة متاحة" : item.quality);
+            choice.setTextColor(Color.WHITE);
+            choice.setTextSize(15);
+            choice.setButtonTintList(android.content.res.ColorStateList.valueOf(Color.rgb(242, 190, 76)));
+            choice.setTag(i);
+            group.addView(choice);
+            if (firstId == View.NO_ID) firstId = choice.getId();
+        }
+        if (firstId != View.NO_ID) group.check(firstId);
+        content.addView(group);
+
+        AlertDialog picker = newReceiverDialogBuilder()
+                .setTitle(audioOnly ? "جودة تنزيل الصوت" : "جودة تنزيل الفيديو")
+                .setView(content)
+                .setPositiveButton("متابعة", (dialog, which) -> {
+                    int selectedId = group.getCheckedRadioButtonId();
+                    android.widget.RadioButton selected = group.findViewById(selectedId);
+                    int index = selected != null && selected.getTag() instanceof Integer
+                            ? (Integer) selected.getTag() : 0;
+                    if (index < 0 || index >= qualityOptions.size()) index = 0;
+                    YoutubeDirectExtractor.QualityOption chosen = qualityOptions.get(index);
+                    if (audioOnly) {
+                        startSharedDownloadWithProgress(chosen.videoUrl, null, title, headers, true);
+                    } else {
+                        startSharedDownloadWithProgress(chosen.videoUrl, chosen.audioUrl,
+                                title, headers, false);
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .create();
+        picker.show();
+    }
+
 
     private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
         new android.app.AlertDialog.Builder(this)
