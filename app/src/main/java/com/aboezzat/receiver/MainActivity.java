@@ -5562,6 +5562,35 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    // Avoid handing audio tracks or individual HLS segments to the video player.
+    // The shared download flow can resolve qualities from the original page URL.
+    private boolean isBrowserCaptureVideoCandidate(String value) {
+        if (!isHttpUrl(value) || !isDirectStreamUrl(value)) return false;
+        try {
+            Uri uri = Uri.parse(value);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            String lower = value.toLowerCase(Locale.ROOT);
+            String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
+            String mediaPath = filename.isEmpty() ? path : filename;
+            if (mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|mid|midi)$")
+                    || lower.contains("mime=audio") || lower.contains("type=audio")
+                    || lower.contains("audio_playback") || lower.contains("/audioplayback")) return false;
+            if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
+            return mediaPath.matches(".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|m3u8|mpd|ism|ismc)$")
+                    || lower.contains("mime=video") || lower.contains("type=video")
+                    || lower.contains("mime_type=video_mp4") || lower.contains("video_playback")
+                    || lower.contains("/videoplayback") || lower.contains("contenttype=video")
+                    || isTikTokCdnVideoUrl(value)
+                    || "video.twimg.com".equalsIgnoreCase(uri.getHost())
+                    || (uri.getHost() != null && (uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbcdn.net")
+                        || uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbsbx.com")
+                        || uri.getHost().toLowerCase(Locale.ROOT).endsWith("cdninstagram.com")));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private boolean isDirectStreamUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         if (isPhoneLocalMediaUrl(value)) return true;
@@ -7970,7 +7999,7 @@ public class MainActivity extends Activity {
                         return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
                                 new java.io.ByteArrayInputStream(new byte[0]));
                     }
-                    if (!candidate.isEmpty() && isDirectStreamUrl(candidate) && !isImageUrl(candidate)
+                    if (!candidate.isEmpty() && isBrowserCaptureVideoCandidate(candidate) && !isImageUrl(candidate)
                             && !tvBrowserMode && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
                         fallbackStreamCaptured = true;
                         final boolean forSharedDownload = sharedBrowserCaptureMode;
