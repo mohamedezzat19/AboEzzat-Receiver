@@ -651,6 +651,30 @@ public class MainActivity extends Activity {
         builder.show();
     }
 
+    private void showLatestDownloadFailureReportActions(String reason) {
+        org.json.JSONArray failures = readFailedMediaLog();
+        org.json.JSONObject entry = failures.optJSONObject(0);
+        if (entry == null) {
+            entry = new org.json.JSONObject();
+            try {
+                entry.put("time", System.currentTimeMillis());
+                entry.put("phase", "تنزيل الوسائط");
+                entry.put("reason", reason == null ? "فشل التنزيل" : reason);
+                entry.put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+            } catch (Exception ignored) { }
+        }
+        final String report = buildFailedMediaReport(entry, false);
+        newReceiverDialogBuilder()
+                .setTitle("فشل تنزيل الوسائط")
+                .setMessage((reason == null || reason.trim().isEmpty()
+                        ? "تعذر إكمال تنزيل الملف." : reason)
+                        + "\\n\\nتقدر تشارك تقرير التنزيل أو تنسخه مباشرة من هنا.")
+                .setPositiveButton("مشاركة التقرير", (dialog, which) -> shareFailedMediaReport(report))
+                .setNeutralButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report))
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
+
     /**
      * One diagnostics hub for extraction, downloads/FFmpeg, network/TLS,
      * Receiver state and Web Video Caster discovery. Keep diagnostic entry
@@ -8788,8 +8812,8 @@ public class MainActivity extends Activity {
                     timerHandler.removeCallbacks(timer);
                     if (dialog.isShowing()) dialog.dismiss();
                     if (!isFinishing() && !isDestroyed()) {
-                        Toast.makeText(MainActivity.this, message,
-                                success ? Toast.LENGTH_LONG : Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
+                        if (!success) showLatestDownloadFailureReportActions(message);
                     }
                 });
             }
@@ -10403,6 +10427,7 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed()) return;
                     if (progress.isShowing()) progress.dismiss();
                     Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                    if (!success) showLatestDownloadFailureReportActions(message);
                 }));
     }
 
