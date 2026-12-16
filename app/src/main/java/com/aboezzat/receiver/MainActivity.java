@@ -11269,17 +11269,22 @@ public class MainActivity extends Activity {
                         player.seekTo(savedPosition);
                         Toast.makeText(MainActivity.this, "تم استئناف التشغيل من آخر موضع محفوظ", Toast.LENGTH_SHORT).show();
                     }
-                    // Pre-buffer every video before playback; audio-only playback remains immediate.
-                    // The adaptive gate uses a shorter target for live streams to avoid excess latency.
-                    if (currentPlaybackHasVideo) {
-                        startAfterAdaptiveBuffer(playbackUrl);
-                    } else {
-                        if (pendingStartupPlayback != null) {
-                            startupBufferHandler.removeCallbacks(pendingStartupPlayback);
-                            pendingStartupPlayback = null;
-                        }
-                        player.play();
+                    // Let Media3 own startup buffering. Calling play() immediately sets
+                    // playWhenReady; Media3 begins decoding as soon as its renderer/load-control
+                    // requirements are met. A separate byte/time polling gate can leave the
+                    // player prepared with a valid duration and buffered bytes but never start it
+                    // on short, segmented, or slow social-media streams.
+                    if (pendingStartupPlayback != null) {
+                        startupBufferHandler.removeCallbacks(pendingStartupPlayback);
+                        pendingStartupPlayback = null;
                     }
+                    Log.i(TAG, "Starting Media3 playback without external startup gate: url="
+                            + redactSensitiveUrl(playbackUrl)
+                            + ", state=" + player.getPlaybackState()
+                            + ", durationMs=" + player.getDuration()
+                            + ", bufferedMs=" + Math.max(0L,
+                                    player.getBufferedPosition() - player.getCurrentPosition()));
+                    player.play();
                     if (isDashManifestUrl(playbackUrl)) {
                         final String diagnosticUrl = playbackUrl;
                         new Handler(Looper.getMainLooper()).postDelayed(() -> showDashPlaybackDiagnostic(diagnosticUrl), 15000L);
