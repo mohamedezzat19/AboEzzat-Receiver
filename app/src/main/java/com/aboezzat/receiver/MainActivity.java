@@ -8030,9 +8030,7 @@ public class MainActivity extends Activity {
                             && !isAudioOnlyBrowserRequest(candidate, request) && !isImageUrl(candidate)
                             && (!tvBrowserMode || sharedBrowserCaptureMode)
                             && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
-                        fallbackStreamCaptured = true;
                         final boolean forSharedDownload = sharedBrowserCaptureMode;
-                        if (forSharedDownload) sharedBrowserCaptureMode = false;
                         final java.util.Map<String, String> capturedHeaders = new java.util.LinkedHashMap<>();
                         try {
                             java.util.Map<String, String> requestHeaders = request == null
@@ -8060,7 +8058,11 @@ public class MainActivity extends Activity {
                         runOnUiThread(() -> {
                             if (fallbackWebView == null
                                     || fallbackWebView.getVisibility() != View.VISIBLE
-                                    || !isDirectStreamUrl(candidate)) return;
+                                    || !isDirectStreamUrl(candidate) || fallbackStreamCaptured) return;
+                            // Commit the one-shot capture only after the UI confirms
+                            // that the browser is still active and can show the result.
+                            fallbackStreamCaptured = true;
+                            if (forSharedDownload) sharedBrowserCaptureMode = false;
                             if (forSharedDownload) {
                                 String title = historyTitleForUrl(fallbackPageUrl);
                                 Log.i(TAG, "Captured public media request for shared download flow");
