@@ -5671,8 +5671,7 @@ public class MainActivity extends Activity {
     }
 
     private void finishSharedBrowserCapture() {
-        if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode
-                || fallbackWebView == null || fallbackWebView.getVisibility() != View.VISIBLE) return;
+        if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode) return;
         java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
         synchronized (sharedBrowserCaptureLock) {
             captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
@@ -8985,6 +8984,24 @@ public class MainActivity extends Activity {
 
 
     private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
+        // YouTube can reject anonymous NewPipe extraction for an IP with
+        // LOGIN_REQUIRED / anti-bot responses. Keep direct extraction first,
+        // then automatically start the existing media-request capture path.
+        // The captured rendition is handed to the same play/download chooser.
+        if (isYouTubeUrl(pageUrl)) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            pendingBrowserUrl = pageUrl;
+            openTvBrowser();
+            Toast.makeText(this,
+                    "YouTube رفض الاستخراج المباشر؛ فتحنا مشغل الصفحة تلقائيًا. شغّل الفيديو لالتقاط مساراته ثم ستظهر خيارات التشغيل والتنزيل.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         // Facebook share/r URLs frequently return HTTP 400 from the lightweight
         // mobile/mbasic endpoints even when the public Reel is viewable in a browser.
         // Fall back to the existing in-app WebView capture engine automatically,
