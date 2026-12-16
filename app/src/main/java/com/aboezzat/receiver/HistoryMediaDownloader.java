@@ -48,12 +48,18 @@ public final class HistoryMediaDownloader {
         // HLS/DASH manifests stay out of this progressive-file path.
         boolean stageVideo = shouldStageHttpMedia(video);
         boolean stageAudio = shouldStageHttpMedia(audio);
-        // Separate YouTube-style MP4 video/audio renditions must both be staged
-        // through Android TLS before FFmpegKit sees them; this FFmpeg build has
-        // HTTPS disabled and cannot fetch either signed CDN URL itself.
-        if ((stageVideo || stageAudio)
-                && (video.isEmpty() || stageVideo)
-                && (audio.isEmpty() || stageAudio)) {
+        // FFmpegKit in this build cannot read HTTPS manifests directly. Keep
+        // HLS/DASH URLs out of progressive staging, but fail clearly rather than
+        // passing an unsupported HTTPS manifest into FFmpeg.
+        if ((!video.isEmpty() && isHttpsUrl(video) && !stageVideo)
+                || (!audio.isEmpty() && isHttpsUrl(audio) && !stageAudio)) {
+            callback.onFinished(false,
+                    "رابط البث HLS/DASH يستخدم HTTPS ومحرك الدمج الحالي لا يدعم HTTPS للـ manifests؛ جرّب رابط MP4 مباشر أو اختيار جودة progressive.");
+            return;
+        }
+        // Stage each progressive HTTP(S) rendition independently. One stream may
+        // already be local/non-HTTP while the other still needs Android TLS.
+        if (stageVideo || stageAudio) {
             File stagingDir = new File(app.getCacheDir(), "history_downloads");
             if (!stagingDir.exists() && !stagingDir.mkdirs()) {
                 callback.onFinished(false, "تعذر تجهيز مساحة التنزيل");
@@ -289,6 +295,10 @@ public final class HistoryMediaDownloader {
         safe = safe.replaceAll("[\\r\\n]+", " | ").trim();
         if (safe.length() > 700) safe = safe.substring(Math.max(0, safe.length() - 700));
         return safe;
+    }
+
+    private static boolean isHttpsUrl(String value) {
+        return value != null && value.trim().regionMatches(true, 0, "https://", 0, 8);
     }
 
     private static boolean shouldStageHttpMedia(String value) {
