@@ -9104,9 +9104,18 @@ public class MainActivity extends Activity {
             Uri failedUri = Uri.parse(pageUrl == null ? "" : pageUrl);
             String host = failedUri.getHost() == null ? "" : failedUri.getHost().toLowerCase(Locale.ROOT);
             String path = failedUri.getPath() == null ? "" : failedUri.getPath().toLowerCase(Locale.ROOT);
-            facebookShareReel = (host.equals("facebook.com") || host.endsWith(".facebook.com")
-                    || host.equals("fb.watch") || host.endsWith(".fb.watch"))
-                    && (path.startsWith("/share/r/") || path.startsWith("/reel/"));
+            boolean facebookHost = host.equals("facebook.com") || host.endsWith(".facebook.com")
+                    || host.equals("fb.watch") || host.endsWith(".fb.watch");
+            // Facebook has separate short-link families for Reels (/share/r/)
+            // and ordinary video posts (/share/v/). Both can return HTTP 400 from
+            // the lightweight mobile endpoints, so route either through the same
+            // in-app WebView media-request capture engine.
+            boolean facebookShareVideo = path.startsWith("/share/r/")
+                    || path.startsWith("/share/v/")
+                    || path.startsWith("/reel/")
+                    || path.startsWith("/watch/")
+                    || path.startsWith("/videos/");
+            facebookShareReel = facebookHost && facebookShareVideo;
         } catch (Exception ignored) { }
         if (facebookShareReel) {
             sharedBrowserCaptureMode = true;
