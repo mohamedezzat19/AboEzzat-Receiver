@@ -8985,6 +8985,33 @@ public class MainActivity extends Activity {
 
 
     private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
+        // Facebook share/r URLs frequently return HTTP 400 from the lightweight
+        // mobile/mbasic endpoints even when the public Reel is viewable in a browser.
+        // Fall back to the existing in-app WebView capture engine automatically,
+        // so the user does not have to dismiss an error and reopen the same page.
+        boolean facebookShareReel = false;
+        try {
+            Uri failedUri = Uri.parse(pageUrl == null ? "" : pageUrl);
+            String host = failedUri.getHost() == null ? "" : failedUri.getHost().toLowerCase(Locale.ROOT);
+            String path = failedUri.getPath() == null ? "" : failedUri.getPath().toLowerCase(Locale.ROOT);
+            facebookShareReel = (host.equals("facebook.com") || host.endsWith(".facebook.com")
+                    || host.equals("fb.watch") || host.endsWith(".fb.watch"))
+                    && (path.startsWith("/share/r/") || path.startsWith("/reel/"));
+        } catch (Exception ignored) { }
+        if (facebookShareReel) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            pendingBrowserUrl = pageUrl;
+            openTvBrowser();
+            Toast.makeText(this,
+                    "فيسبوك رفض الاستخراج المباشر؛ فتحنا الـ Reel داخل متصفح Receiver. اضغط تشغيل لالتقاط الفيديو والصوت.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         new android.app.AlertDialog.Builder(this)
                 .setTitle("تعذر استخراج رابط مباشر")
                 .setMessage((reason == null || reason.trim().isEmpty()
