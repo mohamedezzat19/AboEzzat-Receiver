@@ -317,6 +317,13 @@ public class MainActivity extends Activity {
     private final Object sharedBrowserCaptureLock = new Object();
     private final java.util.LinkedHashMap<String, java.util.Map<String, String>> sharedBrowserCaptureCandidates =
             new java.util.LinkedHashMap<>();
+    private volatile java.util.List<YoutubeDirectExtractor.QualityOption> lastSharedBrowserVideoOptions =
+            new java.util.ArrayList<>();
+    private volatile String lastSharedBrowserAudioUrl = null;
+    private volatile String lastSharedBrowserTitle = "";
+    private volatile String lastSharedBrowserPageUrl = "";
+    private volatile java.util.Map<String, String> lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+    private TextView browserMediaButton;
     private final Handler sharedBrowserCaptureHandler = new Handler(Looper.getMainLooper());
     private final Runnable flushSharedBrowserCapture = this::finishSharedBrowserCapture;
     private final Handler backPressHandler = new Handler(Looper.getMainLooper());
@@ -5799,10 +5806,13 @@ public class MainActivity extends Activity {
                         "مسار فيديو " + videoIndex + " · تم التقاطه من المتصفح"));
             }
         }
-        sharedBrowserCaptureMode = false;
         fallbackStreamCaptured = !videos.isEmpty();
         if (videos.isEmpty()) {
-            Toast.makeText(this, "تم رصد طلبات وسائط، لكن لم يظهر مسار فيديو قابل للتنزيل.",
+            // Keep capture armed: Facebook and other players often request metadata,
+            // thumbnails and manifests before the actual playable rendition.
+            sharedBrowserCaptureMode = true;
+            updateBrowserMediaButton();
+            Toast.makeText(this, "تم رصد طلبات أولية؛ شغّل الفيديو أو اضغط «الوسائط» لإعادة الالتقاط.",
                     Toast.LENGTH_LONG).show();
             return;
         }
@@ -5816,9 +5826,57 @@ public class MainActivity extends Activity {
             videos = paired;
         }
         String title = historyTitleForUrl(fallbackPageUrl);
+        lastSharedBrowserVideoOptions = new java.util.ArrayList<>(videos);
+        lastSharedBrowserAudioUrl = audioUrl;
+        lastSharedBrowserTitle = title;
+        lastSharedBrowserPageUrl = fallbackPageUrl;
+        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>(headers);
+        sharedBrowserCaptureMode = false;
+        updateBrowserMediaButton();
         Log.i(TAG, "Captured " + videos.size() + " browser video rendition(s)"
                 + (audioUrl == null ? "" : " and a separate audio track"));
         showSharedBrowserCaptureOptionsDialog(videos, audioUrl, title, headers, fallbackPageUrl);
+    }
+
+    private void updateBrowserMediaButton() {
+        if (browserMediaButton == null) return;
+        int count = lastSharedBrowserVideoOptions == null ? 0 : lastSharedBrowserVideoOptions.size();
+        browserMediaButton.setText(count > 0 ? "♫ " + count : "♫ وسائط");
+        browserMediaButton.setContentDescription(count > 0
+                ? "الوسائط الملتقطة، عدد المسارات " + count
+                : "فتح لوحة التقاط الوسائط");
+        browserMediaButton.setAlpha(count > 0 ? 1f : 0.88f);
+    }
+
+    private void showBrowserCapturePanel() {
+        if (lastSharedBrowserVideoOptions != null && !lastSharedBrowserVideoOptions.isEmpty()) {
+            showSharedBrowserCaptureOptionsDialog(lastSharedBrowserVideoOptions,
+                    lastSharedBrowserAudioUrl, lastSharedBrowserTitle,
+                    lastSharedBrowserHeaders, lastSharedBrowserPageUrl);
+            return;
+        }
+        newReceiverDialogBuilder()
+                .setTitle("التقاط الوسائط")
+                .setMessage(sharedBrowserCaptureMode
+                        ? "الالتقاط نشط. شغّل الفيديو داخل الصفحة وانتظر ظهور مساراته، ثم افتح هذه اللوحة مرة أخرى."
+                        : "لم تُلتقط مسارات فيديو صالحة بعد. يمكنك تفعيل الالتقاط ثم تشغيل الفيديو داخل الصفحة.")
+                .setPositiveButton("إعادة الالتقاط", (dialog, which) -> {
+                    sharedBrowserCaptureMode = true;
+                    fallbackStreamCaptured = false;
+                    lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+                    lastSharedBrowserAudioUrl = null;
+                    synchronized (sharedBrowserCaptureLock) {
+                        sharedBrowserCaptureCandidates.clear();
+                    }
+                    sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                    fallbackPageUrl = lastSharedBrowserPageUrl == null || lastSharedBrowserPageUrl.isEmpty()
+                            ? (fallbackWebView == null ? "" : fallbackWebView.getUrl())
+                            : lastSharedBrowserPageUrl;
+                    updateBrowserMediaButton();
+                    Toast.makeText(this, "شغّل الفيديو الآن لالتقاط مساراته.", Toast.LENGTH_LONG).show();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
     }
 
     private void showSharedBrowserCaptureOptionsDialog(
@@ -7215,6 +7273,9 @@ public class MainActivity extends Activity {
         TextView refresh = makeBrowserButton("⟳", "تحديث");
         TextView home = makeBrowserButton("⌂", "الرئيسية");
         TextView tabs = makeBrowserButton("▢", "علامات التبويب");
+        browserMediaButton = makeBrowserButton("♫ وسائط", "الوسائط الملتقطة");
+        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
         tabs.setOnClickListener(v -> showBrowserTabs());
         menu.setOnClickListener(v -> showBrowserMenu());
@@ -7255,6 +7316,7 @@ public class MainActivity extends Activity {
             toolbar.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(home, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(tabs, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(88), dp(46)));
             toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(46)));
             LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
             addressParams.setMargins(dp(8), 0, dp(8), 0);
@@ -7291,7 +7353,7 @@ public class MainActivity extends Activity {
             LinearLayout phoneActions = new LinearLayout(this);
             phoneActions.setOrientation(LinearLayout.HORIZONTAL);
             phoneActions.setGravity(Gravity.CENTER);
-            TextView[] actions = {back, forward, refresh, home, tabs, menu};
+            TextView[] actions = {back, forward, refresh, home, tabs, browserMediaButton, menu};
             for (TextView action : actions) {
                 LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
                 actionParams.setMargins(dp(2), 0, dp(2), 0);
@@ -7335,6 +7397,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         browserOverlay.setVisibility(View.GONE);
         keepPersistentBrandBadgeOnTop();
+        updateBrowserMediaButton();
     }
 
     private void revealBrowserToolbar() {
