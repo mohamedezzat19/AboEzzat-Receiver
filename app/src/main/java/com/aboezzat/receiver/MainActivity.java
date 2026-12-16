@@ -9208,6 +9208,38 @@ public class MainActivity extends Activity {
             showFailureReportActions(pageUrl, reason, true);
             return;
         }
+        // Instagram share links (/share/<code>) are short redirect pages, not
+        // canonical media pages. Lightweight extractors may receive only the
+        // redirect shell and report that no direct video URL exists. Open the
+        // final page in Receiver's WebView and capture the actual CDN requests
+        // made by Instagram's player; the shared chooser then pairs video/audio
+        // tracks and exposes the same play/download quality actions as other sites.
+        boolean instagramVideoShare = false;
+        try {
+            Uri failedUri = Uri.parse(pageUrl == null ? "" : pageUrl);
+            String host = failedUri.getHost() == null ? "" : failedUri.getHost().toLowerCase(Locale.ROOT);
+            String path = failedUri.getPath() == null ? "" : failedUri.getPath().toLowerCase(Locale.ROOT);
+            boolean instagramHost = host.equals("instagram.com") || host.endsWith(".instagram.com");
+            boolean instagramVideoPath = path.startsWith("/share/")
+                    || path.startsWith("/reel/") || path.startsWith("/reels/")
+                    || path.startsWith("/p/") || path.startsWith("/tv/");
+            instagramVideoShare = instagramHost && instagramVideoPath;
+        } catch (Exception ignored) { }
+        if (instagramVideoShare) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            pendingBrowserUrl = pageUrl;
+            openTvBrowser();
+            Toast.makeText(this,
+                    "إنستجرام لم يُرجع رابط الفيديو مباشرة؛ فتحنا المنشور داخل متصفح Receiver لالتقاط مسارات الفيديو والصوت. انتظر تشغيل الفيديو وستظهر خيارات التشغيل والتنزيل.",
+                    Toast.LENGTH_LONG).show();
+            showFailureReportActions(pageUrl, reason, true);
+            return;
+        }
         // Threads share links may resolve to a page shell whose embedded media
         // JSON is not present in the anonymous HTML response. Keep direct parsing
         // first, then reuse the same WebView network-capture path used by other
