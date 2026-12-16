@@ -5614,6 +5614,20 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isCapturedBrowserAudioCandidate(String value,
+            java.util.Map<String, String> headers) {
+        if (isBrowserCaptureAudioCandidate(value)) return true;
+        if (headers == null) return false;
+        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null
+                    || !"accept".equalsIgnoreCase(entry.getKey())) continue;
+            String accept = entry.getValue().toLowerCase(Locale.ROOT).trim();
+            if ((accept.startsWith("audio/") || accept.contains("audio/mpeg"))
+                    && !accept.contains("video/") && !accept.contains("*/*")) return true;
+        }
+        return false;
+    }
+
     // Avoid handing audio tracks or individual HLS segments to the video player.
     // The shared download flow can resolve qualities from the original page URL.
     private boolean isBrowserCaptureVideoCandidate(String value) {
@@ -5670,7 +5684,7 @@ public class MainActivity extends Activity {
         int videoIndex = 0;
         for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
             String url = entry.getKey();
-            if (isBrowserCaptureAudioCandidate(url)) {
+            if (isCapturedBrowserAudioCandidate(url, entry.getValue())) {
                 if (audioUrl == null) audioUrl = url;
                 if (headers.isEmpty()) headers.putAll(entry.getValue());
             } else if (isBrowserCaptureVideoCandidate(url)) {
@@ -5709,7 +5723,7 @@ public class MainActivity extends Activity {
         if (videoOptions == null || videoOptions.isEmpty() || isFinishing() || isDestroyed()) return;
         String firstVideo = videoOptions.get(0).videoUrl;
         String[] labels = {"▶   تشغيل على الريسيفر",
-                "⬇   اختيار جودة الفيديو وتنزيلها",
+                "⬇   اختيار مسار الفيديو وتنزيله",
                 "♫   تنزيل MP3 من المسار الصوتي",
                 "إغلاق"};
         newReceiverDialogBuilder().setTitle("تم التقاط مسارات الوسائط")
@@ -8144,7 +8158,8 @@ public class MainActivity extends Activity {
                     }
                     boolean sharedMediaCandidate = sharedBrowserCaptureMode
                             && (isBrowserCaptureVideoCandidate(candidate)
-                                || isBrowserCaptureAudioCandidate(candidate));
+                                || isBrowserCaptureAudioCandidate(candidate)
+                                || isAudioOnlyBrowserRequest(candidate, request));
                     boolean playbackVideoCandidate = !sharedBrowserCaptureMode
                             && isBrowserCaptureVideoCandidate(candidate)
                             && !isAudioOnlyBrowserRequest(candidate, request);
@@ -8921,8 +8936,8 @@ public class MainActivity extends Activity {
         content.setPadding(dp(18), dp(10), dp(18), dp(8));
 
         TextView hint = new TextView(this);
-        hint.setText(audioOnly ? "اختار جودة الصوت قبل تحويله إلى MP3:"
-                : "اختار دقة الفيديو المطلوبة:");
+        hint.setText(audioOnly ? "اختار مسار الصوت المتاح قبل تحويله إلى MP3:"
+                : "اختار مسار الفيديو المتاح للتنزيل:");
         hint.setTextColor(Color.WHITE);
         hint.setTextSize(15);
         hint.setGravity(Gravity.RIGHT);
@@ -8947,7 +8962,7 @@ public class MainActivity extends Activity {
         content.addView(group);
 
         AlertDialog picker = newReceiverDialogBuilder()
-                .setTitle(audioOnly ? "جودة تنزيل الصوت" : "جودة تنزيل الفيديو")
+                .setTitle(audioOnly ? "اختيار مسار الصوت" : "اختيار مسار الفيديو")
                 .setView(content)
                 .setPositiveButton("متابعة", (dialog, which) -> {
                     int selectedId = group.getCheckedRadioButtonId();
@@ -13574,6 +13589,11 @@ public class MainActivity extends Activity {
         // Stop image-session callbacks before the Activity and its views are destroyed.
         // Otherwise an active slideshow can keep reposting itself against a dead Activity.
         imageLoadGeneration++;
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        sharedBrowserCaptureMode = false;
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
         managedQueueHandler.removeCallbacksAndMessages(null);
         managedQueueActive = false;
         managedPlaybackQueue.clear();
