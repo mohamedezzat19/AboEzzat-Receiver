@@ -9123,6 +9123,34 @@ public class MainActivity extends Activity {
             showFailureReportActions(pageUrl, reason, true);
             return;
         }
+        // Threads share links may resolve to a page shell whose embedded media
+        // JSON is not present in the anonymous HTML response. Keep direct parsing
+        // first, then reuse the same WebView network-capture path used by other
+        // social platforms; captured video/audio candidates feed the common chooser.
+        boolean threadsShare = false;
+        try {
+            Uri failedUri = Uri.parse(pageUrl == null ? "" : pageUrl);
+            String host = failedUri.getHost() == null ? "" : failedUri.getHost().toLowerCase(Locale.ROOT);
+            String path = failedUri.getPath() == null ? "" : failedUri.getPath().toLowerCase(Locale.ROOT);
+            threadsShare = (host.equals("threads.com") || host.endsWith(".threads.com")
+                    || host.equals("threads.net") || host.endsWith(".threads.net"))
+                    && (path.startsWith("/share/") || path.startsWith("/t/") || path.startsWith("/@"));
+        } catch (Exception ignored) { }
+        if (threadsShare) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            pendingBrowserUrl = pageUrl;
+            openTvBrowser();
+            Toast.makeText(this,
+                    "Threads لم يُرجع رابطًا مباشرًا؛ فتحنا المنشور داخل متصفح Receiver. اضغط تشغيل الفيديو لالتقاط المسارات ثم ستظهر خيارات التشغيل والتنزيل.",
+                    Toast.LENGTH_LONG).show();
+            showFailureReportActions(pageUrl, reason, true);
+            return;
+        }
         showFailureReportActions(pageUrl, reason, false);
     }
 
