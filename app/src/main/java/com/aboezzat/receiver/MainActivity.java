@@ -3440,8 +3440,15 @@ public class MainActivity extends Activity {
 
     private ExoPlayer createReceiverPlayer(boolean audioMode) {
         ensureManagedQueuePreloadManager(audioMode);
-        ExoPlayer created = managedQueuePreloadManagerBuilder.buildExoPlayer(
-                new ExoPlayer.Builder(this).setLoadControl(managedQueuePreloadLoadControl));
+        // Fire TV devices can take longer to advance the first decoded frame than
+        // newer phones. Enable decoder fallback and avoid the overly aggressive
+        // default 10-second "ready but no playback progress" timeout.
+        ExoPlayer.Builder playerBuilder = new ExoPlayer.Builder(this)
+                .setLoadControl(managedQueuePreloadLoadControl)
+                .setRenderersFactory(new androidx.media3.exoplayer.DefaultRenderersFactory(this)
+                        .setEnableDecoderFallback(true))
+                .setStuckPlayingDetectionTimeoutMs(30000);
+        ExoPlayer created = managedQueuePreloadManagerBuilder.buildExoPlayer(playerBuilder);
         refreshManagedQueuePreloadSources();
         return created;
     }
@@ -11026,6 +11033,21 @@ public class MainActivity extends Activity {
                             }
                             setPlayerBufferingVisible(false);
                             String detail = getPlaybackFailureDiagnostic(error);
+                            if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT
+                                    && player != null) {
+                                long duration = player.getDuration();
+                                long buffered = Math.max(0L,
+                                        player.getBufferedPosition() - player.getCurrentPosition());
+                                detail += "\\nPlayback snapshot: state=" + player.getPlaybackState()
+                                        + ", playWhenReady=" + player.getPlayWhenReady()
+                                        + ", isPlaying=" + player.isPlaying()
+                                        + ", loading=" + player.isLoading()
+                                        + ", suppression=" + player.getPlaybackSuppressionReason()
+                                        + ", positionMs=" + player.getCurrentPosition()
+                                        + ", durationMs=" + duration
+                                        + ", bufferedMs=" + buffered
+                                        + ", tracks=" + player.getCurrentTracks();
+                            }
                             // X/Twitter can return a malformed fragment for its separate AAC HLS
                             // rendition. Retry the video playlist without optional audio once.
                             String failedResponse = lastMediaHttpResponseDiagnostic == null
