@@ -583,6 +583,74 @@ public class MainActivity extends Activity {
         startActivity(android.content.Intent.createChooser(intent, "إرسال تقرير الفشل"));
     }
 
+    private void copyFailedMediaReport(String report) {
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            Toast.makeText(this, "تعذر فتح الحافظة", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
+                "AboAdam Receiver failure diagnostic", report));
+        Toast.makeText(this, "تم نسخ تقرير المشكلة — ابعته هنا مباشرة", Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Show safe, ready-to-send diagnostics directly in the failure recovery UI.
+     * Signed URL tokens are redacted by buildFailedMediaReport(..., false).
+     */
+    private void showFailureReportActions(String pageUrl, String reason,
+            boolean browserAlreadyOpened) {
+        org.json.JSONObject entry = null;
+        org.json.JSONArray failures = readFailedMediaLog();
+        for (int i = 0; i < failures.length(); i++) {
+            org.json.JSONObject candidate = failures.optJSONObject(i);
+            if (candidate != null && pageUrl != null
+                    && pageUrl.equals(candidate.optString("requested_url", ""))) {
+                entry = candidate;
+                break;
+            }
+        }
+        if (entry == null) {
+            entry = new org.json.JSONObject();
+            try {
+                entry.put("time", System.currentTimeMillis());
+                entry.put("phase", "استخراج رابط الوسائط");
+                entry.put("requested_url", pageUrl == null ? "" : pageUrl);
+                entry.put("reason", reason == null ? "تعذر استخراج رابط الوسائط" : reason);
+                entry.put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+            } catch (Exception ignored) { }
+        }
+        final String report = buildFailedMediaReport(entry, false);
+        AlertDialog.Builder builder = newReceiverDialogBuilder()
+                .setTitle("تعذر استخراج رابط الوسائط")
+                .setMessage((reason == null || reason.trim().isEmpty()
+                        ? "لم يتم استخراج رابط قابل للاستخدام." : reason)
+                        + "\\n\\nتقدر تبعت تقرير المشكلة مباشرة من هنا، من غير ما تدخل سجل التشخيص.");
+        if (!browserAlreadyOpened) {
+            builder.setPositiveButton("فتح في المتصفح", (dialog, which) -> {
+                sharedBrowserCaptureMode = true;
+                fallbackStreamCaptured = false;
+                synchronized (sharedBrowserCaptureLock) {
+                    sharedBrowserCaptureCandidates.clear();
+                }
+                sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                pendingBrowserUrl = pageUrl;
+                openTvBrowser();
+                Toast.makeText(this,
+                        "شغّل الفيديو داخل الصفحة؛ Receiver هيلتقط طلبات الوسائط المتاحة",
+                        Toast.LENGTH_LONG).show();
+            });
+            builder.setNeutralButton("مشاركة التقرير", (dialog, which) -> shareFailedMediaReport(report));
+            builder.setNegativeButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report));
+        } else {
+            builder.setPositiveButton("مشاركة التقرير", (dialog, which) -> shareFailedMediaReport(report));
+            builder.setNeutralButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report));
+            builder.setNegativeButton("متابعة", null);
+        }
+        builder.show();
+    }
+
     /**
      * One diagnostics hub for extraction, downloads/FFmpeg, network/TLS,
      * Receiver state and Web Video Caster discovery. Keep diagnostic entry
@@ -9000,6 +9068,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this,
                     "YouTube رفض الاستخراج المباشر؛ فتحنا مشغل الصفحة تلقائيًا. شغّل الفيديو لالتقاط مساراته ثم ستظهر خيارات التشغيل والتنزيل.",
                     Toast.LENGTH_LONG).show();
+            showFailureReportActions(pageUrl, reason, true);
             return;
         }
         // Facebook share/r URLs frequently return HTTP 400 from the lightweight
@@ -9027,29 +9096,10 @@ public class MainActivity extends Activity {
             Toast.makeText(this,
                     "فيسبوك رفض الاستخراج المباشر؛ فتحنا الـ Reel داخل متصفح Receiver. اضغط تشغيل لالتقاط الفيديو والصوت.",
                     Toast.LENGTH_LONG).show();
+            showFailureReportActions(pageUrl, reason, true);
             return;
         }
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("تعذر استخراج رابط مباشر")
-                .setMessage((reason == null || reason.trim().isEmpty()
-                        ? "الموقع لم يعرض رابط فيديو مباشرًا." : reason)
-                        + "\nيمكنك فتح الصفحة في متصفح Receiver أو تجربة رابط آخر. "
-                        + "المحتوى المحمي أو الذي يتطلب تسجيل دخول قد لا يكون متاحًا.")
-                .setPositiveButton("فتح الصفحة في المتصفح", (dialog, which) -> {
-                    sharedBrowserCaptureMode = true;
-                    fallbackStreamCaptured = false;
-                    synchronized (sharedBrowserCaptureLock) {
-                        sharedBrowserCaptureCandidates.clear();
-                    }
-                    sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-                    pendingBrowserUrl = pageUrl;
-                    openTvBrowser();
-                    Toast.makeText(this,
-                            "شغّل الفيديو داخل الصفحة؛ Receiver هيلتقط طلب الوسائط المتاح",
-                            Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton("إغلاق", null)
-                .show();
+        showFailureReportActions(pageUrl, reason, false);
     }
 
     private boolean isHttpUrl(String value) {
