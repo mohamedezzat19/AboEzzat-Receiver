@@ -626,7 +626,7 @@ public class MainActivity extends Activity {
                 .setTitle("تعذر استخراج رابط الوسائط")
                 .setMessage((reason == null || reason.trim().isEmpty()
                         ? "لم يتم استخراج رابط قابل للاستخدام." : reason)
-                        + "\\n\\nتقدر تبعت تقرير المشكلة مباشرة من هنا، من غير ما تدخل سجل التشخيص.");
+                        + "\n\nتقدر تبعت تقرير المشكلة مباشرة من هنا، من غير ما تدخل سجل التشخيص.");
         if (!browserAlreadyOpened) {
             builder.setPositiveButton("فتح في المتصفح", (dialog, which) -> {
                 sharedBrowserCaptureMode = true;
