@@ -17,6 +17,12 @@ import okhttp3.OkHttpClient;
 import okhttp3.Request;
 import okhttp3.Response;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 /** Fallback extractor for public social pages; does not bypass login or DRM. */
 public final class FastMediaExtractor {
     public interface ExtractorCallback {
@@ -96,6 +102,13 @@ public final class FastMediaExtractor {
         // extractor instead of claiming the library handles them.
         if (NewPipeDirectExtractor.supportsUrl(url)) {
             NewPipeDirectExtractor.extract(url, callback);
+            return;
+        }
+        // X exposes public post media through the same syndication endpoint used
+        // by its embed player. Prefer structured video variants over scraping the
+        // HTML shell, which commonly contains no playable media URL.
+        if ("X".equals(platform)) {
+            extractXFromSyndication(url, callback);
             return;
         }
         String ua = "TikTok".equals(platform) ? MOBILE_UA : DESKTOP_UA;
@@ -187,6 +200,121 @@ public final class FastMediaExtractor {
                 }
             }
         });
+    }
+
+    private static void extractXFromSyndication(String postUrl, ExtractorCallback callback) {
+        final String postId;
+        try {
+            Matcher idMatcher = Pattern.compile("/status/(\\d+)").matcher(Uri.parse(postUrl).getPath());
+            if (!idMatcher.find()) {
+                error(callback, "رابط منشور X لا يحتوي على رقم منشور صالح");
+                return;
+            }
+            postId = idMatcher.group(1);
+        } catch (Exception ex) {
+            error(callback, "تعذر قراءة رقم منشور X");
+            return;
+        }
+        final String token = xSyndicationToken(postId);
+        final String endpoint = "https://cdn.syndication.twimg.com/tweet-result?id="
+                + postId + "&token=" + Uri.encode(token);
+        Request request = new Request.Builder().url(endpoint)
+                .header("User-Agent", "Googlebot")
+                .header("Accept", "application/json,text/plain,*/*")
+                .header("Referer", "https://platform.twitter.com/")
+                .get().build();
+        CLIENT.newCall(request).enqueue(new Callback() {
+            @Override public void onFailure(Call call, IOException e) {
+                error(callback, "تعذر الاتصال بمصدر بيانات X العام: "
+                        + (e.getMessage() == null ? "network-error" : e.getMessage()));
+            }
+            @Override public void onResponse(Call call, Response response) {
+                try (Response closeable = response) {
+                    if (!closeable.isSuccessful() || closeable.body() == null) {
+                        error(callback, "مصدر بيانات X أعاد HTTP " + closeable.code());
+                        return;
+                    }
+                    String jsonText = readBodyLimited(closeable.body().byteStream(), 2 * 1024 * 1024);
+                    JSONObject root = new JSONObject(jsonText);
+                    String videoUrl = bestXSyndicationVideo(root);
+                    if (!isHttp(videoUrl) || !isXMediaHost(videoUrl)) {
+                        error(callback, "بيانات منشور X لا تحتوي على مسار MP4 عام صالح؛ قد يكون المنشور بلا فيديو أو يتطلب صلاحية مشاهدة");
+                        return;
+                    }
+                    final String result = videoUrl;
+                    MAIN.post(() -> callback.onSuccess(result, "", "X"));
+                } catch (Exception ex) {
+                    error(callback, "تعذر تحليل بيانات فيديو X العامة: "
+                            + ex.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
+    private static String xSyndicationToken(String postId) {
+        // Mirrors X's embed token formula: ((Number(id) / 1e15) * Math.PI).toString(36),
+        // with zeroes and the radix point removed.
+        double value = (Double.parseDouble(postId) / 1.0e15d) * Math.PI;
+        BigDecimal number = BigDecimal.valueOf(value).stripTrailingZeros();
+        BigDecimal integerPart = number.setScale(0, RoundingMode.DOWN);
+        StringBuilder token = new StringBuilder(integerPart.toBigInteger().toString(36));
+        BigDecimal fraction = number.subtract(integerPart).abs();
+        if (fraction.signum() != 0) {
+            token.append('.');
+            for (int i = 0; i < 24 && fraction.signum() != 0; i++) {
+                fraction = fraction.multiply(BigDecimal.valueOf(36));
+                int digit = fraction.intValue();
+                token.append(Character.forDigit(digit, 36));
+                fraction = fraction.subtract(BigDecimal.valueOf(digit));
+            }
+        }
+        return token.toString().replace("0", "").replace(".", "");
+    }
+
+    private static String bestXSyndicationVideo(JSONObject root) {
+        String bestUrl = null;
+        long bestBitrate = Long.MIN_VALUE;
+        JSONArray mediaLists = new JSONArray();
+        JSONArray direct = root.optJSONArray("mediaDetails");
+        if (direct != null) mediaLists.put(direct);
+        JSONObject quoted = root.optJSONObject("quoted_tweet");
+        if (quoted != null && quoted.optJSONArray("mediaDetails") != null) {
+            mediaLists.put(quoted.optJSONArray("mediaDetails"));
+        }
+        for (int listIndex = 0; listIndex < mediaLists.length(); listIndex++) {
+            JSONArray media = mediaLists.optJSONArray(listIndex);
+            if (media == null) continue;
+            for (int i = 0; i < media.length(); i++) {
+                JSONObject item = media.optJSONObject(i);
+                JSONObject videoInfo = item == null ? null : item.optJSONObject("video_info");
+                JSONArray variants = videoInfo == null ? null : videoInfo.optJSONArray("variants");
+                if (variants == null) continue;
+                for (int j = 0; j < variants.length(); j++) {
+                    JSONObject variant = variants.optJSONObject(j);
+                    if (variant == null) continue;
+                    String type = variant.optString("content_type", "").toLowerCase(Locale.ROOT);
+                    String candidate = clean(variant.optString("url", ""));
+                    if (!"video/mp4".equals(type) || !isHttp(candidate)
+                            || !isXMediaHost(candidate)) continue;
+                    long bitrate = variant.optLong("bitrate", 0L);
+                    if (bitrate > bestBitrate) {
+                        bestBitrate = bitrate;
+                        bestUrl = candidate;
+                    }
+                }
+            }
+        }
+        return bestUrl;
+    }
+
+    private static boolean isXMediaHost(String value) {
+        try {
+            String host = Uri.parse(value).getHost();
+            return host != null && (host.equalsIgnoreCase("video.twimg.com")
+                    || host.toLowerCase(Locale.ROOT).endsWith(".video.twimg.com"));
+        } catch (Exception ignored) {
+            return false;
+        }
     }
 
     /**
