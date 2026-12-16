@@ -325,7 +325,11 @@ public final class FastMediaExtractor {
      */
     private static void tryFacebookFallback(String originalUrl, String cookies,
                                             ExtractorCallback callback, int attempt) {
-        final String[] hosts = {"m.facebook.com", "mbasic.facebook.com"};
+        // The lightweight hosts frequently return HTTP 400 for short share URLs.
+        // Try the public video embed endpoint as a third ordinary public-page route.
+        // This does not bypass login, permissions, or DRM; it only asks Facebook's
+        // own embed page to resolve the same URL before browser capture is needed.
+        final String[] hosts = {"m.facebook.com", "mbasic.facebook.com", "facebook-video-embed"};
         tryFacebookFallbackAttempt(originalUrl, cookies, callback, attempt, "", hosts);
     }
 
@@ -333,19 +337,30 @@ public final class FastMediaExtractor {
                                                     ExtractorCallback callback, int attempt,
                                                     String diagnostics, String[] hosts) {
         if (attempt >= hosts.length) {
-            error(callback, "تعذر استخراج Reel من Facebook بعد المحاولات البديلة." + diagnostics);
+            error(callback, "تعذر استخراج فيديو Facebook من صفحة المشاركة أو صفحة التضمين." + diagnostics);
             return;
         }
         final String fallbackUrl;
+        final String fallbackLabel = hosts[attempt];
+        final String fallbackAgent = "facebook-video-embed".equals(fallbackLabel)
+                ? DESKTOP_UA : MOBILE_UA;
         try {
-            fallbackUrl = Uri.parse(originalUrl).buildUpon()
-                    .authority(hosts[attempt]).build().toString();
+            if ("facebook-video-embed".equals(fallbackLabel)) {
+                fallbackUrl = Uri.parse("https://www.facebook.com/plugins/video.php")
+                        .buildUpon()
+                        .appendQueryParameter("href", originalUrl)
+                        .appendQueryParameter("show_text", "0")
+                        .build().toString();
+            } else {
+                fallbackUrl = Uri.parse(originalUrl).buildUpon()
+                        .authority(fallbackLabel).build().toString();
+            }
         } catch (Exception ex) {
             error(callback, "تعذر تجهيز رابط Facebook البديل");
             return;
         }
         Request.Builder builder = new Request.Builder().url(fallbackUrl)
-                .header("User-Agent", MOBILE_UA)
+                .header("User-Agent", fallbackAgent)
                 .header("Referer", originalUrl)
                 .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                 .header("Accept-Language", "en-US,en;q=0.8")
