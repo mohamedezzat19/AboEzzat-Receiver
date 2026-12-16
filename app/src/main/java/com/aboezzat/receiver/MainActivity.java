@@ -5782,60 +5782,122 @@ public class MainActivity extends Activity {
         sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1400L);
     }
 
+    // Confirm the server returns media bytes/playlist, not a login or checkpoint HTML page.
+    private boolean isVerifiedBrowserVideoResponse(String mediaUrl,
+            java.util.Map<String, String> headers) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(mediaUrl).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(7000);
+            connection.setReadTimeout(9000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("Range", "bytes=0-2047");
+            connection.setRequestProperty("Accept", "video/*,application/vnd.apple.mpegurl,application/dash+xml,*/*;q=0.5");
+            if (headers != null) for (java.util.Map.Entry<String, String> h : headers.entrySet()) {
+                String k = h.getKey(), v = h.getValue();
+                if (k == null || v == null || v.isEmpty() || v.length() > 8192
+                        || v.contains("\\r") || v.contains("\\n")) continue;
+                if ("user-agent".equalsIgnoreCase(k) || "referer".equalsIgnoreCase(k)
+                        || "origin".equalsIgnoreCase(k) || "cookie".equalsIgnoreCase(k)
+                        || "accept-language".equalsIgnoreCase(k)) connection.setRequestProperty(k, v);
+            }
+            int code = connection.getResponseCode();
+            if (code != 200 && code != 206) return false;
+            String contentType = connection.getContentType();
+            String mime = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
+            if (mime.contains("text/html") || mime.contains("application/json")
+                    || mime.contains("text/plain")) return false;
+            byte[] data = new byte[2048];
+            int count = 0;
+            try (java.io.InputStream in = connection.getInputStream()) {
+                while (count < data.length) {
+                    int n = in.read(data, count, data.length - count);
+                    if (n < 0) break;
+                    count += n;
+                }
+            }
+            String prefix = new String(data, 0, count, StandardCharsets.UTF_8)
+                    .trim().toLowerCase(Locale.ROOT);
+            boolean hls = prefix.startsWith("#extm3u");
+            boolean dash = prefix.startsWith("<?xml") || prefix.startsWith("<mpd") || prefix.contains("<mpd ");
+            boolean mp4 = count >= 8 && data[4] == 'f' && data[5] == 't' && data[6] == 'y' && data[7] == 'p';
+            boolean webm = count >= 4 && (data[0] & 255) == 0x1a
+                    && (data[1] & 255) == 0x45 && (data[2] & 255) == 0xdf && (data[3] & 255) == 0xa3;
+            return mime.startsWith("video/") || mime.contains("mpegurl")
+                    || mime.contains("dash+xml") || hls || dash || mp4 || webm;
+        } catch (Exception e) {
+            Log.w(TAG, "Browser media validation failed: " + e.getClass().getSimpleName());
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
     private void finishSharedBrowserCapture() {
         if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode) return;
-        java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
+        final java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
         synchronized (sharedBrowserCaptureLock) {
             captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
             sharedBrowserCaptureCandidates.clear();
         }
-        java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
-        String audioUrl = null;
-        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
-        int videoIndex = 0;
-        for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
-            String url = entry.getKey();
-            if (isCapturedBrowserAudioCandidate(url, entry.getValue())) {
-                if (audioUrl == null) audioUrl = url;
-                if (headers.isEmpty()) headers.putAll(entry.getValue());
-            } else if (isBrowserCaptureVideoCandidate(url)) {
-                videoIndex++;
-                if (headers.isEmpty()) headers.putAll(entry.getValue());
-                videos.add(new YoutubeDirectExtractor.QualityOption(url, null,
-                        historyTitleForUrl(fallbackPageUrl),
-                        "مسار فيديو " + videoIndex + " · تم التقاطه من المتصفح"));
+        if (captured.isEmpty()) return;
+        final String pageUrl = fallbackPageUrl;
+        Toast.makeText(this, "جاري التحقق من مسارات الوسائط…", Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
+            String audioUrl = null;
+            java.util.Map<String, String> selectedHeaders = new java.util.LinkedHashMap<>();
+            int index = 0;
+            for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
+                String url = entry.getKey();
+                java.util.Map<String, String> candidateHeaders = entry.getValue();
+                if (isCapturedBrowserAudioCandidate(url, candidateHeaders)) {
+                    if (audioUrl == null) audioUrl = url;
+                    if (selectedHeaders.isEmpty()) selectedHeaders.putAll(candidateHeaders);
+                } else if (isBrowserCaptureVideoCandidate(url)
+                        && isVerifiedBrowserVideoResponse(url, candidateHeaders)) {
+                    index++;
+                    if (selectedHeaders.isEmpty()) selectedHeaders.putAll(candidateHeaders);
+                    videos.add(new YoutubeDirectExtractor.QualityOption(url, null,
+                            historyTitleForUrl(pageUrl), "مسار فيديو " + index + " · تم التحقق منه"));
+                }
             }
-        }
-        fallbackStreamCaptured = !videos.isEmpty();
-        if (videos.isEmpty()) {
-            // Keep capture armed: Facebook and other players often request metadata,
-            // thumbnails and manifests before the actual playable rendition.
-            sharedBrowserCaptureMode = true;
-            updateBrowserMediaButton();
-            Toast.makeText(this, "تم رصد طلبات أولية؛ شغّل الفيديو أو اضغط «الوسائط» لإعادة الالتقاط.",
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (audioUrl != null) {
-            java.util.List<YoutubeDirectExtractor.QualityOption> paired =
-                    new java.util.ArrayList<>();
-            for (YoutubeDirectExtractor.QualityOption option : videos) {
-                paired.add(new YoutubeDirectExtractor.QualityOption(option.videoUrl, audioUrl,
-                        option.title, option.quality));
-            }
-            videos = paired;
-        }
-        String title = historyTitleForUrl(fallbackPageUrl);
-        lastSharedBrowserVideoOptions = new java.util.ArrayList<>(videos);
-        lastSharedBrowserAudioUrl = audioUrl;
-        lastSharedBrowserTitle = title;
-        lastSharedBrowserPageUrl = fallbackPageUrl;
-        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>(headers);
-        sharedBrowserCaptureMode = false;
-        updateBrowserMediaButton();
-        Log.i(TAG, "Captured " + videos.size() + " browser video rendition(s)"
-                + (audioUrl == null ? "" : " and a separate audio track"));
-        showSharedBrowserCaptureOptionsDialog(videos, audioUrl, title, headers, fallbackPageUrl);
+            final java.util.List<YoutubeDirectExtractor.QualityOption> verified = videos;
+            final String verifiedAudio = audioUrl;
+            final java.util.Map<String, String> verifiedHeaders = selectedHeaders;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (verified.isEmpty()) {
+                    fallbackStreamCaptured = false;
+                    sharedBrowserCaptureMode = true;
+                    updateBrowserMediaButton();
+                    Toast.makeText(this,
+                            "لم يتم العثور على ملف فيديو صالح؛ قد تكون الصفحة أعادت تسجيل الدخول أو لم يبدأ الفيديو.",
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
+                java.util.List<YoutubeDirectExtractor.QualityOption> ready = verified;
+                if (verifiedAudio != null) {
+                    ready = new java.util.ArrayList<>();
+                    for (YoutubeDirectExtractor.QualityOption option : verified) {
+                        ready.add(new YoutubeDirectExtractor.QualityOption(option.videoUrl,
+                                verifiedAudio, option.title, option.quality));
+                    }
+                }
+                fallbackStreamCaptured = true;
+                lastSharedBrowserVideoOptions = new java.util.ArrayList<>(ready);
+                lastSharedBrowserAudioUrl = verifiedAudio;
+                lastSharedBrowserTitle = historyTitleForUrl(pageUrl);
+                lastSharedBrowserPageUrl = pageUrl;
+                lastSharedBrowserHeaders = new java.util.LinkedHashMap<>(verifiedHeaders);
+                sharedBrowserCaptureMode = false;
+                updateBrowserMediaButton();
+                Log.i(TAG, "Verified " + ready.size() + " browser video rendition(s)");
+                showSharedBrowserCaptureOptionsDialog(ready, verifiedAudio,
+                        lastSharedBrowserTitle, verifiedHeaders, pageUrl);
+            });
+        }, "Receiver-Media-Validation").start();
     }
 
     private void updateBrowserMediaButton() {
