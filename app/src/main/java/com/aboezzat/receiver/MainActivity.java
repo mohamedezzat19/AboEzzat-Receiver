@@ -312,6 +312,11 @@ public class MainActivity extends Activity {
     // When page extraction fails, let the internal browser hand its first
     // public media request back to the shared-download flow.
     private volatile boolean sharedBrowserCaptureMode = false;
+    private final Object sharedBrowserCaptureLock = new Object();
+    private final java.util.LinkedHashMap<String, java.util.Map<String, String>> sharedBrowserCaptureCandidates =
+            new java.util.LinkedHashMap<>();
+    private final Handler sharedBrowserCaptureHandler = new Handler(Looper.getMainLooper());
+    private final Runnable flushSharedBrowserCapture = this::finishSharedBrowserCapture;
     private final Handler backPressHandler = new Handler(Looper.getMainLooper());
     private boolean backPressedOnceInBrowser = false;
     private final Runnable resetBrowserBackPress = () -> backPressedOnceInBrowser = false;
@@ -5590,6 +5595,25 @@ public class MainActivity extends Activity {
         return false;
     }
 
+    private boolean isBrowserCaptureAudioCandidate(String value) {
+        if (!isHttpUrl(value) || !isDirectStreamUrl(value)) return false;
+        try {
+            Uri uri = Uri.parse(value);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
+            String mediaPath = filename.isEmpty() ? path : filename;
+            String lower = value.toLowerCase(Locale.ROOT);
+            if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
+            return mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac)$")
+                    || lower.contains("mime=audio") || lower.contains("mime%3daudio")
+                    || lower.contains("type=audio") || lower.contains("content_type=audio")
+                    || lower.contains("audio_playback") || lower.contains("/audioplayback")
+                    || path.contains("/audio/") || path.contains("/aud/");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     // Avoid handing audio tracks or individual HLS segments to the video player.
     // The shared download flow can resolve qualities from the original page URL.
     private boolean isBrowserCaptureVideoCandidate(String value) {
@@ -5616,6 +5640,98 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private void queueSharedBrowserMediaCandidate(String url,
+            java.util.Map<String, String> headers) {
+        synchronized (sharedBrowserCaptureLock) {
+            if (!sharedBrowserCaptureMode || sharedBrowserCaptureCandidates.size() >= 20) return;
+            if (!sharedBrowserCaptureCandidates.containsKey(url)) {
+                sharedBrowserCaptureCandidates.put(url,
+                        new java.util.LinkedHashMap<>(headers == null
+                                ? java.util.Collections.emptyMap() : headers));
+            }
+        }
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1400L);
+    }
+
+    private void finishSharedBrowserCapture() {
+        if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode
+                || fallbackWebView == null || fallbackWebView.getVisibility() != View.VISIBLE) return;
+        java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
+        synchronized (sharedBrowserCaptureLock) {
+            captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
+            sharedBrowserCaptureCandidates.clear();
+        }
+        java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
+        String audioUrl = null;
+        java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+        int videoIndex = 0;
+        for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
+            String url = entry.getKey();
+            if (isBrowserCaptureAudioCandidate(url)) {
+                if (audioUrl == null) audioUrl = url;
+                if (headers.isEmpty()) headers.putAll(entry.getValue());
+            } else if (isBrowserCaptureVideoCandidate(url)) {
+                videoIndex++;
+                if (headers.isEmpty()) headers.putAll(entry.getValue());
+                videos.add(new YoutubeDirectExtractor.QualityOption(url, null,
+                        historyTitleForUrl(fallbackPageUrl),
+                        "مسار فيديو " + videoIndex + " · تم التقاطه من المتصفح"));
+            }
+        }
+        sharedBrowserCaptureMode = false;
+        fallbackStreamCaptured = !videos.isEmpty();
+        if (videos.isEmpty()) {
+            Toast.makeText(this, "تم رصد طلبات وسائط، لكن لم يظهر مسار فيديو قابل للتنزيل.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (audioUrl != null) {
+            java.util.List<YoutubeDirectExtractor.QualityOption> paired =
+                    new java.util.ArrayList<>();
+            for (YoutubeDirectExtractor.QualityOption option : videos) {
+                paired.add(new YoutubeDirectExtractor.QualityOption(option.videoUrl, audioUrl,
+                        option.title, option.quality));
+            }
+            videos = paired;
+        }
+        String title = historyTitleForUrl(fallbackPageUrl);
+        Log.i(TAG, "Captured " + videos.size() + " browser video rendition(s)"
+                + (audioUrl == null ? "" : " and a separate audio track"));
+        showSharedBrowserCaptureOptionsDialog(videos, audioUrl, title, headers, fallbackPageUrl);
+    }
+
+    private void showSharedBrowserCaptureOptionsDialog(
+            java.util.List<YoutubeDirectExtractor.QualityOption> videoOptions,
+            String audioUrl, String title, java.util.Map<String, String> headers, String pageUrl) {
+        if (videoOptions == null || videoOptions.isEmpty() || isFinishing() || isDestroyed()) return;
+        String firstVideo = videoOptions.get(0).videoUrl;
+        String[] labels = {"▶   تشغيل على الريسيفر",
+                "⬇   اختيار جودة الفيديو وتنزيلها",
+                "♫   تنزيل MP3 من المسار الصوتي",
+                "إغلاق"};
+        newReceiverDialogBuilder().setTitle("تم التقاط مسارات الوسائط")
+                .setMessage("تم العثور على " + videoOptions.size() + " مسار فيديو"
+                        + (audioUrl == null ? "" : " ومسار صوت منفصل")
+                        + " من مشغل الصفحة. اختار الإجراء:")
+                .setItems(labels, (dialog, which) -> {
+                    if (which == 0) {
+                        queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl);
+                    } else if (which == 1) {
+                        displaySharedDownloadQualityPicker(videoOptions, firstVideo,
+                                audioUrl, title, headers, false);
+                    } else if (which == 2) {
+                        java.util.List<YoutubeDirectExtractor.QualityOption> audioOptions =
+                                new java.util.ArrayList<>();
+                        audioOptions.add(new YoutubeDirectExtractor.QualityOption(
+                                audioUrl == null ? firstVideo : audioUrl, null, title,
+                                audioUrl == null ? "استخراج الصوت من الفيديو" : "المسار الصوتي الملتقط"));
+                        displaySharedDownloadQualityPicker(audioOptions, firstVideo,
+                                audioUrl, title, headers, true);
+                    }
+                }).show();
     }
 
     private boolean isDirectStreamUrl(String value) {
@@ -8026,10 +8142,16 @@ public class MainActivity extends Activity {
                         return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
                                 new java.io.ByteArrayInputStream(new byte[0]));
                     }
-                    if (!candidate.isEmpty() && isBrowserCaptureVideoCandidate(candidate)
-                            && !isAudioOnlyBrowserRequest(candidate, request) && !isImageUrl(candidate)
-                            && (!tvBrowserMode || sharedBrowserCaptureMode)
-                            && !candidate.equals(fallbackPageUrl) && !fallbackStreamCaptured) {
+                    boolean sharedMediaCandidate = sharedBrowserCaptureMode
+                            && (isBrowserCaptureVideoCandidate(candidate)
+                                || isBrowserCaptureAudioCandidate(candidate));
+                    boolean playbackVideoCandidate = !sharedBrowserCaptureMode
+                            && isBrowserCaptureVideoCandidate(candidate)
+                            && !isAudioOnlyBrowserRequest(candidate, request);
+                    if (!candidate.isEmpty() && (sharedMediaCandidate || playbackVideoCandidate)
+                            && !isImageUrl(candidate) && (!tvBrowserMode || sharedBrowserCaptureMode)
+                            && !candidate.equals(fallbackPageUrl)
+                            && (!fallbackStreamCaptured || sharedBrowserCaptureMode)) {
                         final boolean forSharedDownload = sharedBrowserCaptureMode;
                         final java.util.Map<String, String> capturedHeaders = new java.util.LinkedHashMap<>();
                         try {
@@ -8055,26 +8177,20 @@ public class MainActivity extends Activity {
                                 && !capturedHeaders.containsKey("referer")) {
                             capturedHeaders.put("Referer", fallbackPageUrl);
                         }
-                        runOnUiThread(() -> {
-                            if (fallbackWebView == null
-                                    || fallbackWebView.getVisibility() != View.VISIBLE
-                                    || !isDirectStreamUrl(candidate) || fallbackStreamCaptured) return;
-                            // Commit the one-shot capture only after the UI confirms
-                            // that the browser is still active and can show the result.
-                            fallbackStreamCaptured = true;
-                            if (forSharedDownload) sharedBrowserCaptureMode = false;
-                            if (forSharedDownload) {
-                                String title = historyTitleForUrl(fallbackPageUrl);
-                                Log.i(TAG, "Captured public media request for shared download flow");
-                                showSharedMediaOptionsDialog(candidate, null, "متصفح Receiver",
-                                        title, capturedHeaders, fallbackPageUrl);
-                            } else {
+                        if (forSharedDownload) {
+                            queueSharedBrowserMediaCandidate(candidate, capturedHeaders);
+                        } else {
+                            runOnUiThread(() -> {
+                                if (fallbackWebView == null
+                                        || fallbackWebView.getVisibility() != View.VISIBLE
+                                        || !isDirectStreamUrl(candidate) || fallbackStreamCaptured) return;
+                                fallbackStreamCaptured = true;
                                 Log.i(TAG, "Captured public media request from fallback page");
                                 extractionStatus = "stream_captured";
                                 persistExtractionState();
                                 playContent(candidate, null);
-                            }
-                        });
+                            });
+                        }
                     }
                     return super.shouldInterceptRequest(view, request);
                 }
@@ -8863,6 +8979,10 @@ public class MainActivity extends Activity {
                 .setPositiveButton("فتح الصفحة في المتصفح", (dialog, which) -> {
                     sharedBrowserCaptureMode = true;
                     fallbackStreamCaptured = false;
+                    synchronized (sharedBrowserCaptureLock) {
+                        sharedBrowserCaptureCandidates.clear();
+                    }
+                    sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
                     pendingBrowserUrl = pageUrl;
                     openTvBrowser();
                     Toast.makeText(this,
