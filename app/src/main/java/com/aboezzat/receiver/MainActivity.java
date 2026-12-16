@@ -10921,7 +10921,16 @@ public class MainActivity extends Activity {
                             persistExtractionState();
                             // Avoid logging full exceptions: signed CDN URLs may contain temporary tokens.
                             Log.e(TAG, "Media3 playback failed: " + detail);
-                            runOnUiThread(() -> launchExternalVlcFallback(currentPlaybackUrl));
+                            runOnUiThread(() -> {
+                                // Keep playback failures inside Receiver. Automatic VLC handoff
+                                // can steal focus and race a second Receiver playback attempt,
+                                // leaving two player screens with neither actually playing.
+                                externalVlcFallbackLaunched = true;
+                                if (receiverStatusText != null) {
+                                    receiverStatusText.setText("تعذر تشغيل الوسائط داخل الريسيفر؛ راجع تقرير التشغيل.");
+                                }
+                                Log.w(TAG, "Automatic VLC fallback suppressed after Media3 playback error.");
+                            });
                         }
 
                         @Override
