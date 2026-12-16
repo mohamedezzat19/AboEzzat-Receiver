@@ -139,6 +139,8 @@ public class MainActivity extends Activity {
     // Safe, query-free diagnostics for MP4/HLS/DASH network failures.
     private volatile String lastMediaHttpResponseDiagnostic = "no media response captured";
     private volatile long lastMediaHttpBytesReceived = 0L;
+    // Latest Media3 renderer/track state for unified playback diagnostics.
+    private volatile String lastPlayerRendererDiagnostic = "لم تُسجل حالة مسارات المشغّل بعد";
 
     private FrameLayout root;
     private LinearLayout welcomeScreen;
@@ -746,7 +748,18 @@ public class MainActivity extends Activity {
                         .append(buildFailedMediaReport(item, false)).append("\n");
             }
         }
-        report.append("\n=== Web Video Caster discovery log ===\n")
+        report.append("\n=== Media3 playback / renderer diagnostics ===\n")
+                .append(lastPlayerRendererDiagnostic)
+                .append("\nآخر استجابة HTTP للوسائط: ").append(lastMediaHttpResponseDiagnostic)
+                .append("\nالبيانات المستلمة في آخر طلب: ").append(lastMediaHttpBytesReceived).append(" bytes")
+                .append("\nمسار الفيديو الحالي: ").append(redactSensitiveUrl(currentPlaybackUrl))
+                .append("\nمسار الصوت المنفصل: ").append(currentPlaybackAudioUrl == null || currentPlaybackAudioUrl.isEmpty()
+                        ? "لا يوجد" : redactSensitiveUrl(currentPlaybackAudioUrl))
+                .append("\nحالة التشغيل: ").append(player == null ? "المشغّل غير مهيأ"
+                        : ("state=" + player.getPlaybackState() + ", isPlaying=" + player.isPlaying()
+                        + ", positionMs=" + player.getCurrentPosition()
+                        + ", bufferedMs=" + Math.max(0L, player.getBufferedPosition() - player.getCurrentPosition())))
+                .append("\n\n=== Web Video Caster discovery log ===\n")
                 .append(dlnaText.length() > 30000 ? dlnaText.substring(dlnaText.length() - 30000) : dlnaText);
 
         String summary = "مركز التشخيص الموحد\n"
@@ -10820,6 +10833,12 @@ public class MainActivity extends Activity {
                         }
 
                         @Override
+                        public void onTracksChanged(androidx.media3.common.Tracks tracks) {
+                            lastPlayerRendererDiagnostic = "Media3 tracks: " + String.valueOf(tracks);
+                            Log.i(TAG, lastPlayerRendererDiagnostic);
+                        }
+
+                        @Override
                         public void onMediaMetadataChanged(MediaMetadata mediaMetadata) {
                             if (!currentPlaybackHasVideo) updateAudioNowPlaying(mediaMetadata);
                         }
@@ -10828,8 +10847,12 @@ public class MainActivity extends Activity {
                         public void onVideoSizeChanged(androidx.media3.common.VideoSize videoSize) {
                             // Keep rotation metadata from the stream and let PlayerView fit
                             // the rotated aspect ratio rather than forcing landscape/portrait.
-                            Log.d(TAG, "Video size=" + videoSize.width + "x" + videoSize.height
-                                    + ", rotation=" + videoSize.unappliedRotationDegrees);
+                            lastPlayerRendererDiagnostic = "Video renderer size="
+                                    + videoSize.width + "x" + videoSize.height
+                                    + ", rotation=" + videoSize.unappliedRotationDegrees
+                                    + ", playerState=" + (player == null ? "null" : player.getPlaybackState())
+                                    + ", isPlaying=" + (player != null && player.isPlaying());
+                            Log.d(TAG, lastPlayerRendererDiagnostic);
                             if (playerView != null) {
                                 playerView.setResizeMode(androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT);
                             }
@@ -10935,6 +10958,13 @@ public class MainActivity extends Activity {
 
                         @Override
                         public void onPlaybackStateChanged(int playbackState) {
+                            lastPlayerRendererDiagnostic = "Media3 playback state=" + playbackState
+                                    + ", isPlaying=" + (player != null && player.isPlaying())
+                                    + ", positionMs=" + (player == null ? -1L : player.getCurrentPosition())
+                                    + ", bufferedMs=" + (player == null ? -1L
+                                    : Math.max(0L, player.getBufferedPosition() - player.getCurrentPosition()))
+                                    + ", tracks=" + (player == null ? "unavailable" : player.getCurrentTracks());
+                            Log.i(TAG, lastPlayerRendererDiagnostic);
                             if (playbackState == Player.STATE_READY) {
                                 applyPendingDlnaTransportCommand();
                                 maybeAutoSearchArabicSubtitle();
