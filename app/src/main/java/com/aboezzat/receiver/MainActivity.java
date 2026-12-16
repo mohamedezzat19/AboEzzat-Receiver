@@ -9151,6 +9151,33 @@ public class MainActivity extends Activity {
             showFailureReportActions(pageUrl, reason, true);
             return;
         }
+        // X/Twitter posts can expose the video only after the page player requests
+        // video.twimg.com HLS/MP4 renditions. Reuse the shared capture engine so
+        // separate audio/video tracks reach the same quality and download chooser.
+        boolean xPost = false;
+        try {
+            Uri failedUri = Uri.parse(pageUrl == null ? "" : pageUrl);
+            String host = failedUri.getHost() == null ? "" : failedUri.getHost().toLowerCase(Locale.ROOT);
+            String path = failedUri.getPath() == null ? "" : failedUri.getPath().toLowerCase(Locale.ROOT);
+            xPost = (host.equals("x.com") || host.endsWith(".x.com")
+                    || host.equals("twitter.com") || host.endsWith(".twitter.com"))
+                    && (path.startsWith("/")) && (path.contains("/status/") || path.startsWith("/i/web/"));
+        } catch (Exception ignored) { }
+        if (xPost) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            pendingBrowserUrl = pageUrl;
+            openTvBrowser();
+            Toast.makeText(this,
+                    "X لم يُرجع رابط فيديو مباشر؛ فتحنا المنشور داخل متصفح Receiver. اضغط تشغيل الفيديو لالتقاط مسارات الفيديو والصوت ثم ستظهر خيارات التشغيل والتنزيل.",
+                    Toast.LENGTH_LONG).show();
+            showFailureReportActions(pageUrl, reason, true);
+            return;
+        }
         showFailureReportActions(pageUrl, reason, false);
     }
 
