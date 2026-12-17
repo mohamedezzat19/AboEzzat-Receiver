@@ -4999,10 +4999,12 @@ public class MainActivity extends Activity {
         shareHomeParams.setMargins(dp(8), dp(10), dp(compactPlayerChrome ? 114 : 130), dp(8));
         root.addView(shareHomeButton, shareHomeParams);
 
-        // مشغل الفيديو والصوت.
-        // Inflate with surface_type="texture_view" so Media3 can apply rotation metadata
-        // on Android TV devices; PlayerView exposes this setting through XML attributes.
-        playerView = (PlayerView) getLayoutInflater().inflate(R.layout.player_view_texture, root, false);
+        // Use SurfaceView on TV hardware for the native display/compositor path;
+        // keep TextureView on phones where the existing rotation-aware behavior is needed.
+        int playerLayout = isTelevisionHardware()
+                ? R.layout.player_view_surface
+                : R.layout.player_view_texture;
+        playerView = (PlayerView) getLayoutInflater().inflate(playerLayout, root, false);
         playerView.setUseController(true);
         // Hide the native controls exactly two seconds after playback or the last interaction.
         playerView.setControllerShowTimeoutMs(2000);
