@@ -5845,6 +5845,43 @@ public class MainActivity extends Activity {
 
     private void finishSharedBrowserCapture() {
         if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode) return;
+        final String requestedPageUrl = fallbackPageUrl;
+        boolean instagramPage = false;
+        try {
+            Uri page = Uri.parse(requestedPageUrl == null ? "" : requestedPageUrl);
+            String host = page.getHost() == null ? "" : page.getHost().toLowerCase(Locale.ROOT);
+            instagramPage = host.equals("instagram.com") || host.endsWith(".instagram.com");
+        } catch (Exception ignored) { }
+        if (instagramPage && fallbackWebView != null) {
+            // Instagram pages can request several videos (the opened post plus
+            // autoplay/recommended clips). Only accept the source of the video
+            // that is actually playing in the visible post, never the first CDN
+            // request observed on the page.
+            String activeVideoScript = "(function(){try{"
+                    + "var a=Array.prototype.slice.call(document.querySelectorAll('main article video,article video,main video,video'));"
+                    + "a=a.filter(function(v){var r=v.getBoundingClientRect(),s=getComputedStyle(v);"
+                    + "return r.width>80&&r.height>60&&s.display!=='none'&&s.visibility!=='hidden'&&!v.paused&&v.readyState>=2"
+                    + "&&(v.currentSrc||v.src);});"
+                    + "a.sort(function(x,y){var xr=x.getBoundingClientRect(),yr=y.getBoundingClientRect();"
+                    + "var xp=(x.closest('main article')?100000000:0)+xr.width*xr.height;"
+                    + "var yp=(y.closest('main article')?100000000:0)+yr.width*yr.height;return yp-xp;});"
+                    + "return a.length?(a[0].currentSrc||a[0].src||''):'';"
+                    + "}catch(e){return '';}})();";
+            fallbackWebView.evaluateJavascript(activeVideoScript, value -> {
+                String activeUrl = "";
+                try {
+                    Object parsed = new org.json.JSONTokener(value == null ? "null" : value).nextValue();
+                    if (parsed instanceof String) activeUrl = (String) parsed;
+                } catch (Exception ignored) { }
+                finishSharedBrowserCaptureForTarget(activeUrl);
+            });
+            return;
+        }
+        finishSharedBrowserCaptureForTarget("");
+    }
+
+    private void finishSharedBrowserCaptureForTarget(String activeInstagramVideoUrl) {
+        if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode) return;
         final java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
         synchronized (sharedBrowserCaptureLock) {
             captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
@@ -5852,6 +5889,18 @@ public class MainActivity extends Activity {
         }
         if (captured.isEmpty()) return;
         final String pageUrl = fallbackPageUrl;
+        boolean instagramTarget = false;
+        try {
+            Uri page = Uri.parse(pageUrl == null ? "" : pageUrl);
+            String host = page.getHost() == null ? "" : page.getHost().toLowerCase(Locale.ROOT);
+            instagramTarget = host.equals("instagram.com") || host.endsWith(".instagram.com");
+        } catch (Exception ignored) { }
+        final boolean strictInstagramTarget = instagramTarget;
+        final String selectedInstagramUrl = activeInstagramVideoUrl == null ? "" : activeInstagramVideoUrl.trim();
+        if (strictInstagramTarget && selectedInstagramUrl.isEmpty()) {
+            Toast.makeText(this, "شغّل الفيديو المطلوب داخل منشور إنستجرام وانتظر حتى يبدأ، ثم أعد الالتقاط. لن نرسل فيديوًا آخر بالخطأ.", Toast.LENGTH_LONG).show();
+            return;
+        }
         Toast.makeText(this, "جاري التحقق من مسارات الوسائط…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
@@ -5859,6 +5908,10 @@ public class MainActivity extends Activity {
             java.util.Map<String, String> selectedHeaders = new java.util.LinkedHashMap<>();
             int index = 0;
             for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
+                // Strictly bind Instagram capture to the active visible video URL.
+                // Other platforms retain their existing multi-rendition behavior.
+                if (strictInstagramTarget && !url.equals(selectedInstagramUrl)) continue;
+
                 String url = entry.getKey();
                 java.util.Map<String, String> candidateHeaders = entry.getValue();
                 if (isCapturedBrowserAudioCandidate(url, candidateHeaders)) {
@@ -5908,6 +5961,7 @@ public class MainActivity extends Activity {
             });
         }, "Receiver-Media-Validation").start();
     }
+
 
     private void updateBrowserMediaButton() {
         if (browserMediaButton == null) return;
