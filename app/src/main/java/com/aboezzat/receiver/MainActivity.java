@@ -5001,7 +5001,7 @@ public class MainActivity extends Activity {
 
         // Use SurfaceView on TV hardware for the native display/compositor path;
         // keep TextureView on phones where the existing rotation-aware behavior is needed.
-        int playerLayout = isTelevisionDevice()
+        int playerLayout = isTelevisionHardware()
                 ? R.layout.player_view_surface
                 : R.layout.player_view_texture;
         playerView = (PlayerView) getLayoutInflater().inflate(playerLayout, root, false);
