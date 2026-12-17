@@ -5908,12 +5908,13 @@ public class MainActivity extends Activity {
             java.util.Map<String, String> selectedHeaders = new java.util.LinkedHashMap<>();
             int index = 0;
             for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
-                // Strictly bind Instagram capture to the active visible video URL.
-                // Other platforms retain their existing multi-rendition behavior.
-                if (strictInstagramTarget && !url.equals(selectedInstagramUrl)) continue;
-
                 String url = entry.getKey();
                 java.util.Map<String, String> candidateHeaders = entry.getValue();
+                // Strictly bind Instagram video capture to the active visible video URL.
+                // Keep the existing audio-candidate path available; most Instagram MP4
+                // sources are muxed, while any separate audio track is handled below.
+                if (strictInstagramTarget && !isCapturedBrowserAudioCandidate(url, candidateHeaders)
+                        && !url.equals(selectedInstagramUrl)) continue;
                 if (isCapturedBrowserAudioCandidate(url, candidateHeaders)) {
                     if (audioUrl == null) audioUrl = url;
                     if (selectedHeaders.isEmpty()) selectedHeaders.putAll(candidateHeaders);
