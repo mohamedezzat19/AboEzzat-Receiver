@@ -314,6 +314,8 @@ public class MainActivity extends Activity {
     // When page extraction fails, let the internal browser hand its first
     // public media request back to the shared-download flow.
     private volatile boolean sharedBrowserCaptureMode = false;
+    // Keep early Instagram preload requests until the requested post actually starts playing.
+    private volatile int instagramCaptureWaitAttempts = 0;
     private final Object sharedBrowserCaptureLock = new Object();
     private final java.util.LinkedHashMap<String, java.util.Map<String, String>> sharedBrowserCaptureCandidates =
             new java.util.LinkedHashMap<>();
@@ -5873,6 +5875,23 @@ public class MainActivity extends Activity {
                     Object parsed = new org.json.JSONTokener(value == null ? "null" : value).nextValue();
                     if (parsed instanceof String) activeUrl = (String) parsed;
                 } catch (Exception ignored) { }
+                if (activeUrl.isEmpty()) {
+                    boolean hasCandidates;
+                    synchronized (sharedBrowserCaptureLock) {
+                        hasCandidates = !sharedBrowserCaptureCandidates.isEmpty();
+                    }
+                    // Instagram often preloads the selected clip before its player
+                    // becomes active. Do not drain those requests during that gap:
+                    // retry briefly so the visible post can start and be matched.
+                    if (hasCandidates && instagramCaptureWaitAttempts < 18) {
+                        instagramCaptureWaitAttempts++;
+                        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1000L);
+                        return;
+                    }
+                } else {
+                    instagramCaptureWaitAttempts = 0;
+                }
                 finishSharedBrowserCaptureForTarget(activeUrl);
             });
             return;
@@ -5882,12 +5901,6 @@ public class MainActivity extends Activity {
 
     private void finishSharedBrowserCaptureForTarget(String activeInstagramVideoUrl) {
         if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode) return;
-        final java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
-        synchronized (sharedBrowserCaptureLock) {
-            captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
-            sharedBrowserCaptureCandidates.clear();
-        }
-        if (captured.isEmpty()) return;
         final String pageUrl = fallbackPageUrl;
         boolean instagramTarget = false;
         try {
@@ -5897,10 +5910,18 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
         final boolean strictInstagramTarget = instagramTarget;
         final String selectedInstagramUrl = activeInstagramVideoUrl == null ? "" : activeInstagramVideoUrl.trim();
+        // Do not clear preloaded Instagram media requests until the intended
+        // visible video is active; later playback can reuse the captured URL.
         if (strictInstagramTarget && selectedInstagramUrl.isEmpty()) {
             Toast.makeText(this, "شغّل الفيديو المطلوب داخل منشور إنستجرام وانتظر حتى يبدأ، ثم أعد الالتقاط. لن نرسل فيديوًا آخر بالخطأ.", Toast.LENGTH_LONG).show();
             return;
         }
+        final java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
+        synchronized (sharedBrowserCaptureLock) {
+            captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
+            sharedBrowserCaptureCandidates.clear();
+        }
+        if (captured.isEmpty()) return;
         Toast.makeText(this, "جاري التحقق من مسارات الوسائط…", Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
@@ -9352,6 +9373,7 @@ public class MainActivity extends Activity {
             instagramVideoShare = instagramHost && instagramVideoPath;
         } catch (Exception ignored) { }
         if (instagramVideoShare) {
+            instagramCaptureWaitAttempts = 0;
             sharedBrowserCaptureMode = true;
             fallbackStreamCaptured = false;
             synchronized (sharedBrowserCaptureLock) {
