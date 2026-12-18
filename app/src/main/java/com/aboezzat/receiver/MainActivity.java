@@ -897,8 +897,8 @@ public class MainActivity extends Activity {
         Bitmap latestBitmap = null;
         Bitmap allBitmap = null;
         try {
-            latestBitmap = createDiagnosticQrBitmap(latestReport, 260);
-            allBitmap = createDiagnosticQrBitmap(allReports, 260);
+            latestBitmap = createDiagnosticQrBitmap(latestQrPayload, 320);
+            allBitmap = createDiagnosticQrBitmap(allReportsQrPayload, 320);
             final Bitmap rightBitmap = latestBitmap;
             final Bitmap leftBitmap = allBitmap;
             LinearLayout root = new LinearLayout(this);
