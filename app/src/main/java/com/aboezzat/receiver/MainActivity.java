@@ -3471,14 +3471,14 @@ public class MainActivity extends Activity {
             }
 
             @Override
-            public void onVideoDecoderError(EventTime eventTime, Exception error) {
+            public void onVideoCodecError(EventTime eventTime, Exception error) {
                 lastDecoderDiagnostic = "Video decoder error: " + error.getClass().getName()
                         + ": " + String.valueOf(error.getMessage());
                 Log.e(TAG, lastDecoderDiagnostic, error);
             }
 
             @Override
-            public void onAudioDecoderError(EventTime eventTime, Exception error) {
+            public void onAudioCodecError(EventTime eventTime, Exception error) {
                 lastDecoderDiagnostic = "Audio decoder error: " + error.getClass().getName()
                         + ": " + String.valueOf(error.getMessage());
                 Log.e(TAG, lastDecoderDiagnostic, error);
