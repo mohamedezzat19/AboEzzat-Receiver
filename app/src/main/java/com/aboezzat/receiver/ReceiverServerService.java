@@ -803,9 +803,22 @@ public class ReceiverServerService extends Service {
             invalidRequestMethod = !("GET".equalsIgnoreCase(method)
                     || "POST".equalsIgnoreCase(method));
             String requestPath = target.split("\\?", 2)[0];
+            // Accept origin-form and absolute-form request targets, optional trailing
+            // slash, and case variations from mobile browsers/proxies.
+            if (requestPath.startsWith("https://") || requestPath.startsWith("http://")) {
+                try {
+                    requestPath = new java.net.URI(requestPath).getRawPath();
+                } catch (Exception ignored) { }
+            }
+            if (requestPath == null) requestPath = "";
+            requestPath = requestPath.trim();
+            while (requestPath.length() > 1 && requestPath.endsWith("/")) {
+                requestPath = requestPath.substring(0, requestPath.length() - 1);
+            }
+            String normalizedRequestPath = requestPath.toLowerCase(Locale.ROOT);
             boolean diagnosticsRequest = "GET".equalsIgnoreCase(method)
-                    && ("/diagnostics/latest".equals(requestPath)
-                    || "/diagnostics/recent".equals(requestPath));
+                    && ("/diagnostics/latest".equals(normalizedRequestPath)
+                    || "/diagnostics/recent".equals(normalizedRequestPath));
             if ("POST".equalsIgnoreCase(method)
                     && !"/play".equals(requestPath) && !"/queue".equals(requestPath)
                     && !"/pair".equals(requestPath) && !"/share/chunk".equals(requestPath)
@@ -930,7 +943,7 @@ public class ReceiverServerService extends Service {
             }
 
             if (diagnosticsRequest && !invalidRequestMethod && !invalidMediaUrl) {
-                String html = buildDiagnosticsHtml("/diagnostics/recent".equals(requestPath));
+                String html = buildDiagnosticsHtml("/diagnostics/recent".equals(normalizedRequestPath));
                 writeHttpResponse(socket, "200 OK", "text/html; charset=utf-8", html);
                 return;
             }
