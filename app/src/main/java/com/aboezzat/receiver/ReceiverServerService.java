@@ -803,6 +803,9 @@ public class ReceiverServerService extends Service {
             invalidRequestMethod = !("GET".equalsIgnoreCase(method)
                     || "POST".equalsIgnoreCase(method));
             String requestPath = target.split("\\?", 2)[0];
+            boolean diagnosticsRequest = "GET".equalsIgnoreCase(method)
+                    && ("/diagnostics/latest".equals(requestPath)
+                    || "/diagnostics/recent".equals(requestPath));
             if ("POST".equalsIgnoreCase(method)
                     && !"/play".equals(requestPath) && !"/queue".equals(requestPath)
                     && !"/pair".equals(requestPath) && !"/share/chunk".equals(requestPath)
@@ -921,9 +924,15 @@ public class ReceiverServerService extends Service {
                         }
                     }
                 }
-            } else if (!invalidRequestMethod && !invalidMediaUrl) {
+            } else if (!invalidRequestMethod && !invalidMediaUrl && !diagnosticsRequest) {
                 unauthorized = !verifySignedRequest(method, target, requestBody,
                         authTime, authNonce, authSignature, authClientId);
+            }
+
+            if (diagnosticsRequest && !invalidRequestMethod && !invalidMediaUrl) {
+                String html = buildDiagnosticsHtml("/diagnostics/recent".equals(requestPath));
+                writeHttpResponse(socket, "200 OK", "text/html; charset=utf-8", html);
+                return;
             }
 
             if (!unauthorized && shareChunkRequest && !invalidMediaUrl && !invalidRequestMethod) {
@@ -1194,6 +1203,62 @@ public class ReceiverServerService extends Service {
         } catch (Exception e) {
             Log.w(TAG, "Request handling failed", e);
         }
+    }
+
+    private String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace("\"", "&quot;")
+                .replace("'", "&#39;");
+    }
+
+    private String buildDiagnosticsHtml(boolean includeRecent) {
+        StringBuilder html = new StringBuilder(8192);
+        html.append("<!doctype html><html lang='ar' dir='rtl'><meta charset='utf-8'>")
+                .append("<meta name='viewport' content='width=device-width,initial-scale=1'>")
+                .append("<title>تشخيص AboAdam Receiver</title><style>")
+                .append("body{margin:0;padding:18px;background:#101827;color:#eef3fb;font-family:Arial,sans-serif}")
+                .append("main{max-width:760px;margin:auto}h2{font-size:20px}article{background:#1d2a3d;border-radius:14px;padding:16px;margin:14px 0}")
+                .append("pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font:14px monospace}")
+                .append("button{background:#d7a94b;color:#172033;border:0;border-radius:9px;padding:11px 18px;font-weight:bold}")
+                .append("</style><main><h2>تقارير AboAdam Receiver</h2>");
+        try {
+            JSONArray entries = new JSONArray(getSharedPreferences("receiver_settings", MODE_PRIVATE)
+                    .getString("failed_media_log_v1", "[]"));
+            int count = includeRecent ? Math.min(3, entries.length()) : Math.min(1, entries.length());
+            if (count == 0) {
+                html.append("<article><p>لا توجد تقارير فشل محفوظة حتى الآن.</p></article>");
+            }
+            for (int i = 0; i < count; i++) {
+                JSONObject entry = entries.optJSONObject(i);
+                if (entry == null) continue;
+                StringBuilder report = new StringBuilder();
+                report.append("AboAdam Receiver - Failed Media Diagnostic\\n")
+                        .append("Time: ").append(entry.optLong("time")).append("\\n")
+                        .append("Phase: ").append(entry.optString("phase", "unknown")).append("\\n")
+                        .append("Reason: ").append(entry.optString("reason", "not available")).append("\\n")
+                        .append("App version: ").append(entry.optString("version", "unknown")).append("\\n")
+                        .append("Requested URL: ").append(entry.optString("requested_url", "")).append("\\n");
+                String resolved = entry.optString("resolved_url", "");
+                if (!resolved.isEmpty()) report.append("Resolved URL: ").append(resolved).append("\\n");
+                String intent = entry.optString("incoming_intent", "");
+                if (!intent.isEmpty()) report.append("Incoming intent: ").append(intent).append("\\n");
+                String technical = entry.optString("technical_diagnostic", "");
+                if (!technical.isEmpty()) report.append("Technical diagnostic:\\n").append(technical).append("\\n");
+                report.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
+                        .append(" / Android ").append(Build.VERSION.RELEASE);
+                String safe = report.toString();
+                html.append("<article><h3>التقرير ").append(i + 1).append("</h3><pre>")
+                        .append(escapeHtml(safe)).append("</pre><button onclick='copyReport(this)'>نسخ التقرير</button>")
+                        .append("<textarea hidden>").append(escapeHtml(safe)).append("</textarea></article>");
+            }
+        } catch (Exception error) {
+            html.append("<article>تعذر قراءة سجل التقارير.</article>");
+        }
+        html.append("<script>function copyReport(b){var t=b.nextElementSibling;t.hidden=false;t.select();")
+                .append("document.execCommand('copy');t.hidden=true;b.textContent='تم النسخ';}</script>")
+                .append("</main></html>");
+        return html.toString();
     }
 
     private void writeHttpResponse(Socket socket, String status, String contentType, String body)
