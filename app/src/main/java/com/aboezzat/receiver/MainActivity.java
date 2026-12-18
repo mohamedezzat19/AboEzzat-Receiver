@@ -763,8 +763,8 @@ public class MainActivity extends Activity {
                 .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
         final String allReport = report.toString();
         org.json.JSONObject latest = failures.optJSONObject(0);
-        String latestReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
-        latestReport = splitDiagnosticQrPayload(latestReport, 2500).get(0);
+        String latestFullReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
+        String latestQrPayload = splitDiagnosticQrPayload(latestFullReport, 2500).get(0);
         StringBuilder qrAllReports = new StringBuilder("AboAdam Receiver - آخر 3 تقارير فشل وتشخيص\n")
                 .append("App: ").append(appVersion).append("\nDevice: ")
                 .append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
@@ -779,7 +779,7 @@ public class MainActivity extends Activity {
                     .append(failures.length()).append(" ===\n")
                     .append(compactParts.get(0)).append("\n");
         }
-        showUnifiedDiagnosticQrCards(latestReport, qrAllReports.toString());
+        showUnifiedDiagnosticQrCards(latestQrPayload, latestFullReport, qrAllReports.toString(), allReport);
     }
 
     private void showFailedMediaLog() {
@@ -871,13 +871,29 @@ public class MainActivity extends Activity {
         hints.put(com.google.zxing.EncodeHintType.MARGIN, 2);
         com.google.zxing.common.BitMatrix matrix = new com.google.zxing.MultiFormatWriter()
                 .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, size, size, hints);
+        int[] bounds = matrix.getEnclosingRectangle();
+        if (bounds == null) throw new com.google.zxing.WriterException("Empty QR matrix");
+        int quiet = Math.max(8, size / 32);
+        int usable = size - quiet * 2;
+        int sourceWidth = bounds[2];
+        int sourceHeight = bounds[3];
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
-        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
-            bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+        bitmap.eraseColor(Color.WHITE);
+        for (int y = 0; y < usable; y++) {
+            int sourceY = bounds[1] + Math.min(sourceHeight - 1,
+                    (int) ((long) y * sourceHeight / usable));
+            for (int x = 0; x < usable; x++) {
+                int sourceX = bounds[0] + Math.min(sourceWidth - 1,
+                        (int) ((long) x * sourceWidth / usable));
+                if (matrix.get(sourceX, sourceY))
+                    bitmap.setPixel(quiet + x, quiet + y, Color.BLACK);
+            }
+        }
         return bitmap;
     }
 
-    private void showUnifiedDiagnosticQrCards(String latestReport, String allReports) {
+    private void showUnifiedDiagnosticQrCards(String latestQrPayload, String latestFullReport,
+                                                String allReportsQrPayload, String allReportsFullText) {
         Bitmap latestBitmap = null;
         Bitmap allBitmap = null;
         try {
@@ -918,7 +934,7 @@ public class MainActivity extends Activity {
             ImageView leftImage = new ImageView(this);
             leftImage.setImageBitmap(leftBitmap);
             leftImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            left.addView(leftImage, new LinearLayout.LayoutParams(dp(142), dp(142)));
+            left.addView(leftImage, new LinearLayout.LayoutParams(dp(158), dp(158)));
 
             ImageView rightImage = new ImageView(this);
             rightImage.setImageBitmap(rightBitmap);
@@ -927,18 +943,18 @@ public class MainActivity extends Activity {
 
             android.widget.Button copyAll = new android.widget.Button(this);
             copyAll.setText("نسخ");
-            copyAll.setOnClickListener(v -> copyFailedMediaReport(allReports));
+            copyAll.setOnClickListener(v -> copyFailedMediaReport(allReportsFullText));
             left.addView(copyAll, new LinearLayout.LayoutParams(-1, dp(44)));
 
             android.widget.Button copyLatest = new android.widget.Button(this);
             copyLatest.setText("نسخ");
-            copyLatest.setOnClickListener(v -> copyFailedMediaReport(latestReport));
+            copyLatest.setOnClickListener(v -> copyFailedMediaReport(latestFullReport));
             right.addView(copyLatest, new LinearLayout.LayoutParams(-1, dp(44)));
 
             root.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
             View separator = new View(this);
             separator.setBackgroundColor(Color.rgb(90, 110, 135));
-            root.addView(separator, new LinearLayout.LayoutParams(dp(1), dp(220)));
+            root.addView(separator, new LinearLayout.LayoutParams(dp(1), dp(238)));
             root.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
 
             AlertDialog dialog = newReceiverDialogBuilder().setTitle("QR سجل الروابط الفاشلة والتشخيص")
@@ -949,7 +965,7 @@ public class MainActivity extends Activity {
             });
             dialog.show();
             dialog.getWindow().setLayout(
-                    Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(390)),
+                    Math.min(getResources().getDisplayMetrics().widthPixels - dp(20), dp(430)),
                     ViewGroup.LayoutParams.WRAP_CONTENT);
         } catch (com.google.zxing.WriterException e) {
             if (latestBitmap != null && !latestBitmap.isRecycled()) latestBitmap.recycle();
