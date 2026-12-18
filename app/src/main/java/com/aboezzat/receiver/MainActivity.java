@@ -762,13 +762,17 @@ public class MainActivity extends Activity {
                 .append("\n\n=== Web Video Caster ===\n")
                 .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
         final String allReport = report.toString();
-        String[] choices = {"QR آخر فشل / آخر تشخيص", "QR كل التشخيصات والتقارير"};
         newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة والتشخيص (" + failures.length() + "/3)")
-                .setItems(choices, (dialog, which) -> {
+                .setItems(new String[]{"نسخ التقرير", "عرض QR لآخر فشل / آخر تشخيص",
+                        "عرض QR لكل التشخيصات والتقارير"}, (dialog, which) -> {
                     if (which == 0) {
+                        copyFailedMediaReport(allReport);
+                    } else if (which == 1) {
                         org.json.JSONObject latest = failures.optJSONObject(0);
                         showDiagnosticReportQr(latest == null ? allReport : buildFailedMediaReport(latest, false));
-                    } else showDiagnosticReportQr(allReport);
+                    } else {
+                        showDiagnosticReportQr(allReport);
+                    }
                 })
                 .setNegativeButton("إلغاء", null).show();
     }
