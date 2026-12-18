@@ -6576,7 +6576,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        YoutubeDirectExtractor.extract(pageUrl, new YoutubeDirectExtractor.Callback() {
+        YoutubeDirectExtractor.extract(pageUrl,
+                getPlayerSettingsPrefs().getInt("max_video_height", 0),
+                new YoutubeDirectExtractor.Callback() {
             @Override
             public void onSuccess(String videoUrl, String audioUrl, String title, String quality) {
                 if (generation != extractionGeneration || isFinishing()) return;
@@ -8892,7 +8894,9 @@ public class MainActivity extends Activity {
         // googlevideo URL (HTTP 403) or no media URL at all.
         if (isYouTubeUrl(pageUrl)) {
             Toast.makeText(this, "جاري استخراج رابط YouTube حديث...", Toast.LENGTH_SHORT).show();
-            YoutubeDirectExtractor.extract(pageUrl, new YoutubeDirectExtractor.Callback() {
+            YoutubeDirectExtractor.extract(pageUrl,
+                    getPlayerSettingsPrefs().getInt("max_video_height", 0),
+                    new YoutubeDirectExtractor.Callback() {
                 @Override public void onSuccess(String videoUrl, String audioUrl,
                                                 String title, String quality) {
                     if (isFinishing() || isDestroyed()) return;
