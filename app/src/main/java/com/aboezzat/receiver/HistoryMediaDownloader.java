@@ -252,7 +252,7 @@ public final class HistoryMediaDownloader {
             } catch (Exception ignored) {}
             entry.put("version", version);
             next.put(entry);
-            for (int i = 0; i < old.length() && next.length() < 40; i++) {
+            for (int i = 0; i < old.length() && next.length() < 3; i++) {
                 org.json.JSONObject item = old.optJSONObject(i);
                 if (item != null) next.put(item);
             }
