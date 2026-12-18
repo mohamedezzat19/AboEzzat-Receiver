@@ -814,8 +814,6 @@ public class MainActivity extends Activity {
         newReceiverDialogBuilder().setTitle("تفاصيل محاولة الفشل")
                 .setMessage(safeReport)
                 .setPositiveButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(safeReport))
-                .setNeutralButton("عرض QR كود للتقرير", (dialog, which) ->
-                        showDiagnosticReportQr(buildCompactQrDiagnostic(entry)))
                 .setNegativeButton("إلغاء", null).show();
     }
 
