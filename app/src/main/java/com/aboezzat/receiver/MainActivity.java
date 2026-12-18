@@ -762,19 +762,9 @@ public class MainActivity extends Activity {
                 .append("\n\n=== Web Video Caster ===\n")
                 .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
         final String allReport = report.toString();
-        newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة والتشخيص (" + failures.length() + "/3)")
-                .setItems(new String[]{"نسخ التقرير", "عرض QR لآخر فشل / آخر تشخيص",
-                        "عرض QR لكل التشخيصات والتقارير"}, (dialog, which) -> {
-                    if (which == 0) {
-                        copyFailedMediaReport(allReport);
-                    } else if (which == 1) {
-                        org.json.JSONObject latest = failures.optJSONObject(0);
-                        showDiagnosticReportQr(latest == null ? allReport : buildFailedMediaReport(latest, false));
-                    } else {
-                        showDiagnosticReportQr(allReport);
-                    }
-                })
-                .setNegativeButton("إلغاء", null).show();
+        org.json.JSONObject latest = failures.optJSONObject(0);
+        String latestReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
+        showUnifiedDiagnosticQrCards(latestReport, allReport);
     }
 
     private void showFailedMediaLog() {
@@ -856,63 +846,133 @@ public class MainActivity extends Activity {
         return parts;
     }
 
-    private void showDiagnosticReportQr(String report) {
-        java.util.List<Bitmap> bitmaps = new java.util.ArrayList<>();
+    private Bitmap createDiagnosticQrBitmap(String payload, int size)
+            throws com.google.zxing.WriterException {
+        java.util.Map<com.google.zxing.EncodeHintType, Object> hints =
+                new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
+        hints.put(com.google.zxing.EncodeHintType.CHARACTER_SET, "UTF-8");
+        hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION,
+                com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.L);
+        hints.put(com.google.zxing.EncodeHintType.MARGIN, 2);
+        com.google.zxing.common.BitMatrix matrix = new com.google.zxing.MultiFormatWriter()
+                .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, size, size, hints);
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        for (int y = 0; y < size; y++) for (int x = 0; x < size; x++)
+            bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+        return bitmap;
+    }
+
+    private void showUnifiedDiagnosticQrCards(String latestReport, String allReports) {
+        Bitmap latestBitmap = null;
+        Bitmap allBitmap = null;
         try {
-            java.util.List<String> parts = splitDiagnosticQrPayload(report, 820);
-            LinearLayout content = new LinearLayout(this);
-            content.setOrientation(LinearLayout.VERTICAL);
-            content.setGravity(Gravity.CENTER_HORIZONTAL);
-            content.setPadding(12, 12, 12, 12);
-            for (int i = 0; i < parts.size(); i++) {
-                String payload = parts.size() == 1 ? parts.get(i)
-                        : "ABOADAM-DIAGNOSTIC|PART " + (i + 1) + "/" + parts.size() + "\n" + parts.get(i);
-                java.util.Map<com.google.zxing.EncodeHintType, Object> hints =
-                        new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
-                hints.put(com.google.zxing.EncodeHintType.CHARACTER_SET, "UTF-8");
-                hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION,
-                        com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
-                hints.put(com.google.zxing.EncodeHintType.MARGIN, 3);
-                com.google.zxing.common.BitMatrix matrix = new com.google.zxing.MultiFormatWriter()
-                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 360, 360, hints);
-                Bitmap bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888);
-                for (int y = 0; y < 360; y++) for (int x = 0; x < 360; x++)
-                    bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
-                bitmaps.add(bitmap);
-                TextView label = new TextView(this);
-                label.setText(parts.size() == 1 ? "امسح رمز التقرير" : "الجزء " + (i + 1) + " من " + parts.size());
-                label.setTextColor(Color.WHITE); label.setGravity(Gravity.CENTER);
-                content.addView(label);
-                ImageView image = new ImageView(this);
-                image.setImageBitmap(bitmap); image.setAdjustViewBounds(true);
-                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                content.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                        (int) (getResources().getDisplayMetrics().widthPixels * 0.72f)));
-            }
-            TextView hint = new TextView(this);
-            hint.setText(parts.size() == 1 ? "امسح الرمز بكاميرا الموبايل لإظهار التقرير."
-                    : "التقرير مقسّم لأجزاء QR؛ امسحها بالترتيب من الأول إلى الأخير.");
-            hint.setTextColor(Color.WHITE); hint.setGravity(Gravity.CENTER);
-            hint.setPadding(8, 12, 8, 4); content.addView(hint);
-            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-            scroll.addView(content);
-            AlertDialog dialog = newReceiverDialogBuilder().setTitle("تقرير التشخيص — QR")
-                    .setView(scroll).setPositiveButton("إغلاق", null).create();
+            latestBitmap = createDiagnosticQrBitmap(latestReport, 260);
+            allBitmap = createDiagnosticQrBitmap(allReports, 260);
+            final Bitmap rightBitmap = latestBitmap;
+            final Bitmap leftBitmap = allBitmap;
+            LinearLayout root = new LinearLayout(this);
+            root.setOrientation(LinearLayout.HORIZONTAL);
+            root.setGravity(Gravity.CENTER);
+            root.setPadding(dp(8), dp(10), dp(8), dp(8));
+            root.setBackgroundColor(Color.rgb(13, 29, 53));
+
+            LinearLayout left = new LinearLayout(this);
+            left.setOrientation(LinearLayout.VERTICAL);
+            left.setGravity(Gravity.CENTER_HORIZONTAL);
+            left.setPadding(dp(4), dp(4), dp(4), dp(4));
+            LinearLayout right = new LinearLayout(this);
+            right.setOrientation(LinearLayout.VERTICAL);
+            right.setGravity(Gravity.CENTER_HORIZONTAL);
+            right.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+            TextView leftTitle = new TextView(this);
+            leftTitle.setText("كل التقارير (آخر 3)");
+            leftTitle.setTextColor(Color.WHITE);
+            leftTitle.setTextSize(14);
+            leftTitle.setGravity(Gravity.CENTER);
+            left.addView(leftTitle, new LinearLayout.LayoutParams(-1, dp(34)));
+
+            TextView rightTitle = new TextView(this);
+            rightTitle.setText("آخر فشل / تشخيص");
+            rightTitle.setTextColor(Color.WHITE);
+            rightTitle.setTextSize(14);
+            rightTitle.setGravity(Gravity.CENTER);
+            right.addView(rightTitle, new LinearLayout.LayoutParams(-1, dp(34)));
+
+            ImageView leftImage = new ImageView(this);
+            leftImage.setImageBitmap(leftBitmap);
+            leftImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            left.addView(leftImage, new LinearLayout.LayoutParams(dp(142), dp(142)));
+
+            ImageView rightImage = new ImageView(this);
+            rightImage.setImageBitmap(rightBitmap);
+            rightImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            right.addView(rightImage, new LinearLayout.LayoutParams(dp(142), dp(142)));
+
+            android.widget.Button copyAll = new android.widget.Button(this);
+            copyAll.setText("نسخ");
+            copyAll.setOnClickListener(v -> copyFailedMediaReport(allReports));
+            left.addView(copyAll, new LinearLayout.LayoutParams(-1, dp(44)));
+
+            android.widget.Button copyLatest = new android.widget.Button(this);
+            copyLatest.setText("نسخ");
+            copyLatest.setOnClickListener(v -> copyFailedMediaReport(latestReport));
+            right.addView(copyLatest, new LinearLayout.LayoutParams(-1, dp(44)));
+
+            root.addView(left, new LinearLayout.LayoutParams(0, -2, 1f));
+            View separator = new View(this);
+            separator.setBackgroundColor(Color.rgb(90, 110, 135));
+            root.addView(separator, new LinearLayout.LayoutParams(dp(1), dp(220)));
+            root.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
+
+            AlertDialog dialog = newReceiverDialogBuilder().setTitle("QR سجل الروابط الفاشلة والتشخيص")
+                    .setView(root).setPositiveButton("إغلاق", null).create();
             dialog.setOnDismissListener(ignored -> {
-                for (Bitmap bitmap : bitmaps) if (!bitmap.isRecycled()) bitmap.recycle();
+                if (!rightBitmap.isRecycled()) rightBitmap.recycle();
+                if (!leftBitmap.isRecycled()) leftBitmap.recycle();
             });
             dialog.show();
             dialog.getWindow().setLayout(
-                    Math.min(getResources().getDisplayMetrics().widthPixels - 32,
-                            (int) (getResources().getDisplayMetrics().heightPixels * 0.82f)),
-                    (int) (getResources().getDisplayMetrics().heightPixels * 0.88f));
+                    Math.min(getResources().getDisplayMetrics().widthPixels - dp(24), dp(390)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
         } catch (com.google.zxing.WriterException e) {
-            for (Bitmap bitmap : bitmaps) if (!bitmap.isRecycled()) bitmap.recycle();
-            Toast.makeText(this, "تعذّر إنشاء رمز QR للتقرير", Toast.LENGTH_LONG).show();
+            if (latestBitmap != null && !latestBitmap.isRecycled()) latestBitmap.recycle();
+            if (allBitmap != null && !allBitmap.isRecycled()) allBitmap.recycle();
+            Toast.makeText(this,
+                    "التقرير المجمع أكبر من سعة QR واحدة؛ استخدم زر نسخ التقارير.",
+                    Toast.LENGTH_LONG).show();
         } catch (Exception e) {
-            for (Bitmap bitmap : bitmaps) if (!bitmap.isRecycled()) bitmap.recycle();
+            if (latestBitmap != null && !latestBitmap.isRecycled()) latestBitmap.recycle();
+            if (allBitmap != null && !allBitmap.isRecycled()) allBitmap.recycle();
+            Log.e(TAG, "Could not render side-by-side diagnostic QR", e);
+            Toast.makeText(this, "تعذّر إنشاء رموز QR", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void showDiagnosticReportQr(String report) {
+        try {
+            Bitmap bitmap = createDiagnosticQrBitmap(report, 300);
+            ImageView image = new ImageView(this);
+            image.setImageBitmap(bitmap);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setGravity(Gravity.CENTER);
+            content.setPadding(dp(12), dp(8), dp(12), dp(8));
+            content.addView(image, new LinearLayout.LayoutParams(dp(220), dp(220)));
+            android.widget.Button copy = new android.widget.Button(this);
+            copy.setText("نسخ التقرير");
+            copy.setOnClickListener(v -> copyFailedMediaReport(report));
+            content.addView(copy, new LinearLayout.LayoutParams(-1, dp(46)));
+            AlertDialog dialog = newReceiverDialogBuilder().setTitle("QR التقرير")
+                    .setView(content).setPositiveButton("إغلاق", null).create();
+            dialog.setOnDismissListener(ignored -> { if (!bitmap.isRecycled()) bitmap.recycle(); });
+            dialog.show();
+            dialog.getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(300)),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        } catch (Exception e) {
             Log.e(TAG, "Could not render diagnostic QR", e);
-            Toast.makeText(this, "تعذّر إنشاء رمز التقرير", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "تعذّر إنشاء رمز QR؛ انسخ التقرير بدلًا من ذلك.", Toast.LENGTH_LONG).show();
         }
     }
 
