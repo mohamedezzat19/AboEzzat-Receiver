@@ -5001,11 +5001,17 @@ public class MainActivity extends Activity {
         shareHomeParams.setMargins(dp(8), dp(10), dp(compactPlayerChrome ? 114 : 130), dp(8));
         root.addView(shareHomeButton, shareHomeParams);
 
-        // Use SurfaceView on TV hardware for the native display/compositor path;
-        // keep TextureView on phones where the existing rotation-aware behavior is needed.
-        int playerLayout = isTelevisionHardware()
+        // Amazon Fire TV keeps its proven SurfaceView path. Several generic Android TV
+        // boxes have vendor compositor/SurfaceView quirks that can leave the first frame
+        // frozen; use TextureView on those boxes while keeping phones unchanged.
+        boolean useTvSurfaceView = isTelevisionHardware() && isAmazonFireTvOrFireDevice();
+        int playerLayout = useTvSurfaceView
                 ? R.layout.player_view_surface
                 : R.layout.player_view_texture;
+        Log.i(TAG, "Player output surface=" + (useTvSurfaceView ? "SurfaceView" : "TextureView")
+                + ", manufacturer=" + android.os.Build.MANUFACTURER
+                + ", model=" + android.os.Build.MODEL
+                + ", device=" + android.os.Build.DEVICE);
         playerView = (PlayerView) getLayoutInflater().inflate(playerLayout, root, false);
         playerView.setUseController(true);
         // Hide the native controls exactly two seconds after playback or the last interaction.
