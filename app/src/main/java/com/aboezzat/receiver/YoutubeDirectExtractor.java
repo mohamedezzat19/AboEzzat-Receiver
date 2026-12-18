@@ -331,21 +331,28 @@ public final class YoutubeDirectExtractor {
         });
     }
 
-    // NewPipe may expose audio-only WebM renditions in a video candidate list.
-    // Reject explicit audio MIME types while retaining unknown MIME for older providers.
+    // NewPipe can expose audio-only WebM/MP4 renditions in video candidate lists.
+    // Require positive video evidence before a URL can become the primary video item.
     private static boolean isUsableVideoStream(VideoStream stream) {
         if (stream == null || stream.getContent() == null) return false;
+        String mime = null;
         try {
             if (stream.getFormat() != null) {
-                String mime = stream.getFormat().getMimeType();
-                if (mime != null && !mime.trim().isEmpty()
-                        && mime.toLowerCase(Locale.ROOT).startsWith("audio/")) {
-                    Log.w(TAG, "Rejecting audio-only rendition from video candidates: " + mime);
-                    return false;
-                }
+                mime = stream.getFormat().getMimeType();
             }
         } catch (Exception ignored) { }
-        return true;
+        if (mime != null) {
+            mime = mime.trim().toLowerCase(Locale.ROOT);
+            if (mime.startsWith("audio/")) {
+                Log.w(TAG, "Rejecting audio-only rendition from video candidates: " + mime);
+                return false;
+            }
+            if (mime.startsWith("video/")) return true;
+        }
+        int height = videoHeight(stream);
+        if (height > 0) return true;
+        Log.w(TAG, "Rejecting ambiguous video candidate without video MIME or dimensions.");
+        return false;
     }
 
     private static List<VideoStream> chooseDistinctStableQualities(List<VideoStream> streams) {
