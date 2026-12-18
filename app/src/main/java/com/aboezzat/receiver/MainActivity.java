@@ -764,6 +764,7 @@ public class MainActivity extends Activity {
         final String allReport = report.toString();
         org.json.JSONObject latest = failures.optJSONObject(0);
         String latestReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
+        latestReport = splitDiagnosticQrPayload(latestReport, 2500).get(0);
         StringBuilder qrAllReports = new StringBuilder("AboAdam Receiver - آخر 3 تقارير فشل وتشخيص\n")
                 .append("App: ").append(appVersion).append("\nDevice: ")
                 .append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
@@ -941,7 +942,7 @@ public class MainActivity extends Activity {
             root.addView(right, new LinearLayout.LayoutParams(0, -2, 1f));
 
             AlertDialog dialog = newReceiverDialogBuilder().setTitle("QR سجل الروابط الفاشلة والتشخيص")
-                    .setView(root).setPositiveButton("إغلاق", null).create();
+                    .setView(root).create();
             dialog.setOnDismissListener(ignored -> {
                 if (!rightBitmap.isRecycled()) rightBitmap.recycle();
                 if (!leftBitmap.isRecycled()) leftBitmap.recycle();
