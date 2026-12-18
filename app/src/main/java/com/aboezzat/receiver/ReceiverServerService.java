@@ -638,7 +638,7 @@ public class ReceiverServerService extends Service {
     // Local Cast media entries carry their own TLS pin; pins are committed only
     // after the complete bounded payload has passed validation.
     private JSONObject validateQueuePayload(byte[] requestBody, InetAddress sender) throws Exception {
-        if (requestBody == null || requestBody.length == 0 || requestBody.length > 65536) {
+        if (requestBody == null || requestBody.length == 0 || requestBody.length > 524288) {
             throw new IOException("Invalid queue body size");
         }
         JSONObject supplied = new JSONObject(new String(requestBody, StandardCharsets.UTF_8));
@@ -863,7 +863,7 @@ public class ReceiverServerService extends Service {
                     && ("/play".equals(requestPath) || queueRequest || pairingRequest
                     || shareChunkRequest || shareFinishRequest)
                     && !invalidRequestMethod) {
-                int maxBodyLength = pairingRequest ? 1024 : 65536;
+                int maxBodyLength = pairingRequest ? 1024 : (queueRequest ? 524288 : 65536);
                 if (contentLength < 0 || contentLength > maxBodyLength) {
                     invalidMediaUrl = true;
                 } else {
