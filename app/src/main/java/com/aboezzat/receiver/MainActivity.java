@@ -7241,13 +7241,41 @@ public class MainActivity extends Activity {
     }
 
     private void showExtractionFailureFallback(String pageUrl) {
+        String extractionFailure = playbackStatusMessage == null
+                ? "تعذر استخراج رابط مباشر" : playbackStatusMessage;
+        boolean youtubePage = isYouTubeUrl(pageUrl);
+
+        // Keep YouTube playback inside Receiver when direct NewPipe extraction is
+        // rejected (LOGIN_REQUIRED / bot checks / transient extractor changes).
+        // The existing TV WebView capture engine observes the actual media
+        // requests and hands a captured stream to the native Media3 player.
+        if (youtubePage) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            pendingBrowserUrl = pageUrl;
+            playbackStatusMessage = "تعذر الاستخراج المباشر؛ جاري فتح YouTube داخل الريسيفر لالتقاط مسار التشغيل وتشغيله بالمشغل الداخلي.";
+            extractionStatus = "youtube_webview_capture_fallback";
+            persistExtractionState();
+            recordReceiverFailure("استخراج YouTube - تحويل للمسار الداخلي", pageUrl, "",
+                    extractionFailure);
+            openTvBrowser();
+            Toast.makeText(this,
+                    "جاري فتح YouTube داخل الريسيفر لالتقاط الفيديو وتشغيله بالمشغل الداخلي.",
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+
         playbackStatusMessage = "تعذر استخراج رابط مباشر؛ جاري تحويل الرابط الأصلي إلى VLC.";
         if (pageUrl != null && pageUrl.toLowerCase(Locale.ROOT).contains(".json")
                 && lastJsonIndexDiagnostic != null && !lastJsonIndexDiagnostic.isEmpty()) {
             playbackStatusMessage += "\nتشخيص JSON: " + lastJsonIndexDiagnostic;
         }
         persistExtractionState();
-        recordReceiverFailure("استخراج الرابط", pageUrl, "", playbackStatusMessage);
+        recordReceiverFailure("استخراج الرابط", pageUrl, "", extractionFailure);
         launchExternalVlcFallback(pageUrl);
     }
 
