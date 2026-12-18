@@ -495,7 +495,7 @@ public class MainActivity extends Activity {
 
 
     private static final String FAILED_MEDIA_LOG_PREF = "failed_media_log_v1";
-    private static final int MAX_FAILED_MEDIA_LOG_ENTRIES = 40;
+    private static final int MAX_FAILED_MEDIA_LOG_ENTRIES = 3;
 
     private String redactSensitiveUrl(String value) {
         if (value == null || value.trim().isEmpty()) return "";
@@ -555,8 +555,17 @@ public class MainActivity extends Activity {
 
     private org.json.JSONArray readFailedMediaLog() {
         try {
-            return new org.json.JSONArray(getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                    .getString(FAILED_MEDIA_LOG_PREF, "[]"));
+            SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+            org.json.JSONArray stored = new org.json.JSONArray(prefs.getString(FAILED_MEDIA_LOG_PREF, "[]"));
+            org.json.JSONArray latest = new org.json.JSONArray();
+            for (int i = 0; i < stored.length() && latest.length() < MAX_FAILED_MEDIA_LOG_ENTRIES; i++) {
+                org.json.JSONObject item = stored.optJSONObject(i);
+                if (item != null) latest.put(item);
+            }
+            if (latest.length() != stored.length()) {
+                prefs.edit().putString(FAILED_MEDIA_LOG_PREF, latest.toString()).apply();
+            }
+            return latest;
         } catch (Exception ignored) {
             return new org.json.JSONArray();
         }
@@ -638,7 +647,7 @@ public class MainActivity extends Activity {
                 .setTitle("تعذر استخراج رابط الوسائط")
                 .setMessage((reason == null || reason.trim().isEmpty()
                         ? "لم يتم استخراج رابط قابل للاستخدام." : reason)
-                        + "\n\nتقدر تبعت تقرير المشكلة مباشرة من هنا، من غير ما تدخل سجل التشخيص.");
+                        + "\n\nتقدر تنسخ التقرير أو تعرضه كرمز QR.");
         if (!browserAlreadyOpened) {
             builder.setPositiveButton("فتح في المتصفح", (dialog, which) -> {
                 sharedBrowserCaptureMode = true;
@@ -653,12 +662,12 @@ public class MainActivity extends Activity {
                         "شغّل الفيديو داخل الصفحة؛ Receiver هيلتقط طلبات الوسائط المتاحة",
                         Toast.LENGTH_LONG).show();
             });
-            builder.setNeutralButton("مشاركة التقرير", (dialog, which) -> shareFailedMediaReport(report));
+            builder.setNeutralButton("عرض QR للتقرير", (dialog, which) -> showDiagnosticReportQr(report));
             builder.setNegativeButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report));
         } else {
-            builder.setPositiveButton("مشاركة التقرير", (dialog, which) -> shareFailedMediaReport(report));
-            builder.setNeutralButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report));
-            builder.setNegativeButton("متابعة", null);
+            builder.setPositiveButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report));
+            builder.setNeutralButton("عرض QR للتقرير", (dialog, which) -> showDiagnosticReportQr(report));
+            builder.setNegativeButton("إلغاء", null);
         }
         builder.show();
     }
@@ -680,10 +689,10 @@ public class MainActivity extends Activity {
                 .setTitle("فشل تنزيل الوسائط")
                 .setMessage((reason == null || reason.trim().isEmpty()
                         ? "تعذر إكمال تنزيل الملف." : reason)
-                        + "\\n\\nتقدر تشارك تقرير التنزيل أو تنسخه مباشرة من هنا.")
-                .setPositiveButton("مشاركة التقرير", (dialog, which) -> shareFailedMediaReport(report))
-                .setNeutralButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report))
-                .setNegativeButton("إغلاق", null)
+                        + "\\n\\nيمكنك نسخ التقرير أو عرضه كرمز QR.")
+                .setPositiveButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report))
+                .setNeutralButton("عرض QR للتقرير", (dialog, which) -> showDiagnosticReportQr(report))
+                .setNegativeButton("إلغاء", null)
                 .show();
     }
 
@@ -707,11 +716,9 @@ public class MainActivity extends Activity {
                 dlnaText = "تعذر قراءة سجل Web Video Caster: " + e.getMessage();
             }
         }
-
         String ip = getCurrentIpAddress();
         if (ip == null || ip.trim().isEmpty()) ip = "غير معروف";
-        int port = getSharedPreferences("receiver_settings", MODE_PRIVATE)
-                .getInt("receiver_port", 8081);
+        int port = getSharedPreferences("receiver_settings", MODE_PRIVATE).getInt("receiver_port", 8081);
         SharedPreferences tls = getSharedPreferences("ReceiverTlsDiagnostics", MODE_PRIVATE);
         long lastTlsTime = tls.getLong("last_tls_time", 0L);
         String tlsTime = lastTlsTime > 0L
@@ -719,76 +726,58 @@ public class MainActivity extends Activity {
                         .format(new java.util.Date(lastTlsTime)) : "غير متاح";
         ConnectivityManager cm = (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
         boolean networkConnected = false;
-        if (cm != null) {
-            for (Network network : cm.getAllNetworks()) {
-                android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(network);
-                if (caps != null
-                        && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
-                        && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
-                        || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))) {
-                    networkConnected = true;
-                    break;
-                }
+        if (cm != null) for (Network network : cm.getAllNetworks()) {
+            android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+            if (caps != null && !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                    && (caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                    || caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET))) {
+                networkConnected = true; break;
             }
         }
         String appVersion = "غير معروف";
         try {
-            android.content.pm.PackageInfo packageInfo = getPackageManager().getPackageInfo(getPackageName(), 0);
-            appVersion = packageInfo.versionName + " (" + packageInfo.versionCode + ")";
+            android.content.pm.PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+            appVersion = info.versionName + " (" + info.versionCode + ")";
         } catch (Exception ignored) { }
         StringBuilder report = new StringBuilder();
-        report.append("AboAdam Receiver - Unified Diagnostics\n")
-                .append("Generated: ").append(new java.text.SimpleDateFormat(
-                        "yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(new java.util.Date())).append("\n")
-                .append("App version: ").append(appVersion).append("\n")
-                .append("Device: ").append(android.os.Build.MANUFACTURER).append(" ")
-                .append(android.os.Build.MODEL).append(" / Android ")
-                .append(android.os.Build.VERSION.RELEASE).append("\n")
-                .append("IP: ").append(ip).append("\nPort: ").append(port).append("\n")
-                .append("Network connected: ").append(networkConnected).append("\n")
-                .append("\n=== TLS / Connection ===\n")
+        report.append("AboAdam Receiver - Unified Diagnostics\\n")
+                .append("Generated: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+                        .format(new java.util.Date())).append("\\n")
+                .append("App version: ").append(appVersion).append("\\n")
+                .append("Device: ").append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
+                .append(" / Android ").append(android.os.Build.VERSION.RELEASE).append("\\n")
+                .append("IP: ").append(ip).append("\\nPort: ").append(port)
+                .append("\\nNetwork connected: ").append(networkConnected)
+                .append("\\n\\n=== TLS / Connection ===\\n")
                 .append(tls.getString("last_tls_result", "لم تُسجل محاولة TLS بعد"))
-                .append("\nTLS time: ").append(tlsTime)
-                .append("\n\n=== Failed extraction / playback / download / FFmpeg entries (")
-                .append(failures.length()).append(") ===\n");
+                .append("\\nTLS time: ").append(tlsTime)
+                .append("\\n\\n=== Failed media / download / FFmpeg (").append(failures.length()).append(") ===\\n");
         for (int i = 0; i < failures.length(); i++) {
             org.json.JSONObject item = failures.optJSONObject(i);
-            if (item != null) {
-                report.append("\n--- Entry ").append(i + 1).append(" ---\n")
-                        .append(buildFailedMediaReport(item, false)).append("\n");
-            }
+            if (item != null) report.append("\\n--- Entry ").append(i + 1).append(" ---\\n")
+                    .append(buildFailedMediaReport(item, false)).append("\\n");
         }
-        report.append("\n=== Media3 playback / renderer diagnostics ===\n")
-                .append(lastPlayerRendererDiagnostic)
-                .append("\nDecoder diagnostics: ").append(lastDecoderDiagnostic)
-                .append("\nآخر استجابة HTTP للوسائط: ").append(lastMediaHttpResponseDiagnostic)
-                .append("\nالبيانات المستلمة في آخر طلب: ").append(lastMediaHttpBytesReceived).append(" bytes")
-                .append("\nمسار الفيديو الحالي: ").append(redactSensitiveUrl(currentPlaybackUrl))
-                .append("\nمسار الصوت المنفصل: ").append(currentPlaybackAudioUrl == null || currentPlaybackAudioUrl.isEmpty()
+        report.append("\\n=== Media3 / renderer ===\\n").append(lastPlayerRendererDiagnostic)
+                .append("\\nDecoder: ").append(lastDecoderDiagnostic)
+                .append("\\nHTTP: ").append(lastMediaHttpResponseDiagnostic)
+                .append("\\nBytes: ").append(lastMediaHttpBytesReceived)
+                .append("\\nPlayback URL: ").append(redactSensitiveUrl(currentPlaybackUrl))
+                .append("\\nAudio URL: ").append(currentPlaybackAudioUrl == null || currentPlaybackAudioUrl.isEmpty()
                         ? "لا يوجد" : redactSensitiveUrl(currentPlaybackAudioUrl))
-                .append("\nحالة التشغيل: ").append(player == null ? "المشغّل غير مهيأ"
-                        : ("state=" + player.getPlaybackState() + ", isPlaying=" + player.isPlaying()
-                        + ", positionMs=" + player.getCurrentPosition()
-                        + ", bufferedMs=" + Math.max(0L, player.getBufferedPosition() - player.getCurrentPosition())))
-                .append("\n\n=== Web Video Caster discovery log ===\n")
-                .append(dlnaText.length() > 30000 ? dlnaText.substring(dlnaText.length() - 30000) : dlnaText);
-
-        String summary = "مركز التشخيص الموحد\n"
-                + "• سجل الروابط الفاشلة والتنزيل وFFmpeg: " + failures.length() + " محاولة\n"
-                + "• Web Video Caster: " + (dlnaLog.isFile() && dlnaLog.length() > 0L
-                        ? "يوجد سجل محفوظ" : "لا يوجد سجل بعد") + "\n"
-                + "• الشبكة وTLS وحالة الريسيفر: مضافة تلقائيًا في التقرير\n\n"
-                + "كل التشخيصات والتقارير أصبحت من هنا فقط.";
-        newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة والتشخيص")
-                .setMessage(summary)
-                .setPositiveButton("مشاركة التقرير الكامل", (d, w) -> {
-                    android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
-                    share.setType("text/plain");
-                    share.putExtra(android.content.Intent.EXTRA_SUBJECT, "AboAdam Receiver - Unified Diagnostics");
-                    share.putExtra(android.content.Intent.EXTRA_TEXT, report.toString());
-                    startActivity(android.content.Intent.createChooser(share, "مشاركة تقرير التشخيص الموحد"));
+                .append("\\nPlayer: ").append(player == null ? "غير مهيأ" :
+                        ("state=" + player.getPlaybackState() + ", isPlaying=" + player.isPlaying()
+                        + ", positionMs=" + player.getCurrentPosition()))
+                .append("\\n\\n=== Web Video Caster ===\\n")
+                .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
+        final String allReport = report.toString();
+        String[] choices = {"QR آخر فشل / آخر تشخيص", "QR كل التشخيصات والتقارير"};
+        newReceiverDialogBuilder().setTitle("سجل الروابط الفاشلة والتشخيص (" + failures.length() + "/3)")
+                .setItems(choices, (dialog, which) -> {
+                    if (which == 0) {
+                        org.json.JSONObject latest = failures.optJSONObject(0);
+                        showDiagnosticReportQr(latest == null ? allReport : buildFailedMediaReport(latest, false));
+                    } else showDiagnosticReportQr(allReport);
                 })
-                .setNeutralButton("نسخ التقرير", (d, w) -> copyFailedMediaReport(report.toString()))
                 .setNegativeButton("إلغاء", null).show();
     }
 
@@ -826,28 +815,13 @@ public class MainActivity extends Activity {
     private void showFailedMediaEntry(org.json.JSONObject entry) {
         if (entry == null) return;
         String safeReport = buildFailedMediaReport(entry, false);
-        String fullReport = buildFailedMediaReport(entry, true);
         newReceiverDialogBuilder().setTitle("تفاصيل محاولة الفشل")
-                .setMessage(safeReport + "\n\nالرابط الكامل محفوظ محليًا. التقرير العادي يخفي القيم الحساسة مثل token.")
-                .setPositiveButton("عرض التقرير كرمز QR", (dialog, which) -> showDiagnosticReportQr(buildCompactQrDiagnostic(entry)))
-                .setNeutralButton("مشاركة تقرير آمن", (dialog, which) -> shareFailedMediaReport(safeReport))
-                .setNegativeButton("خيارات الرابط", (dialog, which) ->
-                        newReceiverDialogBuilder().setTitle("الرابط الكامل")
-                                .setMessage("الرابط قد يحتوي على token أو بيانات وصول مؤقتة. لا تشاركه إلا مع جهة تثق بها.")
-                                .setPositiveButton("مشاركة بالرابط الكامل", (d, w) -> shareFailedMediaReport(fullReport))
-                                .setNeutralButton("نسخ الرابط الكامل", (d, w) -> {
-                                    android.content.ClipboardManager clipboard =
-                                            (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                                    if (clipboard != null) {
-                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText(
-                                                "Original failed URL", entry.optString("requested_url", "")));
-                                        Toast.makeText(this, "تم نسخ الرابط الكامل", Toast.LENGTH_SHORT).show();
-                                    }
-                                })
-                                .setNegativeButton("إلغاء", null).show())
-                .setNegativeButton("إغلاق", null).show();
+                .setMessage(safeReport)
+                .setPositiveButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(safeReport))
+                .setNeutralButton("عرض QR كود للتقرير", (dialog, which) ->
+                        showDiagnosticReportQr(buildCompactQrDiagnostic(entry)))
+                .setNegativeButton("إلغاء", null).show();
     }
-
 
     private String buildCompactQrDiagnostic(org.json.JSONObject entry) {
         StringBuilder out = new StringBuilder();
@@ -870,51 +844,79 @@ public class MainActivity extends Activity {
                 .append(android.os.Build.VERSION.RELEASE);
         return out.toString();
     }
-    private void showDiagnosticReportQr(String report) {
-        try {
-            java.util.Map<com.google.zxing.EncodeHintType, Object> hints = new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
-            hints.put(com.google.zxing.EncodeHintType.CHARACTER_SET, "UTF-8");
-            hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
-            hints.put(com.google.zxing.EncodeHintType.MARGIN, 4);
-            com.google.zxing.common.BitMatrix matrix = new com.google.zxing.MultiFormatWriter()
-                    .encode(report, com.google.zxing.BarcodeFormat.QR_CODE, 720, 720, hints);
-            Bitmap bitmap = Bitmap.createBitmap(720, 720, Bitmap.Config.ARGB_8888);
-            for (int y = 0; y < 720; y++) {
-                for (int x = 0; x < 720; x++) {
-                    bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
-                }
+    private java.util.List<String> splitDiagnosticQrPayload(String report, int maxUtf8Bytes) {
+        java.util.List<String> parts = new java.util.ArrayList<>();
+        if (report == null) report = "";
+        StringBuilder part = new StringBuilder();
+        int bytes = 0;
+        for (int offset = 0; offset < report.length();) {
+            int cp = report.codePointAt(offset);
+            String unit = new String(Character.toChars(cp));
+            int unitBytes = unit.getBytes(StandardCharsets.UTF_8).length;
+            if (bytes + unitBytes > maxUtf8Bytes && part.length() > 0) {
+                parts.add(part.toString()); part.setLength(0); bytes = 0;
             }
+            part.append(unit); bytes += unitBytes; offset += Character.charCount(cp);
+        }
+        if (part.length() > 0 || parts.isEmpty()) parts.add(part.toString());
+        return parts;
+    }
+
+    private void showDiagnosticReportQr(String report) {
+        java.util.List<Bitmap> bitmaps = new java.util.ArrayList<>();
+        try {
+            java.util.List<String> parts = splitDiagnosticQrPayload(report, 820);
             LinearLayout content = new LinearLayout(this);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setGravity(Gravity.CENTER);
-            content.setPadding(20, 16, 20, 12);
-            ImageView qrImage = new ImageView(this);
-            qrImage.setImageBitmap(bitmap);
-            qrImage.setAdjustViewBounds(true);
-            qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            content.addView(qrImage, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            content.setGravity(Gravity.CENTER_HORIZONTAL);
+            content.setPadding(12, 12, 12, 12);
+            for (int i = 0; i < parts.size(); i++) {
+                String payload = parts.size() == 1 ? parts.get(i)
+                        : "ABOADAM-DIAGNOSTIC|PART " + (i + 1) + "/" + parts.size() + "\\n" + parts.get(i);
+                java.util.Map<com.google.zxing.EncodeHintType, Object> hints =
+                        new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
+                hints.put(com.google.zxing.EncodeHintType.CHARACTER_SET, "UTF-8");
+                hints.put(com.google.zxing.EncodeHintType.ERROR_CORRECTION,
+                        com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
+                hints.put(com.google.zxing.EncodeHintType.MARGIN, 3);
+                com.google.zxing.common.BitMatrix matrix = new com.google.zxing.MultiFormatWriter()
+                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 520, 520, hints);
+                Bitmap bitmap = Bitmap.createBitmap(520, 520, Bitmap.Config.ARGB_8888);
+                for (int y = 0; y < 520; y++) for (int x = 0; x < 520; x++)
+                    bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
+                bitmaps.add(bitmap);
+                TextView label = new TextView(this);
+                label.setText(parts.size() == 1 ? "امسح رمز التقرير" : "الجزء " + (i + 1) + " من " + parts.size());
+                label.setTextColor(Color.WHITE); label.setGravity(Gravity.CENTER);
+                content.addView(label);
+                ImageView image = new ImageView(this);
+                image.setImageBitmap(bitmap); image.setAdjustViewBounds(true);
+                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                content.addView(image, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                        (int) (getResources().getDisplayMetrics().widthPixels * 0.72f)));
+            }
             TextView hint = new TextView(this);
-            hint.setText("افتح كاميرا الموبايل ووجّهها إلى الرمز، ثم انسخ نص التقرير وأرسله في المحادثة");
-            hint.setTextColor(Color.WHITE);
-            hint.setGravity(Gravity.CENTER);
-            hint.setPadding(8, 12, 8, 4);
-            content.addView(hint, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            AlertDialog dialog = newReceiverDialogBuilder()
-                    .setTitle("تقرير التشخيص — امسح الرمز بالموبايل")
-                    .setView(content)
-                    .setPositiveButton("إغلاق", null)
-                    .create();
-            dialog.setOnDismissListener(ignored -> bitmap.recycle());
+            hint.setText(parts.size() == 1 ? "امسح الرمز بكاميرا الموبايل لإظهار التقرير."
+                    : "التقرير مقسّم لأجزاء QR؛ امسحها بالترتيب من الأول إلى الأخير.");
+            hint.setTextColor(Color.WHITE); hint.setGravity(Gravity.CENTER);
+            hint.setPadding(8, 12, 8, 4); content.addView(hint);
+            android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+            scroll.addView(content);
+            AlertDialog dialog = newReceiverDialogBuilder().setTitle("تقرير التشخيص — QR")
+                    .setView(scroll).setPositiveButton("إغلاق", null).create();
+            dialog.setOnDismissListener(ignored -> {
+                for (Bitmap bitmap : bitmaps) if (!bitmap.isRecycled()) bitmap.recycle();
+            });
             dialog.show();
             dialog.getWindow().setLayout(
                     Math.min(getResources().getDisplayMetrics().widthPixels - 32,
                             (int) (getResources().getDisplayMetrics().heightPixels * 0.82f)),
                     (int) (getResources().getDisplayMetrics().heightPixels * 0.88f));
         } catch (com.google.zxing.WriterException e) {
-            Toast.makeText(this, "التقرير طويل جدًا لعرضه كرمز QR", Toast.LENGTH_LONG).show();
+            for (Bitmap bitmap : bitmaps) if (!bitmap.isRecycled()) bitmap.recycle();
+            Toast.makeText(this, "تعذّر إنشاء رمز QR للتقرير", Toast.LENGTH_LONG).show();
         } catch (Exception e) {
+            for (Bitmap bitmap : bitmaps) if (!bitmap.isRecycled()) bitmap.recycle();
             Log.e(TAG, "Could not render diagnostic QR", e);
             Toast.makeText(this, "تعذّر إنشاء رمز التقرير", Toast.LENGTH_LONG).show();
         }
