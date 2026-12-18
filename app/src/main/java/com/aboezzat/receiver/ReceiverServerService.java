@@ -1213,51 +1213,81 @@ public class ReceiverServerService extends Service {
     }
 
     private String buildDiagnosticsHtml(boolean includeRecent) {
-        StringBuilder html = new StringBuilder(8192);
-        html.append("<!doctype html><html lang='ar' dir='rtl'><meta charset='utf-8'>")
-                .append("<meta name='viewport' content='width=device-width,initial-scale=1'>")
-                .append("<title>تشخيص AboAdam Receiver</title><style>")
-                .append("body{margin:0;padding:18px;background:#101827;color:#eef3fb;font-family:Arial,sans-serif}")
-                .append("main{max-width:760px;margin:auto}h2{font-size:20px}article{background:#1d2a3d;border-radius:14px;padding:16px;margin:14px 0}")
-                .append("pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;font:14px monospace}")
-                .append("button{background:#d7a94b;color:#172033;border:0;border-radius:9px;padding:11px 18px;font-weight:bold}")
-                .append("</style><main><h2>تقارير AboAdam Receiver</h2>");
+        StringBuilder html = new StringBuilder(12000);
+        html.append("<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>")
+                .append("<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>")
+                .append("<meta name='theme-color' content='#101827'><title>تشخيص أبو آدم</title><style>")
+                .append("*{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at 90% -10%,#263b5b 0%,transparent 60%),#0b1220;color:#edf3ff;font-family:system-ui,-apple-system,Segoe UI,Arial,sans-serif;line-height:1.6;padding:20px 14px 36px}")
+                .append(".wrap{width:100%;max-width:820px;margin:auto}.hero{padding:22px;border:1px solid #34445d;border-radius:22px;background:linear-gradient(135deg,#1c2b42,#121d30);box-shadow:0 16px 40px #0005}")
+                .append(".brand{display:flex;align-items:center;gap:12px}.logo{width:46px;height:46px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(145deg,#e7bd67,#9b6b27);color:#172033;font-size:24px;font-weight:900}.eyebrow{color:#d8b66e;font-size:12px;font-weight:700;letter-spacing:.5px}h1{font-size:22px;margin:2px 0 0}.sub{color:#aebbd0;font-size:13px;margin:12px 0 0}.count{display:inline-block;margin-top:14px;padding:5px 11px;border-radius:30px;background:#263a55;color:#dce9ff;font-size:12px}")
+                .append(".report{margin-top:16px;padding:18px;border:1px solid #2b3b53;border-radius:20px;background:#131f31;box-shadow:0 10px 28px #0003}.report-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}.report h2{font-size:16px;margin:0}.tag{font-size:11px;color:#e7c477;background:#3a3020;border:1px solid #66512e;padding:4px 9px;border-radius:30px;white-space:nowrap}.field{padding:12px 13px;margin:9px 0;border-radius:13px;background:#0d1726;border:1px solid #24344a}.field small{display:block;color:#9fb0c8;font-size:11px;margin-bottom:4px}.field p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;color:#f1f5fc}.technical{font-family:ui-monospace,monospace;font-size:12px!important;direction:ltr;text-align:left;max-height:260px;overflow:auto}.copy{width:100%;border:0;border-radius:13px;padding:13px 16px;margin-top:12px;background:linear-gradient(135deg,#f0cc7b,#c3913f);color:#172033;font-size:14px;font-weight:800;cursor:pointer}.copy:active{transform:scale(.99)}.empty,.error{padding:22px;text-align:center;color:#bdc9da}.foot{text-align:center;color:#71839e;font-size:11px;margin:22px 0 0}@media(min-width:600px){body{padding:30px 20px}.hero{padding:28px}.report{padding:22px}}")
+                .append("</style></head><body><main class='wrap'><header class='hero'><div class='brand'><div class='logo'>A</div><div><div class='eyebrow'>ABOADAM RECEIVER</div><h1>مركز تقارير التشخيص</h1></div></div>")
+                .append("<p class='sub'>تقارير الأعطال المحفوظة على جهاز Receiver. يمكنك نسخ أي تقرير وإرساله للدعم الفني.</p>")
+                .append("<span class='count'>").append(includeRecent ? "آخر 3 تقارير" : "أحدث تقرير").append("</span></header>");
         try {
             org.json.JSONArray entries = new org.json.JSONArray(getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("failed_media_log_v1", "[]"));
             int count = includeRecent ? Math.min(3, entries.length()) : Math.min(1, entries.length());
             if (count == 0) {
-                html.append("<article><p>لا توجد تقارير فشل محفوظة حتى الآن.</p></article>");
+                html.append("<section class='report empty'><div style='font-size:34px'>✓</div><h2>لا توجد تقارير محفوظة</h2><p>عند حدوث مشكلة تشغيل أو استخراج، سيظهر التقرير هنا تلقائياً.</p></section>");
             }
+            java.text.SimpleDateFormat dateFormat = new java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault());
             for (int i = 0; i < count; i++) {
                 JSONObject entry = entries.optJSONObject(i);
                 if (entry == null) continue;
-                StringBuilder report = new StringBuilder();
-                report.append("AboAdam Receiver - Failed Media Diagnostic\\n")
-                        .append("Time: ").append(entry.optLong("time")).append("\\n")
-                        .append("Phase: ").append(entry.optString("phase", "unknown")).append("\\n")
-                        .append("Reason: ").append(entry.optString("reason", "not available")).append("\\n")
-                        .append("App version: ").append(entry.optString("version", "unknown")).append("\\n")
-                        .append("Requested URL: ").append(entry.optString("requested_url", "")).append("\\n");
+                String requested = entry.optString("requested_url", "");
                 String resolved = entry.optString("resolved_url", "");
-                if (!resolved.isEmpty()) report.append("Resolved URL: ").append(resolved).append("\\n");
+                StringBuilder technical = new StringBuilder();
+                String extra = entry.optString("technical_diagnostic", "");
+                if (!extra.isEmpty()) technical.append(extra).append("\n");
                 String intent = entry.optString("incoming_intent", "");
-                if (!intent.isEmpty()) report.append("Incoming intent: ").append(intent).append("\\n");
-                String technical = entry.optString("technical_diagnostic", "");
-                if (!technical.isEmpty()) report.append("Technical diagnostic:\\n").append(technical).append("\\n");
+                if (!intent.isEmpty()) technical.append("Incoming intent: ").append(intent);
+                StringBuilder report = new StringBuilder();
+                report.append("AboAdam Receiver - Failed Media Diagnostic\n")
+                        .append("Time: ").append(dateFormat.format(new java.util.Date(entry.optLong("time")))).append("\n")
+                        .append("Phase: ").append(entry.optString("phase", "unknown")).append("\n")
+                        .append("Reason: ").append(entry.optString("reason", "not available")).append("\n")
+                        .append("App version: ").append(entry.optString("version", "unknown")).append("\n")
+                        .append("Requested URL: ").append(requested).append("\n");
+                if (!resolved.isEmpty()) report.append("Resolved URL: ").append(resolved).append("\n");
+                if (technical.length() > 0) report.append("Technical diagnostic:\n").append(technical).append("\n");
                 report.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
                         .append(" / Android ").append(Build.VERSION.RELEASE);
-                String safe = report.toString();
-                html.append("<article><h3>التقرير ").append(i + 1).append("</h3><pre>")
-                        .append(escapeHtml(safe)).append("</pre><button onclick='copyReport(this)'>نسخ التقرير</button>")
-                        .append("<textarea hidden>").append(escapeHtml(safe)).append("</textarea></article>");
+                String safeReport = report.toString();
+                String safeRequested = requested.replaceAll("(?i)(token|key|auth|signature|sig|session|password)=([^&\\s]+)", "$1=[REDACTED]");
+                String safeResolved = resolved.replaceAll("(?i)(token|key|auth|signature|sig|session|password)=([^&\\s]+)", "$1=[REDACTED]");
+                html.append("<section class='report'><div class='report-head'><h2>تقرير رقم ").append(i + 1).append("</h2><span class='tag'>")
+                        .append(i == 0 ? "الأحدث" : "سابق").append("</span></div>")
+                        .append("<div class='field'><small>وقت تسجيل المشكلة</small><p>")
+                        .append(escapeHtml(dateFormat.format(new java.util.Date(entry.optLong("time"))))).append("</p></div>")
+                        .append("<div class='field'><small>مرحلة حدوث الخطأ</small><p>")
+                        .append(escapeHtml(entry.optString("phase", "غير محدد"))).append("</p></div>")
+                        .append("<div class='field'><small>سبب الفشل</small><p>")
+                        .append(escapeHtml(entry.optString("reason", "غير متوفر"))).append("</p></div>")
+                        .append("<div class='field'><small>إصدار التطبيق والجهاز</small><p>")
+                        .append(escapeHtml(entry.optString("version", "غير معروف"))).append(" · ")
+                        .append(escapeHtml(Build.MANUFACTURER + " " + Build.MODEL + " / Android " + Build.VERSION.RELEASE)).append("</p></div>")
+                        .append("<div class='field'><small>الرابط المطلوب (مع إخفاء بيانات الدخول الحساسة)</small><p>")
+                        .append(escapeHtml(safeRequested)).append("</p></div>");
+                if (!safeResolved.isEmpty()) {
+                    html.append("<div class='field'><small>الرابط الذي تم حله</small><p>")
+                            .append(escapeHtml(safeResolved)).append("</p></div>");
+                }
+                if (technical.length() > 0) {
+                    html.append("<div class='field'><small>التفاصيل التقنية</small><p class='technical'>")
+                            .append(escapeHtml(technical.toString())).append("</p></div>");
+                }
+                html.append("<button class='copy' type='button' data-report='").append(i)
+                        .append("' onclick='copyReport(this)'>نسخ التقرير الكامل</button>")
+                        .append("<textarea id='report-").append(i).append("' hidden>")
+                        .append(escapeHtml(safeReport)).append("</textarea></section>");
             }
         } catch (Exception error) {
-            html.append("<article>تعذر قراءة سجل التقارير.</article>");
+            html.append("<section class='report error'>تعذر قراءة سجل التقارير على الجهاز.</section>");
         }
-        html.append("<script>function copyReport(b){var t=b.nextElementSibling;t.hidden=false;t.select();")
-                .append("document.execCommand('copy');t.hidden=true;b.textContent='تم النسخ';}</script>")
-                .append("</main></html>");
+        html.append("<p class='foot'>AboAdam Receiver · صفحة محلية داخل الشبكة</p>")
+                .append("<script>async function copyReport(b){const t=document.getElementById('report-'+b.dataset.report);const value=t.value;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}else{t.hidden=false;t.style.position='fixed';t.style.opacity='0';t.select();document.execCommand('copy');t.hidden=true;}b.textContent='✓ تم نسخ التقرير';}catch(e){t.hidden=false;t.style.position='fixed';t.select();document.execCommand('copy');t.hidden=true;b.textContent='✓ تم النسخ';}setTimeout(()=>b.textContent='نسخ التقرير الكامل',2200);}</script>")
+                .append("</main></body></html>");
         return html.toString();
     }
 
