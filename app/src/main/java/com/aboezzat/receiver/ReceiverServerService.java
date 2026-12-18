@@ -1223,7 +1223,7 @@ public class ReceiverServerService extends Service {
                 .append("button{background:#d7a94b;color:#172033;border:0;border-radius:9px;padding:11px 18px;font-weight:bold}")
                 .append("</style><main><h2>تقارير AboAdam Receiver</h2>");
         try {
-            JSONArray entries = new JSONArray(getSharedPreferences("receiver_settings", MODE_PRIVATE)
+            org.json.JSONArray entries = new org.json.JSONArray(getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("failed_media_log_v1", "[]"));
             int count = includeRecent ? Math.min(3, entries.length()) : Math.min(1, entries.length());
             if (count == 0) {
