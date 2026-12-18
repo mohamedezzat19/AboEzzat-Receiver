@@ -141,6 +141,7 @@ public class MainActivity extends Activity {
     private volatile long lastMediaHttpBytesReceived = 0L;
     // Latest Media3 renderer/track state for unified playback diagnostics.
     private volatile String lastPlayerRendererDiagnostic = "لم تُسجل حالة مسارات المشغّل بعد";
+    private volatile String lastDecoderDiagnostic = "لم يبدأ تسجيل أحداث Decoder بعد";
 
     private FrameLayout root;
     private LinearLayout welcomeScreen;
@@ -759,6 +760,7 @@ public class MainActivity extends Activity {
         }
         report.append("\n=== Media3 playback / renderer diagnostics ===\n")
                 .append(lastPlayerRendererDiagnostic)
+                .append("\nDecoder diagnostics: ").append(lastDecoderDiagnostic)
                 .append("\nآخر استجابة HTTP للوسائط: ").append(lastMediaHttpResponseDiagnostic)
                 .append("\nالبيانات المستلمة في آخر طلب: ").append(lastMediaHttpBytesReceived).append(" bytes")
                 .append("\nمسار الفيديو الحالي: ").append(redactSensitiveUrl(currentPlaybackUrl))
@@ -3451,6 +3453,53 @@ public class MainActivity extends Activity {
                         .setEnableDecoderFallback(true))
                 .setStuckPlayingDetectionTimeoutMs(30000);
         ExoPlayer created = managedQueuePreloadManagerBuilder.buildExoPlayer(playerBuilder);
+        created.addAnalyticsListener(new androidx.media3.exoplayer.analytics.AnalyticsListener() {
+            @Override
+            public void onVideoDecoderInitialized(EventTime eventTime, String decoderName,
+                    long initializedTimestampMs, long initializationDurationMs) {
+                lastDecoderDiagnostic = "Video decoder initialized: " + decoderName
+                        + ", initMs=" + initializationDurationMs;
+                Log.i(TAG, lastDecoderDiagnostic);
+            }
+
+            @Override
+            public void onAudioDecoderInitialized(EventTime eventTime, String decoderName,
+                    long initializedTimestampMs, long initializationDurationMs) {
+                lastDecoderDiagnostic = "Audio decoder initialized: " + decoderName
+                        + ", initMs=" + initializationDurationMs;
+                Log.i(TAG, lastDecoderDiagnostic);
+            }
+
+            @Override
+            public void onVideoDecoderError(EventTime eventTime, Exception error) {
+                lastDecoderDiagnostic = "Video decoder error: " + error.getClass().getName()
+                        + ": " + String.valueOf(error.getMessage());
+                Log.e(TAG, lastDecoderDiagnostic, error);
+            }
+
+            @Override
+            public void onAudioDecoderError(EventTime eventTime, Exception error) {
+                lastDecoderDiagnostic = "Audio decoder error: " + error.getClass().getName()
+                        + ": " + String.valueOf(error.getMessage());
+                Log.e(TAG, lastDecoderDiagnostic, error);
+            }
+
+            @Override
+            public void onRenderedFirstFrame(EventTime eventTime, Object output,
+                    long renderTimeMs) {
+                lastDecoderDiagnostic = "First frame rendered: renderTimeMs=" + renderTimeMs
+                        + ", output=" + (output == null ? "null" : output.getClass().getSimpleName());
+                Log.i(TAG, lastDecoderDiagnostic);
+            }
+
+            @Override
+            public void onDroppedVideoFrames(EventTime eventTime, int droppedFrames,
+                    long elapsedMs) {
+                lastDecoderDiagnostic = "Dropped video frames=" + droppedFrames
+                        + ", elapsedMs=" + elapsedMs;
+                Log.w(TAG, lastDecoderDiagnostic);
+            }
+        });
         refreshManagedQueuePreloadSources();
         return created;
     }
