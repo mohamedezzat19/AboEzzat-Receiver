@@ -764,7 +764,21 @@ public class MainActivity extends Activity {
         final String allReport = report.toString();
         org.json.JSONObject latest = failures.optJSONObject(0);
         String latestReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
-        showUnifiedDiagnosticQrCards(latestReport, allReport);
+        StringBuilder qrAllReports = new StringBuilder("AboAdam Receiver - آخر 3 تقارير فشل وتشخيص\\n")
+                .append("App: ").append(appVersion).append("\\nDevice: ")
+                .append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
+                .append(" / Android ").append(android.os.Build.VERSION.RELEASE).append("\\nIP: ")
+                .append(ip).append(":").append(port).append("\\n");
+        for (int i = 0; i < failures.length(); i++) {
+            org.json.JSONObject item = failures.optJSONObject(i);
+            if (item == null) continue;
+            String oneReport = buildFailedMediaReport(item, false);
+            java.util.List<String> compactParts = splitDiagnosticQrPayload(oneReport, 650);
+            qrAllReports.append("\\n=== التقرير ").append(i + 1).append(" من ")
+                    .append(failures.length()).append(" ===\\n")
+                    .append(compactParts.get(0)).append("\\n");
+        }
+        showUnifiedDiagnosticQrCards(latestReport, qrAllReports.toString());
     }
 
     private void showFailedMediaLog() {
@@ -873,6 +887,7 @@ public class MainActivity extends Activity {
             LinearLayout root = new LinearLayout(this);
             root.setOrientation(LinearLayout.HORIZONTAL);
             root.setGravity(Gravity.CENTER);
+            root.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             root.setPadding(dp(8), dp(10), dp(8), dp(8));
             root.setBackgroundColor(Color.rgb(13, 29, 53));
 
