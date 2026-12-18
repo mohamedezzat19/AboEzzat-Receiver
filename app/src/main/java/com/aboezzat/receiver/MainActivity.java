@@ -596,14 +596,6 @@ public class MainActivity extends Activity {
         return report.toString();
     }
 
-    private void shareFailedMediaReport(String report) {
-        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_SEND);
-        intent.setType("text/plain");
-        intent.putExtra(android.content.Intent.EXTRA_SUBJECT, "AboEzzat Receiver failure diagnostic");
-        intent.putExtra(android.content.Intent.EXTRA_TEXT, report);
-        startActivity(android.content.Intent.createChooser(intent, "إرسال تقرير الفشل"));
-    }
-
     private void copyFailedMediaReport(String report) {
         android.content.ClipboardManager clipboard =
                 (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -740,34 +732,34 @@ public class MainActivity extends Activity {
             appVersion = info.versionName + " (" + info.versionCode + ")";
         } catch (Exception ignored) { }
         StringBuilder report = new StringBuilder();
-        report.append("AboAdam Receiver - Unified Diagnostics\\n")
+        report.append("AboAdam Receiver - Unified Diagnostics\n")
                 .append("Generated: ").append(new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
-                        .format(new java.util.Date())).append("\\n")
-                .append("App version: ").append(appVersion).append("\\n")
+                        .format(new java.util.Date())).append("\n")
+                .append("App version: ").append(appVersion).append("\n")
                 .append("Device: ").append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
-                .append(" / Android ").append(android.os.Build.VERSION.RELEASE).append("\\n")
-                .append("IP: ").append(ip).append("\\nPort: ").append(port)
-                .append("\\nNetwork connected: ").append(networkConnected)
-                .append("\\n\\n=== TLS / Connection ===\\n")
+                .append(" / Android ").append(android.os.Build.VERSION.RELEASE).append("\n")
+                .append("IP: ").append(ip).append("\nPort: ").append(port)
+                .append("\nNetwork connected: ").append(networkConnected)
+                .append("\n\n=== TLS / Connection ===\n")
                 .append(tls.getString("last_tls_result", "لم تُسجل محاولة TLS بعد"))
-                .append("\\nTLS time: ").append(tlsTime)
-                .append("\\n\\n=== Failed media / download / FFmpeg (").append(failures.length()).append(") ===\\n");
+                .append("\nTLS time: ").append(tlsTime)
+                .append("\n\n=== Failed media / download / FFmpeg (").append(failures.length()).append(") ===\n");
         for (int i = 0; i < failures.length(); i++) {
             org.json.JSONObject item = failures.optJSONObject(i);
-            if (item != null) report.append("\\n--- Entry ").append(i + 1).append(" ---\\n")
-                    .append(buildFailedMediaReport(item, false)).append("\\n");
+            if (item != null) report.append("\n--- Entry ").append(i + 1).append(" ---\n")
+                    .append(buildFailedMediaReport(item, false)).append("\n");
         }
-        report.append("\\n=== Media3 / renderer ===\\n").append(lastPlayerRendererDiagnostic)
-                .append("\\nDecoder: ").append(lastDecoderDiagnostic)
-                .append("\\nHTTP: ").append(lastMediaHttpResponseDiagnostic)
-                .append("\\nBytes: ").append(lastMediaHttpBytesReceived)
-                .append("\\nPlayback URL: ").append(redactSensitiveUrl(currentPlaybackUrl))
-                .append("\\nAudio URL: ").append(currentPlaybackAudioUrl == null || currentPlaybackAudioUrl.isEmpty()
+        report.append("\n=== Media3 / renderer ===\n").append(lastPlayerRendererDiagnostic)
+                .append("\nDecoder: ").append(lastDecoderDiagnostic)
+                .append("\nHTTP: ").append(lastMediaHttpResponseDiagnostic)
+                .append("\nBytes: ").append(lastMediaHttpBytesReceived)
+                .append("\nPlayback URL: ").append(redactSensitiveUrl(currentPlaybackUrl))
+                .append("\nAudio URL: ").append(currentPlaybackAudioUrl == null || currentPlaybackAudioUrl.isEmpty()
                         ? "لا يوجد" : redactSensitiveUrl(currentPlaybackAudioUrl))
-                .append("\\nPlayer: ").append(player == null ? "غير مهيأ" :
+                .append("\nPlayer: ").append(player == null ? "غير مهيأ" :
                         ("state=" + player.getPlaybackState() + ", isPlaying=" + player.isPlaying()
                         + ", positionMs=" + player.getCurrentPosition()))
-                .append("\\n\\n=== Web Video Caster ===\\n")
+                .append("\n\n=== Web Video Caster ===\n")
                 .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
         final String allReport = report.toString();
         String[] choices = {"QR آخر فشل / آخر تشخيص", "QR كل التشخيصات والتقارير"};
@@ -872,7 +864,7 @@ public class MainActivity extends Activity {
             content.setPadding(12, 12, 12, 12);
             for (int i = 0; i < parts.size(); i++) {
                 String payload = parts.size() == 1 ? parts.get(i)
-                        : "ABOADAM-DIAGNOSTIC|PART " + (i + 1) + "/" + parts.size() + "\\n" + parts.get(i);
+                        : "ABOADAM-DIAGNOSTIC|PART " + (i + 1) + "/" + parts.size() + "\n" + parts.get(i);
                 java.util.Map<com.google.zxing.EncodeHintType, Object> hints =
                         new java.util.EnumMap<>(com.google.zxing.EncodeHintType.class);
                 hints.put(com.google.zxing.EncodeHintType.CHARACTER_SET, "UTF-8");
@@ -880,9 +872,9 @@ public class MainActivity extends Activity {
                         com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M);
                 hints.put(com.google.zxing.EncodeHintType.MARGIN, 3);
                 com.google.zxing.common.BitMatrix matrix = new com.google.zxing.MultiFormatWriter()
-                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 520, 520, hints);
-                Bitmap bitmap = Bitmap.createBitmap(520, 520, Bitmap.Config.ARGB_8888);
-                for (int y = 0; y < 520; y++) for (int x = 0; x < 520; x++)
+                        .encode(payload, com.google.zxing.BarcodeFormat.QR_CODE, 360, 360, hints);
+                Bitmap bitmap = Bitmap.createBitmap(360, 360, Bitmap.Config.ARGB_8888);
+                for (int y = 0; y < 360; y++) for (int x = 0; x < 360; x++)
                     bitmap.setPixel(x, y, matrix.get(x, y) ? Color.BLACK : Color.WHITE);
                 bitmaps.add(bitmap);
                 TextView label = new TextView(this);
