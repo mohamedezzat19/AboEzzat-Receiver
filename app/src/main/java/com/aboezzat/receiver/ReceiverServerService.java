@@ -35,6 +35,7 @@ import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
