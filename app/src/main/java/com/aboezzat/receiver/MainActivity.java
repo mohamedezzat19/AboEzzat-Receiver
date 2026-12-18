@@ -189,6 +189,7 @@ public class MainActivity extends Activity {
     private boolean currentPlaybackHasVideo = false;
     private String currentPlaybackAudioUrl = "";
     private boolean currentPlaybackAudioFallbackAttempted = false;
+    private boolean behindLiveWindowRecoveryAttempted = false;
     private java.util.Map<String, String> currentPlaybackHeaders = java.util.Collections.emptyMap();
     private final java.util.ArrayList<String> playbackQueue = new java.util.ArrayList<>();
     private int playbackQueueIndex = -1;
@@ -11057,6 +11058,7 @@ public class MainActivity extends Activity {
         final String historyVideoUrl = mediaUrl;
         final String historyAudioUrl = audioUrl;
         currentPlaybackAudioFallbackAttempted = false;
+        behindLiveWindowRecoveryAttempted = false;
 
         if (mediaUrl != null
                 && !mediaUrl.trim().isEmpty()
@@ -11244,6 +11246,24 @@ public class MainActivity extends Activity {
                             }
                             setPlayerBufferingVisible(false);
                             String detail = getPlaybackFailureDiagnostic(error);
+                            // A live HLS/DASH playlist can move beyond a previously saved
+                            // playback position. Recover once at the current live edge instead
+                            // of recording a terminal failure or leaving the user on a spinner.
+                            if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW
+                                    && player != null
+                                    && !behindLiveWindowRecoveryAttempted) {
+                                behindLiveWindowRecoveryAttempted = true;
+                                try {
+                                    player.seekToDefaultPosition();
+                                    player.prepare();
+                                    player.play();
+                                    playbackStatusMessage = "تم تحديث موضع البث المباشر واستكمال التشغيل.";
+                                    Log.w(TAG, "Recovered BehindLiveWindow by seeking to the current live edge.");
+                                    return;
+                                } catch (Exception recoveryError) {
+                                    Log.w(TAG, "BehindLiveWindow live-edge recovery failed.", recoveryError);
+                                }
+                            }
                             if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT
                                     && player != null) {
                                 long duration = player.getDuration();
@@ -11476,7 +11496,9 @@ public class MainActivity extends Activity {
                     }
                     long savedPosition = playbackPrefs == null ? 0L
                             : playbackPrefs.getLong("position_" + playbackUrl.hashCode(), 0L);
-                    if (savedPosition > 5000L) {
+                    // Never restore an old timestamp into a live window: the playlist
+                    // may have advanced since that position was saved.
+                    if (savedPosition > 5000L && !player.isCurrentMediaItemLive()) {
                         player.seekTo(savedPosition);
                         Toast.makeText(MainActivity.this, "تم استئناف التشغيل من آخر موضع محفوظ", Toast.LENGTH_SHORT).show();
                     }
