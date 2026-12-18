@@ -764,22 +764,11 @@ public class MainActivity extends Activity {
         final String allReport = report.toString();
         org.json.JSONObject latest = failures.optJSONObject(0);
         String latestFullReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
-        String latestQrPayload = splitDiagnosticQrPayload(latestFullReport, 2500).get(0);
-        StringBuilder qrAllReports = new StringBuilder("AboAdam Receiver - آخر 3 تقارير فشل وتشخيص\n")
-                .append("App: ").append(appVersion).append("\nDevice: ")
-                .append(android.os.Build.MANUFACTURER).append(" ").append(android.os.Build.MODEL)
-                .append(" / Android ").append(android.os.Build.VERSION.RELEASE).append("\nIP: ")
-                .append(ip).append(":").append(port).append("\n");
-        for (int i = 0; i < failures.length(); i++) {
-            org.json.JSONObject item = failures.optJSONObject(i);
-            if (item == null) continue;
-            String oneReport = buildFailedMediaReport(item, false);
-            java.util.List<String> compactParts = splitDiagnosticQrPayload(oneReport, 650);
-            qrAllReports.append("\n=== التقرير ").append(i + 1).append(" من ")
-                    .append(failures.length()).append(" ===\n")
-                    .append(compactParts.get(0)).append("\n");
-        }
-        showUnifiedDiagnosticQrCards(latestQrPayload, latestFullReport, qrAllReports.toString(), allReport);
+        String baseUrl = "https://" + ip + ":" + port;
+        String latestQrPayload = baseUrl + "/diagnostics/latest";
+        String allReportsQrPayload = baseUrl + "/diagnostics/recent";
+        showUnifiedDiagnosticQrCards(latestQrPayload, latestFullReport,
+                allReportsQrPayload, allReport);
     }
 
     private void showFailedMediaLog() {
