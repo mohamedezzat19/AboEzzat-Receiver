@@ -788,8 +788,8 @@ public class MainActivity extends Activity {
                     share.putExtra(android.content.Intent.EXTRA_TEXT, report.toString());
                     startActivity(android.content.Intent.createChooser(share, "مشاركة تقرير التشخيص الموحد"));
                 })
-                .setNeutralButton("عرض محاولات الفشل", (d, w) -> showFailedMediaLog())
-                .setNegativeButton("إغلاق", null).show();
+                .setNeutralButton("نسخ التقرير", (d, w) -> copyFailedMediaReport(report.toString()))
+                .setNegativeButton("إلغاء", null).show();
     }
 
     private void showFailedMediaLog() {
