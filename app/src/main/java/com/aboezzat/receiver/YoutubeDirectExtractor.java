@@ -145,8 +145,9 @@ public final class YoutubeDirectExtractor {
                     }
                 } else {
                 List<VideoStream> videoOnly = new ArrayList<>(info.getVideoOnlyStreams());
-                videoOnly.removeIf(stream -> stream == null || !stream.isUrl()
-                        || stream.getContent() == null || !isHttp(stream.getContent()));
+                videoOnly.removeIf(stream -> !isUsableVideoStream(stream)
+                        || !stream.isUrl() || stream.getContent() == null
+                        || !isHttp(stream.getContent()));
 
                 List<AudioStream> audioStreams = new ArrayList<>(info.getAudioStreams());
                 audioStreams.removeIf(stream -> stream == null || !stream.isUrl()
@@ -166,8 +167,9 @@ public final class YoutubeDirectExtractor {
                     // Use the best stable progressive rendition if separate tracks
                     // are not both available.
                     List<VideoStream> combined = new ArrayList<>(info.getVideoStreams());
-                    combined.removeIf(stream -> stream == null || !stream.isUrl()
-                            || stream.getContent() == null || !isHttp(stream.getContent()));
+                    combined.removeIf(stream -> !isUsableVideoStream(stream)
+                            || !stream.isUrl() || stream.getContent() == null
+                            || !isHttp(stream.getContent()));
                     if (!combined.isEmpty()) {
                         VideoStream selected = chooseStableVideo(combined);
                         videoUrl = selected.getContent();
@@ -241,8 +243,8 @@ public final class YoutubeDirectExtractor {
                     options.add(new QualityOption(liveUrl, null, info.getName(), "بث مباشر تلقائي"));
                 } else {
                     List<VideoStream> videoOnly = new ArrayList<>(info.getVideoOnlyStreams());
-                    videoOnly.removeIf(stream -> stream == null || !stream.isUrl()
-                            || !isHttp(stream.getContent()));
+                    videoOnly.removeIf(stream -> !isUsableVideoStream(stream)
+                            || !stream.isUrl() || !isHttp(stream.getContent()));
                     List<AudioStream> audioStreams = new ArrayList<>(info.getAudioStreams());
                     audioStreams.removeIf(stream -> stream == null || !stream.isUrl()
                             || !isHttp(stream.getContent()));
@@ -255,8 +257,8 @@ public final class YoutubeDirectExtractor {
                         audioUrl = choosePreferredAudio(audioStreams).getContent();
                     } else {
                         candidates = new ArrayList<>(info.getVideoStreams());
-                        candidates.removeIf(stream -> stream == null || !stream.isUrl()
-                                || !isHttp(stream.getContent()));
+                        candidates.removeIf(stream -> !isUsableVideoStream(stream)
+                                || !stream.isUrl() || !isHttp(stream.getContent()));
                     }
 
                     List<VideoStream> selected = chooseDistinctStableQualities(candidates);
@@ -327,6 +329,23 @@ public final class YoutubeDirectExtractor {
                         () -> callback.onError(reason));
             }
         });
+    }
+
+    // NewPipe may expose audio-only WebM renditions in a video candidate list.
+    // Reject explicit audio MIME types while retaining unknown MIME for older providers.
+    private static boolean isUsableVideoStream(VideoStream stream) {
+        if (stream == null || stream.getContent() == null) return false;
+        try {
+            if (stream.getFormat() != null) {
+                String mime = stream.getFormat().getMimeType();
+                if (mime != null && !mime.trim().isEmpty()
+                        && mime.toLowerCase(Locale.ROOT).startsWith("audio/")) {
+                    Log.w(TAG, "Rejecting audio-only rendition from video candidates: " + mime);
+                    return false;
+                }
+            }
+        } catch (Exception ignored) { }
+        return true;
     }
 
     private static List<VideoStream> chooseDistinctStableQualities(List<VideoStream> streams) {
