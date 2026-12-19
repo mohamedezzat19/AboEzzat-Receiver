@@ -554,6 +554,39 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void recordSharedOperationFailure(MediaOperationContext operation, String phase,
+            String resolvedUrl, String reason) {
+        if (operation == null || operation.getSourceUrl().trim().isEmpty()) return;
+        try {
+            SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
+            org.json.JSONArray old = new org.json.JSONArray(prefs.getString(FAILED_MEDIA_LOG_PREF, "[]"));
+            org.json.JSONArray next = new org.json.JSONArray();
+            org.json.JSONObject entry = new org.json.JSONObject();
+            entry.put("time", System.currentTimeMillis());
+            entry.put("operation_id", operation.getOperationId());
+            entry.put("operation_stage", operation.getStage());
+            entry.put("operation_action", operation.getAction());
+            entry.put("phase", phase == null ? "استخراج الوسائط" : phase);
+            entry.put("requested_url", operation.getSourceUrl());
+            entry.put("resolved_url", resolvedUrl == null ? "" : resolvedUrl);
+            entry.put("source_platform", operation.getPlatform());
+            entry.put("media_title", operation.getTitle());
+            entry.put("download_video_url", operation.getVideoUrl());
+            entry.put("download_audio_url", operation.getAudioUrl());
+            entry.put("selected_quality", operation.getSelectedQuality());
+            entry.put("reason", reason == null ? "فشل دون رسالة تفصيلية" : reason);
+            entry.put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+            next.put(entry);
+            for (int i = 0; i < old.length() && next.length() < MAX_FAILED_MEDIA_LOG_ENTRIES; i++) {
+                Object item = old.opt(i);
+                if (item instanceof org.json.JSONObject) next.put(item);
+            }
+            prefs.edit().putString(FAILED_MEDIA_LOG_PREF, next.toString()).apply();
+        } catch (Exception error) {
+            Log.w(TAG, "Could not save operation-scoped media failure", error);
+        }
+    }
+
     private org.json.JSONArray readFailedMediaLog() {
         try {
             SharedPreferences prefs = getSharedPreferences("receiver_settings", MODE_PRIVATE);
@@ -9134,7 +9167,8 @@ public class MainActivity extends Activity {
 
                 @Override public void onError(String reason) {
                     if (isFinishing() || isDestroyed()) return;
-                    recordReceiverFailure("استخراج YouTube للمشاركة", pageUrl, "",
+                    operation.markStage("فشل استخراج YouTube");
+                    recordSharedOperationFailure(operation, "استخراج YouTube للمشاركة", "",
                             reason == null ? "تعذر استخراج رابط YouTube حديث" : reason);
                     showSharedLinkExtractionFallback(pageUrl, reason);
                 }
@@ -9175,7 +9209,8 @@ public class MainActivity extends Activity {
                         ? "لم يتم العثور على رابط فيديو مباشر صالح" : error;
                 // Keep share-to-download extraction failures in the same unified
                 // diagnostics history as playback/download/FFmpeg failures.
-                recordReceiverFailure("استخراج رابط التنزيل", pageUrl, "", failureReason);
+                operation.markStage("فشل استخراج رابط التنزيل");
+                recordSharedOperationFailure(operation, "استخراج رابط التنزيل", "", failureReason);
                 showSharedLinkExtractionFallback(pageUrl, failureReason);
             }
         });
@@ -9303,6 +9338,10 @@ public class MainActivity extends Activity {
             entry.put("time", System.currentTimeMillis());
             entry.put("operation_id", operation == null ? "" : operation.getOperationId());
             entry.put("operation_stage", operation == null ? "تنزيل الوسائط" : operation.getStage());
+            entry.put("operation_source_url", operation == null ? (pageUrl == null ? "" : pageUrl) : operation.getSourceUrl());
+            entry.put("operation_platform", operation == null ? (platform == null ? "unknown" : platform) : operation.getPlatform());
+            entry.put("operation_quality", operation == null ? (selectedQuality == null ? "unknown" : selectedQuality) : operation.getSelectedQuality());
+            entry.put("operation_action", operation == null ? "" : operation.getAction());
             entry.put("operation_action", operation == null ? "" : operation.getAction());
             entry.put("phase", asMp3 ? "تنزيل وتحويل MP3" : "تنزيل الفيديو");
             entry.put("requested_url", pageUrl == null ? "" : pageUrl);
