@@ -9518,6 +9518,30 @@ public class MainActivity extends Activity {
     }
 
 
+    // Run the existing WebView capture engine without exposing the browser UI.
+    // WebView remains attached and configured for autoplay so its public media
+    // requests can be observed; the browser chrome and page are kept off-screen.
+    private void openHiddenSharedBrowserCapture(String pageUrl) {
+        sharedBrowserCaptureMode = true;
+        fallbackStreamCaptured = false;
+        fallbackPageUrl = pageUrl;
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        pendingBrowserUrl = pageUrl;
+        openTvBrowser();
+        if (browserOverlay != null) {
+            browserOverlay.setAlpha(0f);
+            browserOverlay.setVisibility(View.INVISIBLE);
+        }
+        if (fallbackWebView != null) {
+            fallbackWebView.setAlpha(0f);
+            fallbackWebView.setVisibility(View.INVISIBLE);
+        }
+        Log.i(TAG, "Started hidden shared-page media capture");
+    }
+
     private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
         // YouTube can reject anonymous NewPipe extraction for an IP with
         // LOGIN_REQUIRED / anti-bot responses. Keep direct extraction first,
@@ -9530,12 +9554,11 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-            pendingBrowserUrl = pageUrl;
-            openTvBrowser();
+            openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
-                    "YouTube رفض الاستخراج المباشر؛ فتحنا مشغل الصفحة تلقائيًا. شغّل الفيديو لالتقاط مساراته ثم ستظهر خيارات التشغيل والتنزيل.",
+                    "جاري تشغيل محرك الالتقاط المخفي واستخراج مسارات الفيديو والصوت...",
                     Toast.LENGTH_LONG).show();
-            showFailureReportActions(pageUrl, reason, true);
+
             return;
         }
         // Facebook share/r URLs frequently return HTTP 400 from the lightweight
@@ -9567,12 +9590,11 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-            pendingBrowserUrl = pageUrl;
-            openTvBrowser();
+            openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
-                    "فيسبوك رفض الاستخراج المباشر؛ فتحنا الـ Reel داخل متصفح Receiver. اضغط تشغيل لالتقاط الفيديو والصوت.",
+                    "جاري التقاط مسارات الفيديو والصوت من Facebook في الخلفية...",
                     Toast.LENGTH_LONG).show();
-            showFailureReportActions(pageUrl, reason, true);
+
             return;
         }
         // Instagram share links (/share/<code>) are short redirect pages, not
@@ -9600,12 +9622,11 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-            pendingBrowserUrl = pageUrl;
-            openTvBrowser();
+            openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
-                    "إنستجرام لم يُرجع رابط الفيديو مباشرة؛ فتحنا المنشور داخل متصفح Receiver لالتقاط مسارات الفيديو والصوت. انتظر تشغيل الفيديو وستظهر خيارات التشغيل والتنزيل.",
+                    "جاري التقاط مسارات الفيديو والصوت من Instagram في الخلفية...",
                     Toast.LENGTH_LONG).show();
-            showFailureReportActions(pageUrl, reason, true);
+
             return;
         }
         // Threads share links may resolve to a page shell whose embedded media
@@ -9628,12 +9649,11 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-            pendingBrowserUrl = pageUrl;
-            openTvBrowser();
+            openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
-                    "Threads لم يُرجع رابطًا مباشرًا؛ فتحنا المنشور داخل متصفح Receiver. اضغط تشغيل الفيديو لالتقاط المسارات ثم ستظهر خيارات التشغيل والتنزيل.",
+                    "جاري التقاط مسارات الفيديو والصوت من Threads في الخلفية...",
                     Toast.LENGTH_LONG).show();
-            showFailureReportActions(pageUrl, reason, true);
+
             return;
         }
         // X/Twitter posts can expose the video only after the page player requests
@@ -9655,12 +9675,11 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-            pendingBrowserUrl = pageUrl;
-            openTvBrowser();
+            openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
-                    "X لم يُرجع رابط فيديو مباشر؛ فتحنا المنشور داخل متصفح Receiver. اضغط تشغيل الفيديو لالتقاط مسارات الفيديو والصوت ثم ستظهر خيارات التشغيل والتنزيل.",
+                    "جاري التقاط مسارات الفيديو والصوت من X في الخلفية...",
                     Toast.LENGTH_LONG).show();
-            showFailureReportActions(pageUrl, reason, true);
+
             return;
         }
         showFailureReportActions(pageUrl, reason, false);
