@@ -9097,7 +9097,6 @@ public class MainActivity extends Activity {
     }
 
     private void startSharedLinkMediaExtraction(String pageUrl, MediaOperationContext operation) {
-        if (operation == null) operation = new MediaOperationContext(pageUrl);
         operation.markStage("استخراج الرابط");
         if (!isHttpUrl(pageUrl)) {
             Toast.makeText(this, "رابط الصفحة غير صالح", Toast.LENGTH_LONG).show();
@@ -9186,7 +9185,6 @@ public class MainActivity extends Activity {
             String title, java.util.Map<String, String> headers, boolean asMp3,
             String pageUrl, String platform, String selectedQuality,
             MediaOperationContext operation) {
-        if (operation == null) operation = new MediaOperationContext(pageUrl);
         operation.setSelectedMedia(videoUrl, audioUrl, selectedQuality, asMp3 ? "MP3" : "Video");
         operation.markStage("تنزيل الوسائط");
         final String operationId = operation.getOperationId();
@@ -9423,7 +9421,6 @@ public class MainActivity extends Activity {
             String fallbackAudioUrl, String title, String platform,
             java.util.Map<String, String> headers, boolean audioOnly,
             MediaOperationContext operation) {
-        if (operation == null) operation = new MediaOperationContext(pageUrl);
         operation.markStage("اختيار الجودة");
         YoutubeDirectExtractor.QualityCallback callback = new YoutubeDirectExtractor.QualityCallback() {
             @Override public void onSuccess(java.util.List<YoutubeDirectExtractor.QualityOption> options) {
