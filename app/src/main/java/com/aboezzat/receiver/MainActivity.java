@@ -4257,7 +4257,7 @@ public class MainActivity extends Activity {
         if (url != null) {
             clearPendingServerMedia();
             cancelManagedPlaybackQueue();
-            startSharedLinkMediaExtraction(url);
+            startSharedLinkMediaExtraction(url, new MediaOperationContext(url));
             return;
         }
 
@@ -6184,6 +6184,8 @@ public class MainActivity extends Activity {
         final int card = Color.rgb(20, 43, 69);
         final int gold = Color.rgb(242, 190, 76);
         final String firstVideo = videoOptions.get(0).videoUrl;
+        final MediaOperationContext operation = new MediaOperationContext(pageUrl);
+        operation.setExtractedMedia(firstVideo, audioUrl, sourcePlatform, title);
         final String sourcePlatform = pageUrl == null ? "browser-capture" :
                 (android.net.Uri.parse(pageUrl).getHost() == null ? "browser-capture"
                         : android.net.Uri.parse(pageUrl).getHost());
@@ -6210,7 +6212,7 @@ public class MainActivity extends Activity {
 
         Runnable[] actions = new Runnable[] {
                 () -> displaySharedDownloadQualityPicker(videoOptions, firstVideo,
-                        audioUrl, title, headers, false, pageUrl, sourcePlatform),
+                        audioUrl, title, headers, false, pageUrl, sourcePlatform, operation),
                 () -> {
                     java.util.List<YoutubeDirectExtractor.QualityOption> audioOptions =
                             new java.util.ArrayList<>();
@@ -6219,7 +6221,7 @@ public class MainActivity extends Activity {
                             audioSource, null, title,
                             audioUrl == null ? "استخراج الصوت من الفيديو" : "المسار الصوتي الملتقط"));
                     displaySharedDownloadQualityPicker(audioOptions, firstVideo,
-                            audioUrl, title, headers, true, pageUrl, sourcePlatform);
+                            audioUrl, title, headers, true, pageUrl, sourcePlatform, operation);
                 },
                 () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl)
         };
@@ -9094,7 +9096,9 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    private void startSharedLinkMediaExtraction(String pageUrl) {
+    private void startSharedLinkMediaExtraction(String pageUrl, MediaOperationContext operation) {
+        if (operation == null) operation = new MediaOperationContext(pageUrl);
+        operation.markStage("استخراج الرابط");
         if (!isHttpUrl(pageUrl)) {
             Toast.makeText(this, "رابط الصفحة غير صالح", Toast.LENGTH_LONG).show();
             return;
@@ -9123,9 +9127,10 @@ public class MainActivity extends Activity {
                     headers.put("Accept-Language", "ar-EG,ar;q=0.9,en-US;q=0.8");
                     String safeTitle = title == null || title.trim().isEmpty()
                             ? historyTitleForUrl(pageUrl) : title;
+                    operation.setExtractedMedia(videoUrl, audioUrl, "YouTube · " + quality, safeTitle);
                     runOnUiThread(() -> showSharedMediaOptionsDialog(
                             videoUrl, audioUrl, "YouTube · " + quality,
-                            safeTitle, headers, pageUrl));
+                            safeTitle, headers, pageUrl, operation));
                 }
 
                 @Override public void onError(String reason) {
@@ -9160,8 +9165,9 @@ public class MainActivity extends Activity {
                 }
                 String title = historyTitleForUrl(pageUrl);
                 final java.util.Map<String, String> requestHeaders = headers;
+                operation.setExtractedMedia(videoUrl, audioUrl, platform, title);
                 runOnUiThread(() -> showSharedMediaOptionsDialog(
-                        videoUrl, audioUrl, platform, title, requestHeaders, pageUrl));
+                        videoUrl, audioUrl, platform, title, requestHeaders, pageUrl, operation));
             }
 
             @Override public void onError(String error) {
@@ -9178,8 +9184,12 @@ public class MainActivity extends Activity {
 
     private void startSharedDownloadWithProgress(String videoUrl, String audioUrl,
             String title, java.util.Map<String, String> headers, boolean asMp3,
-            String pageUrl, String platform, String selectedQuality) {
-        final String operationId = java.util.UUID.randomUUID().toString();
+            String pageUrl, String platform, String selectedQuality,
+            MediaOperationContext operation) {
+        if (operation == null) operation = new MediaOperationContext(pageUrl);
+        operation.setSelectedMedia(videoUrl, audioUrl, selectedQuality, asMp3 ? "MP3" : "Video");
+        operation.markStage("تنزيل الوسائط");
+        final String operationId = operation.getOperationId();
         final int navy = Color.rgb(8, 19, 34);
         final int panel = Color.rgb(18, 39, 62);
         final int gold = Color.rgb(226, 183, 91);
@@ -9277,7 +9287,7 @@ public class MainActivity extends Activity {
                     if (dialog.isShowing()) dialog.dismiss();
                     if (!isFinishing() && !isDestroyed()) {
                         Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                        if (!success) showScopedDownloadFailureReportActions(operationId, pageUrl,
+                        if (!success) showScopedDownloadFailureReportActions(operation, pageUrl,
                                 videoUrl, audioUrl, title, platform, selectedQuality, asMp3, message);
                     }
                 });
@@ -9285,7 +9295,7 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void showScopedDownloadFailureReportActions(String operationId, String pageUrl,
+    private void showScopedDownloadFailureReportActions(MediaOperationContext operation, String pageUrl,
             String videoUrl, String audioUrl, String title, String platform,
             String selectedQuality, boolean asMp3, String reason) {
         // Build from this download callback's immutable request context. Never
@@ -9293,7 +9303,9 @@ public class MainActivity extends Activity {
         org.json.JSONObject entry = new org.json.JSONObject();
         try {
             entry.put("time", System.currentTimeMillis());
-            entry.put("operation_id", operationId == null ? "" : operationId);
+            entry.put("operation_id", operation == null ? "" : operation.getOperationId());
+            entry.put("operation_stage", operation == null ? "تنزيل الوسائط" : operation.getStage());
+            entry.put("operation_action", operation == null ? "" : operation.getAction());
             entry.put("phase", asMp3 ? "تنزيل وتحويل MP3" : "تنزيل الفيديو");
             entry.put("requested_url", pageUrl == null ? "" : pageUrl);
             entry.put("resolved_url", videoUrl == null ? "" : videoUrl);
@@ -9329,7 +9341,8 @@ public class MainActivity extends Activity {
     }
 
     private void showSharedMediaOptionsDialog(String videoUrl, String audioUrl, String platform,
-            String title, java.util.Map<String, String> requestHeaders, String pageUrl) {
+            String title, java.util.Map<String, String> requestHeaders, String pageUrl,
+            MediaOperationContext operation) {
         if (isFinishing() || isDestroyed() || !isHttpUrl(videoUrl)) return;
 
         final int navy = Color.rgb(10, 24, 44);
@@ -9355,9 +9368,9 @@ public class MainActivity extends Activity {
         Runnable[] actions = new Runnable[] {
                 () -> queueIncomingMedia(videoUrl, audioUrl, requestHeaders, pageUrl),
                 () -> showSharedDownloadQualityPicker(pageUrl, videoUrl, audioUrl,
-                        title, platform, requestHeaders, false),
+                        title, platform, requestHeaders, false, operation),
                 () -> showSharedDownloadQualityPicker(pageUrl, videoUrl, audioUrl,
-                        title, platform, requestHeaders, true),
+                        title, platform, requestHeaders, true, operation),
                 () -> {
                     pendingBrowserUrl = pageUrl;
                     openTvBrowser();
@@ -9408,11 +9421,14 @@ public class MainActivity extends Activity {
 
     private void showSharedDownloadQualityPicker(String pageUrl, String fallbackVideoUrl,
             String fallbackAudioUrl, String title, String platform,
-            java.util.Map<String, String> headers, boolean audioOnly) {
+            java.util.Map<String, String> headers, boolean audioOnly,
+            MediaOperationContext operation) {
+        if (operation == null) operation = new MediaOperationContext(pageUrl);
+        operation.markStage("اختيار الجودة");
         YoutubeDirectExtractor.QualityCallback callback = new YoutubeDirectExtractor.QualityCallback() {
             @Override public void onSuccess(java.util.List<YoutubeDirectExtractor.QualityOption> options) {
                 displaySharedDownloadQualityPicker(options, fallbackVideoUrl, fallbackAudioUrl,
-                        title, headers, audioOnly, pageUrl, platform);
+                        title, headers, audioOnly, pageUrl, platform, operation);
             }
             @Override public void onError(String reason) {
                 java.util.List<YoutubeDirectExtractor.QualityOption> fallback = new java.util.ArrayList<>();
@@ -9489,8 +9505,9 @@ public class MainActivity extends Activity {
                         audioOnly ? null : freshAudioUrl, title,
                         audioOnly ? "المسار الصوتي المتاح من المصدر · MP3"
                                 : "الجودة المباشرة المتاحة من المصدر"));
+                operation.setExtractedMedia(freshVideoUrl, freshAudioUrl, freshPlatform, title);
                 displaySharedDownloadQualityPicker(refreshed, freshVideoUrl,
-                        freshAudioUrl, title, headers, audioOnly, pageUrl, freshPlatform);
+                        freshAudioUrl, title, headers, audioOnly, pageUrl, freshPlatform, operation);
             }
 
             @Override public void onError(String reason) {
@@ -9504,7 +9521,7 @@ public class MainActivity extends Activity {
                             audioOnly ? null : fallbackAudioUrl, title,
                             "الرابط المستخرج سابقًا · محاولة احتياطية"));
                     displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
-                            fallbackAudioUrl, title, headers, audioOnly, pageUrl, platform);
+                            fallbackAudioUrl, title, headers, audioOnly, pageUrl, platform, operation);
                     return;
                 }
                 Toast.makeText(MainActivity.this,
@@ -9519,7 +9536,7 @@ public class MainActivity extends Activity {
             java.util.List<YoutubeDirectExtractor.QualityOption> qualityOptions,
             String fallbackVideoUrl, String fallbackAudioUrl, String title,
             java.util.Map<String, String> headers, boolean audioOnly,
-            String pageUrl, String platform) {
+            String pageUrl, String platform, MediaOperationContext operation) {
         if (isFinishing() || isDestroyed() || qualityOptions == null || qualityOptions.isEmpty()) return;
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -9562,11 +9579,13 @@ public class MainActivity extends Activity {
                     if (index < 0 || index >= qualityOptions.size()) index = 0;
                     YoutubeDirectExtractor.QualityOption chosen = qualityOptions.get(index);
                     if (audioOnly) {
+                        operation.setSelectedMedia(chosen.videoUrl, null, chosen.quality, "MP3");
                         startSharedDownloadWithProgress(chosen.videoUrl, null, title, headers, true,
-                                pageUrl, platform, chosen.quality);
+                                pageUrl, platform, chosen.quality, operation);
                     } else {
+                        operation.setSelectedMedia(chosen.videoUrl, chosen.audioUrl, chosen.quality, "Video");
                         startSharedDownloadWithProgress(chosen.videoUrl, chosen.audioUrl,
-                                title, headers, false, pageUrl, platform, chosen.quality);
+                                title, headers, false, pageUrl, platform, chosen.quality, operation);
                     }
                 })
                 .setNegativeButton("إلغاء", null)
