@@ -584,6 +584,22 @@ public class MainActivity extends Activity {
                 .append("Reason: ").append(entry.optString("reason", "not available")).append("\n")
                 .append("App version: ").append(entry.optString("version", "unknown")).append("\n")
                 .append("Requested URL: ").append(includeFullUrls ? requested : redactSensitiveUrl(requested)).append("\n");
+        String operationId = entry.optString("operation_id", "");
+        if (!operationId.isEmpty()) report.append("Operation ID: ").append(operationId).append("\\n");
+        String platform = entry.optString("source_platform", "");
+        if (!platform.isEmpty()) report.append("Source platform: ").append(platform).append("\\n");
+        String quality = entry.optString("selected_quality", "");
+        if (!quality.isEmpty()) report.append("Selected quality: ").append(quality).append("\\n");
+        String downloadType = entry.optString("download_type", "");
+        if (!downloadType.isEmpty()) report.append("Download type: ").append(downloadType).append("\\n");
+        String mediaTitle = entry.optString("media_title", "");
+        if (!mediaTitle.isEmpty()) report.append("Media title: ").append(mediaTitle).append("\\n");
+        String downloadVideo = entry.optString("download_video_url", "");
+        if (!downloadVideo.isEmpty()) report.append("Download video URL: ")
+                .append(includeFullUrls ? downloadVideo : redactSensitiveUrl(downloadVideo)).append("\\n");
+        String downloadAudio = entry.optString("download_audio_url", "");
+        if (!downloadAudio.isEmpty()) report.append("Download audio URL: ")
+                .append(includeFullUrls ? downloadAudio : redactSensitiveUrl(downloadAudio)).append("\\n");
         String intentShape = entry.optString("incoming_intent", "");
         if (!intentShape.isEmpty()) report.append("Incoming intent: ").append(intentShape).append("\n");
         String technical = entry.optString("technical_diagnostic", "");
@@ -9158,7 +9174,9 @@ public class MainActivity extends Activity {
     }
 
     private void startSharedDownloadWithProgress(String videoUrl, String audioUrl,
-            String title, java.util.Map<String, String> headers, boolean asMp3) {
+            String title, java.util.Map<String, String> headers, boolean asMp3,
+            String pageUrl, String platform, String selectedQuality) {
+        final String operationId = java.util.UUID.randomUUID().toString();
         final int navy = Color.rgb(8, 19, 34);
         final int panel = Color.rgb(18, 39, 62);
         final int gold = Color.rgb(226, 183, 91);
@@ -9256,11 +9274,45 @@ public class MainActivity extends Activity {
                     if (dialog.isShowing()) dialog.dismiss();
                     if (!isFinishing() && !isDestroyed()) {
                         Toast.makeText(MainActivity.this, message, Toast.LENGTH_LONG).show();
-                        if (!success) showLatestDownloadFailureReportActions(message);
+                        if (!success) showScopedDownloadFailureReportActions(operationId, pageUrl,
+                                videoUrl, audioUrl, title, platform, selectedQuality, asMp3, message);
                     }
                 });
             }
         });
+    }
+
+    private void showScopedDownloadFailureReportActions(String operationId, String pageUrl,
+            String videoUrl, String audioUrl, String title, String platform,
+            String selectedQuality, boolean asMp3, String reason) {
+        // Build from this download callback's immutable request context. Never
+        // select failures[0], which may belong to an unrelated earlier operation.
+        org.json.JSONObject entry = new org.json.JSONObject();
+        try {
+            entry.put("time", System.currentTimeMillis());
+            entry.put("operation_id", operationId == null ? "" : operationId);
+            entry.put("phase", asMp3 ? "تنزيل وتحويل MP3" : "تنزيل الفيديو");
+            entry.put("requested_url", pageUrl == null ? "" : pageUrl);
+            entry.put("resolved_url", videoUrl == null ? "" : videoUrl);
+            entry.put("reason", reason == null ? "فشل التنزيل دون رسالة تفصيلية" : reason);
+            entry.put("version", getPackageManager().getPackageInfo(getPackageName(), 0).versionName);
+            entry.put("source_platform", platform == null ? "unknown" : platform);
+            entry.put("selected_quality", selectedQuality == null ? "unknown" : selectedQuality);
+            entry.put("download_type", asMp3 ? "MP3" : "Video");
+            entry.put("download_video_url", videoUrl == null ? "" : videoUrl);
+            entry.put("download_audio_url", audioUrl == null ? "" : audioUrl);
+            entry.put("media_title", title == null ? "" : title);
+        } catch (Exception ignored) { }
+        final String report = buildFailedMediaReport(entry, false);
+        newReceiverDialogBuilder()
+                .setTitle("فشل تنزيل الوسائط")
+                .setMessage((reason == null || reason.trim().isEmpty()
+                        ? "تعذر إكمال تنزيل الملف." : reason)
+                        + "\\n\\nهذا التقرير مرتبط بعملية التنزيل الحالية فقط.")
+                .setPositiveButton("نسخ التقرير", (dialog, which) -> copyFailedMediaReport(report))
+                .setNeutralButton("عرض QR للتقرير", (dialog, which) -> showDiagnosticReportQr(report))
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private String formatDownloadBytes(long bytes) {
@@ -9357,7 +9409,7 @@ public class MainActivity extends Activity {
         YoutubeDirectExtractor.QualityCallback callback = new YoutubeDirectExtractor.QualityCallback() {
             @Override public void onSuccess(java.util.List<YoutubeDirectExtractor.QualityOption> options) {
                 displaySharedDownloadQualityPicker(options, fallbackVideoUrl, fallbackAudioUrl,
-                        title, headers, audioOnly);
+                        title, headers, audioOnly, pageUrl, platform);
             }
             @Override public void onError(String reason) {
                 java.util.List<YoutubeDirectExtractor.QualityOption> fallback = new java.util.ArrayList<>();
@@ -9377,7 +9429,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
-                        fallbackAudioUrl, title, headers, audioOnly);
+                        fallbackAudioUrl, title, headers, audioOnly, pageUrl, platform);
             }
         };
 
@@ -9435,7 +9487,7 @@ public class MainActivity extends Activity {
                         audioOnly ? "المسار الصوتي المتاح من المصدر · MP3"
                                 : "الجودة المباشرة المتاحة من المصدر"));
                 displaySharedDownloadQualityPicker(refreshed, freshVideoUrl,
-                        freshAudioUrl, title, headers, audioOnly);
+                        freshAudioUrl, title, headers, audioOnly, pageUrl, freshPlatform);
             }
 
             @Override public void onError(String reason) {
@@ -9449,7 +9501,7 @@ public class MainActivity extends Activity {
                             audioOnly ? null : fallbackAudioUrl, title,
                             "الرابط المستخرج سابقًا · محاولة احتياطية"));
                     displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
-                            fallbackAudioUrl, title, headers, audioOnly);
+                            fallbackAudioUrl, title, headers, audioOnly, pageUrl, platform);
                     return;
                 }
                 Toast.makeText(MainActivity.this,
@@ -9463,7 +9515,8 @@ public class MainActivity extends Activity {
     private void displaySharedDownloadQualityPicker(
             java.util.List<YoutubeDirectExtractor.QualityOption> qualityOptions,
             String fallbackVideoUrl, String fallbackAudioUrl, String title,
-            java.util.Map<String, String> headers, boolean audioOnly) {
+            java.util.Map<String, String> headers, boolean audioOnly,
+            String pageUrl, String platform) {
         if (isFinishing() || isDestroyed() || qualityOptions == null || qualityOptions.isEmpty()) return;
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -9506,10 +9559,11 @@ public class MainActivity extends Activity {
                     if (index < 0 || index >= qualityOptions.size()) index = 0;
                     YoutubeDirectExtractor.QualityOption chosen = qualityOptions.get(index);
                     if (audioOnly) {
-                        startSharedDownloadWithProgress(chosen.videoUrl, null, title, headers, true);
+                        startSharedDownloadWithProgress(chosen.videoUrl, null, title, headers, true,
+                                pageUrl, platform, chosen.quality);
                     } else {
                         startSharedDownloadWithProgress(chosen.videoUrl, chosen.audioUrl,
-                                title, headers, false);
+                                title, headers, false, pageUrl, platform, chosen.quality);
                     }
                 })
                 .setNegativeButton("إلغاء", null)
