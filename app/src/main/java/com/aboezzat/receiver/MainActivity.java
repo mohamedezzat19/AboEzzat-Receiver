@@ -6184,6 +6184,9 @@ public class MainActivity extends Activity {
         final int card = Color.rgb(20, 43, 69);
         final int gold = Color.rgb(242, 190, 76);
         final String firstVideo = videoOptions.get(0).videoUrl;
+        final String sourcePlatform = pageUrl == null ? "browser-capture" :
+                (android.net.Uri.parse(pageUrl).getHost() == null ? "browser-capture"
+                        : android.net.Uri.parse(pageUrl).getHost());
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -6207,7 +6210,7 @@ public class MainActivity extends Activity {
 
         Runnable[] actions = new Runnable[] {
                 () -> displaySharedDownloadQualityPicker(videoOptions, firstVideo,
-                        audioUrl, title, headers, false),
+                        audioUrl, title, headers, false, pageUrl, sourcePlatform),
                 () -> {
                     java.util.List<YoutubeDirectExtractor.QualityOption> audioOptions =
                             new java.util.ArrayList<>();
@@ -6216,7 +6219,7 @@ public class MainActivity extends Activity {
                             audioSource, null, title,
                             audioUrl == null ? "استخراج الصوت من الفيديو" : "المسار الصوتي الملتقط"));
                     displaySharedDownloadQualityPicker(audioOptions, firstVideo,
-                            audioUrl, title, headers, true);
+                            audioUrl, title, headers, true, pageUrl, sourcePlatform);
                 },
                 () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl)
         };
