@@ -6163,31 +6163,90 @@ public class MainActivity extends Activity {
             java.util.List<YoutubeDirectExtractor.QualityOption> videoOptions,
             String audioUrl, String title, java.util.Map<String, String> headers, String pageUrl) {
         if (videoOptions == null || videoOptions.isEmpty() || isFinishing() || isDestroyed()) return;
-        String firstVideo = videoOptions.get(0).videoUrl;
-        String[] labels = {"▶   تشغيل على الريسيفر",
-                "⬇   اختيار مسار الفيديو وتنزيله",
-                "♫   تنزيل MP3 من المسار الصوتي",
-                "إغلاق"};
-        newReceiverDialogBuilder().setTitle("تم التقاط مسارات الوسائط")
-                .setMessage("تم العثور على " + videoOptions.size() + " مسار فيديو"
-                        + (audioUrl == null ? "" : " ومسار صوت منفصل")
-                        + " من مشغل الصفحة. اختار الإجراء:")
-                .setItems(labels, (dialog, which) -> {
-                    if (which == 0) {
-                        queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl);
-                    } else if (which == 1) {
-                        displaySharedDownloadQualityPicker(videoOptions, firstVideo,
-                                audioUrl, title, headers, false);
-                    } else if (which == 2) {
-                        java.util.List<YoutubeDirectExtractor.QualityOption> audioOptions =
-                                new java.util.ArrayList<>();
-                        audioOptions.add(new YoutubeDirectExtractor.QualityOption(
-                                audioUrl == null ? firstVideo : audioUrl, null, title,
-                                audioUrl == null ? "استخراج الصوت من الفيديو" : "المسار الصوتي الملتقط"));
-                        displaySharedDownloadQualityPicker(audioOptions, firstVideo,
-                                audioUrl, title, headers, true);
-                    }
-                }).show();
+
+        final int navy = Color.rgb(10, 24, 44);
+        final int card = Color.rgb(20, 43, 69);
+        final int gold = Color.rgb(242, 190, 76);
+        final String firstVideo = videoOptions.get(0).videoUrl;
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(8), dp(16), dp(8));
+
+        String sourceSummary = "تم التقاط " + videoOptions.size() + " مسار فيديو صالح";
+        sourceSummary += audioUrl == null ? " (الصوت مضمّن في الفيديو إن كان المصدر يحتوي عليه)." :
+                " ومسار صوت منفصل؛ سيتم دمجهما تلقائيًا عند تنزيل الفيديو.";
+        TextView summary = new TextView(this);
+        summary.setText(sourceSummary + "\nاختار الإجراء المطلوب:");
+        summary.setTextColor(Color.WHITE);
+        summary.setTextSize(15);
+        summary.setGravity(Gravity.RIGHT);
+        summary.setPadding(dp(8), dp(8), dp(8), dp(14));
+        content.addView(summary);
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("تم التقاط مسارات الوسائط")
+                .setView(content)
+                .setNegativeButton("إغلاق", null)
+                .create();
+
+        Runnable[] actions = new Runnable[] {
+                () -> displaySharedDownloadQualityPicker(videoOptions, firstVideo,
+                        audioUrl, title, headers, false),
+                () -> {
+                    java.util.List<YoutubeDirectExtractor.QualityOption> audioOptions =
+                            new java.util.ArrayList<>();
+                    String audioSource = audioUrl == null ? firstVideo : audioUrl;
+                    audioOptions.add(new YoutubeDirectExtractor.QualityOption(
+                            audioSource, null, title,
+                            audioUrl == null ? "استخراج الصوت من الفيديو" : "المسار الصوتي الملتقط"));
+                    displaySharedDownloadQualityPicker(audioOptions, firstVideo,
+                            audioUrl, title, headers, true);
+                },
+                () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl)
+        };
+        String[] labels = {
+                "⬇   تحميل الفيديو — اختيار الجودة",
+                "♫   تحميل الصوت فقط — MP3",
+                "▶   تشغيل على الريسيفر"
+        };
+        for (int i = 0; i < labels.length; i++) {
+            final int actionIndex = i;
+            TextView button = new TextView(this);
+            button.setText(labels[i]);
+            button.setTextColor(Color.WHITE);
+            button.setTextSize(16);
+            button.setGravity(Gravity.CENTER);
+            button.setPadding(dp(14), dp(14), dp(14), dp(14));
+            button.setMinHeight(dp(54));
+            button.setFocusable(true);
+            button.setClickable(true);
+            android.graphics.drawable.GradientDrawable background =
+                    new android.graphics.drawable.GradientDrawable();
+            background.setColor(card);
+            background.setCornerRadius(dp(13));
+            background.setStroke(dp(1), i == 0 ? gold : Color.rgb(65, 91, 118));
+            button.setBackground(background);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(9);
+            content.addView(button, params);
+            button.setOnClickListener(v -> {
+                if (!dialog.isShowing()) return;
+                dialog.dismiss();
+                actions[actionIndex].run();
+            });
+        }
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(navy));
+                dialog.getWindow().setLayout(
+                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(560)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            if (content.getChildCount() > 1) content.getChildAt(1).requestFocus();
+        });
+        dialog.show();
     }
 
     private boolean isDirectStreamUrl(String value) {
