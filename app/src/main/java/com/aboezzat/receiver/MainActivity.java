@@ -6850,19 +6850,9 @@ public class MainActivity extends Activity {
             showExtractionFailureFallback(pageUrl);
             return;
         }
-        // Known IPTV providers expose the HLS manifest directly at
-        // /<category>/<channel-id>/index.html (including /pages/<id>/index.html).
-        // Do not run page/social extractors against this URL: pass it straight to
-        // Media3 with the HLS MIME override applied by createPlaybackMediaItem().
-        if (isKnownHtmlHlsPlaylistUrl(pageUrl)) {
-            extractionInProgress = false;
-            extractionStatus = "known_html_hls_direct";
-            playbackStatusMessage = "تم التعرف على رابط HLS مباشر";
-            persistExtractionState();
-            playContent(pageUrl, null);
-            return;
-        }
-
+        // index.html is not proof of an HLS manifest. Probe the response body
+        // and parse HTML/linked JSON first; only a confirmed #EXTM3U body may
+        // bypass extraction and be handed to Media3 as HLS.
         final int generation = ++extractionGeneration;
         lastJsonIndexDiagnostic = "";
         android.content.SharedPreferences settings =
@@ -11785,8 +11775,7 @@ public class MainActivity extends Activity {
                     || lowerUrl.contains(".ism/manifest") || lowerUrl.contains("format=smoothstreaming");
 
             boolean bodyConfirmedHls = detectedHlsManifestUrls.contains(url);
-            if (hlsManifest || bodyConfirmedHls
-                    || lowerPath.matches("^/[^/]+/[^/]+/index\\.html$")) {
+            if (hlsManifest || bodyConfirmedHls) {
                 builder.setMimeType(MimeTypes.APPLICATION_M3U8);
                 Log.i(TAG, "Treating URL as an HLS playlist");
             } else if (dashManifest) {
