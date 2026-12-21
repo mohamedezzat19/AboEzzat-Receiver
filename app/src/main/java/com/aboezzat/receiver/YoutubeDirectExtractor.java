@@ -108,6 +108,11 @@ public final class YoutubeDirectExtractor {
     }
 
     public static void extract(String pageUrl, Callback callback) {
+        extract(pageUrl, MAX_STABLE_HEIGHT, callback);
+    }
+
+    /** Extract using the user's maximum video-height preference; zero means Auto. */
+    public static void extract(String pageUrl, int maxVideoHeight, Callback callback) {
         if (callback == null) return;
         WORKER.execute(() -> {
             try {
@@ -154,7 +159,7 @@ public final class YoutubeDirectExtractor {
                         || stream.getContent() == null || !isHttp(stream.getContent()));
 
                 if (!videoOnly.isEmpty() && !audioStreams.isEmpty()) {
-                    VideoStream video = chooseStableVideo(videoOnly);
+                    VideoStream video = chooseStableVideo(videoOnly, maxVideoHeight);
                     AudioStream audio = choosePreferredAudio(audioStreams);
                     videoUrl = video.getContent();
                     audioUrl = audio.getContent();
@@ -171,7 +176,7 @@ public final class YoutubeDirectExtractor {
                             || !stream.isUrl() || stream.getContent() == null
                             || !isHttp(stream.getContent()));
                     if (!combined.isEmpty()) {
-                        VideoStream selected = chooseStableVideo(combined);
+                        VideoStream selected = chooseStableVideo(combined, maxVideoHeight);
                         videoUrl = selected.getContent();
                         quality = selected.getResolution() + " (صوت وصورة مدمجان)";
                     } else if (info.getHlsUrl() != null && isHttp(info.getHlsUrl())) {
@@ -381,13 +386,18 @@ public final class YoutubeDirectExtractor {
      * rendition rather than jumping straight to 4K.
      */
     private static VideoStream chooseStableVideo(List<VideoStream> streams) {
+        return chooseStableVideo(streams, MAX_STABLE_HEIGHT);
+    }
+
+    private static VideoStream chooseStableVideo(List<VideoStream> streams, int maxVideoHeight) {
+        int ceiling = maxVideoHeight <= 0 ? Integer.MAX_VALUE : maxVideoHeight;
         List<VideoStream> atOrBelowCeiling = new ArrayList<>();
         int lowestAboveCeiling = Integer.MAX_VALUE;
         for (VideoStream stream : streams) {
             int height = videoHeight(stream);
-            if (height > 0 && height <= MAX_STABLE_HEIGHT) {
+            if (height > 0 && height <= ceiling) {
                 atOrBelowCeiling.add(stream);
-            } else if (height > MAX_STABLE_HEIGHT && height < lowestAboveCeiling) {
+            } else if (height > ceiling && height < lowestAboveCeiling) {
                 lowestAboveCeiling = height;
             }
         }

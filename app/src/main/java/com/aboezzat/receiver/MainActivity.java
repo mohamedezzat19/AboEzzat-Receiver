@@ -256,6 +256,7 @@ public class MainActivity extends Activity {
     private TextView playerSubtitleControlButton;
     private androidx.appcompat.widget.AppCompatImageButton playerDownloadControlButton;
     private TextView playerSettingsControlButton;
+    private TextView playerQualityControlButton;
     private TextView playerRepeatControlButton;
     private final Handler imageControlsHandler = new Handler(Looper.getMainLooper());
     private final Runnable hideImageControlsRunnable = () -> setImageControlsVisible(false);
@@ -4167,9 +4168,7 @@ public class MainActivity extends Activity {
     private String extractSharedHttpUrl(android.content.Intent intent) {
         if (intent == null) return null;
         java.util.ArrayList<CharSequence> candidates = new java.util.ArrayList<>();
-        Uri data = intent.getData();
-        if (data != null && isHttpUrl(data.toString())) return data.toString();
-
+        java.util.ArrayList<Uri> fallbackUris = new java.util.ArrayList<>();
         try {
             CharSequence text = intent.getCharSequenceExtra(android.content.Intent.EXTRA_TEXT);
             if (text != null) candidates.add(text);
@@ -4177,13 +4176,15 @@ public class MainActivity extends Activity {
             if (html != null) candidates.add(html);
         } catch (Exception ignored) { }
 
+        // YouTube's native share sheet may attach a preview URI to ClipData.
+        // Prefer the actual shared text URL before considering that preview.
         android.content.ClipData clip = intent.getClipData();
         if (clip != null) {
             for (int i = 0; i < clip.getItemCount(); i++) {
                 android.content.ClipData.Item item = clip.getItemAt(i);
                 if (item == null) continue;
                 Uri itemUri = item.getUri();
-                if (itemUri != null && isHttpUrl(itemUri.toString())) return itemUri.toString();
+                if (itemUri != null) fallbackUris.add(itemUri);
                 CharSequence itemText = item.getText();
                 if (itemText != null) candidates.add(itemText);
                 String itemHtml = item.getHtmlText();
@@ -4191,16 +4192,33 @@ public class MainActivity extends Activity {
             }
         }
 
-        java.util.regex.Pattern pattern = java.util.regex.Pattern
-                .compile("(?i)https?://[^\\s<>\\\"']+");
+        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile(
+                "(?i)(?:https?://[^\\s<>\\\"']+|(?:www\\.)?(?:youtube\\.com|youtu\\.be)/[^\\s<>\\\"']+)");
+        String firstHttpUrl = null;
         for (CharSequence candidate : candidates) {
             java.util.regex.Matcher matcher = pattern.matcher(candidate);
             while (matcher.find()) {
-                String value = matcher.group().replaceAll("[),.?!;،؛؟\\]}]+$", "");
-                if (isHttpUrl(value)) return value;
+                String value = matcher.group().replace("&amp;", "&")
+                        .replace("&#38;", "&")
+                        .replaceAll("[),.?!;،؛؟\\]}]+$", "");
+                if (!value.matches("(?i)^https?://.*")) value = "https://" + value;
+                if (!isHttpUrl(value)) continue;
+                if (isYouTubeUrl(value)) return value;
+                if (firstHttpUrl == null) firstHttpUrl = value;
             }
         }
-        return null;
+        if (firstHttpUrl != null) return firstHttpUrl;
+
+        // Only fall back to preview/data URIs when the shared text had no URL.
+        for (Uri candidate : fallbackUris) {
+            if (candidate == null) continue;
+            String value = candidate.toString();
+            if (isHttpUrl(value) && isYouTubeUrl(value)) return value;
+            if (firstHttpUrl == null && isHttpUrl(value)) firstHttpUrl = value;
+        }
+        if (firstHttpUrl != null) return firstHttpUrl;
+        Uri data = intent.getData();
+        return data != null && isHttpUrl(data.toString()) ? data.toString() : null;
     }
 
     private void handleExternalIntent(android.content.Intent intent) {
@@ -5377,6 +5395,7 @@ public class MainActivity extends Activity {
             playerSubtitleControlButton = playerView.findViewById(R.id.abo_player_subtitle);
             playerDownloadControlButton = playerView.findViewById(R.id.abo_player_download);
             playerSettingsControlButton = playerView.findViewById(R.id.abo_player_settings);
+            playerQualityControlButton = playerView.findViewById(R.id.abo_player_quality);
             playerRepeatControlButton = playerView.findViewById(R.id.abo_player_repeat);
             managedQueueNextButton = playerView.findViewById(R.id.abo_queue_next);
             if (managedQueueNextButton != null) {
@@ -5393,6 +5412,10 @@ public class MainActivity extends Activity {
             }
             if (playerSettingsControlButton != null) {
                 playerSettingsControlButton.setOnClickListener(v -> showPlaybackSettingsDialog());
+            }
+            if (playerQualityControlButton != null) {
+                playerQualityControlButton.setOnClickListener(v -> cyclePlaybackQuality());
+                updatePlaybackQualityControl();
             }
             if (playerRepeatControlButton != null) {
                 playerRepeatControlButton.setOnClickListener(v -> cyclePlaybackRepeatMode());
@@ -5423,6 +5446,10 @@ public class MainActivity extends Activity {
             if (playerDownloadButton != null) playerDownloadButton.setVisibility(View.GONE);
             if (playerSubtitleControlButton != null) {
                 playerSubtitleControlButton.setVisibility(controlsVisible && currentPlaybackHasVideo
+                        ? View.VISIBLE : View.GONE);
+            }
+            if (playerQualityControlButton != null) {
+                playerQualityControlButton.setVisibility(controlsVisible && currentPlaybackHasVideo
                         ? View.VISIBLE : View.GONE);
             }
             updateManagedQueueNextButton();
@@ -6795,7 +6822,9 @@ public class MainActivity extends Activity {
             }
         });
 
-        YoutubeDirectExtractor.extract(pageUrl, new YoutubeDirectExtractor.Callback() {
+        YoutubeDirectExtractor.extract(pageUrl,
+                getPlayerSettingsPrefs().getInt("max_video_height", 0),
+                new YoutubeDirectExtractor.Callback() {
             @Override
             public void onSuccess(String videoUrl, String audioUrl, String title, String quality) {
                 if (generation != extractionGeneration || isFinishing()) return;
@@ -9130,7 +9159,9 @@ public class MainActivity extends Activity {
         // googlevideo URL (HTTP 403) or no media URL at all.
         if (isYouTubeUrl(pageUrl)) {
             Toast.makeText(this, "جاري استخراج رابط YouTube حديث...", Toast.LENGTH_SHORT).show();
-            YoutubeDirectExtractor.extract(pageUrl, new YoutubeDirectExtractor.Callback() {
+            YoutubeDirectExtractor.extract(pageUrl,
+                    getPlayerSettingsPrefs().getInt("max_video_height", 0),
+                    new YoutubeDirectExtractor.Callback() {
                 @Override public void onSuccess(String videoUrl, String audioUrl,
                                                 String title, String quality) {
                     if (isFinishing() || isDestroyed()) return;
@@ -12129,9 +12160,7 @@ public class MainActivity extends Activity {
         String speed = String.format(Locale.US, "%.2fx",
                 player.getPlaybackParameters().speed);
         String repeat = playbackRepeatModeLabel(getPlaybackRepeatMode());
-        String quality = qualityLabel(prefs.getInt("max_video_height", 0));
         String[] options = {
-                "📺  جودة الفيديو والبث المباشر (" + quality + ")",
                 "🔊  مسار الصوت",
                 "💬  مسار الترجمة",
                 "↺  إعادة التشغيل من البداية",
@@ -12145,15 +12174,14 @@ public class MainActivity extends Activity {
                 .setTitle("إعدادات المشغل")
                 .setItems(options, (dialog, which) -> {
                     switch (which) {
-                        case 0: showPlaybackQualityDialog(); break;
-                        case 1: showPlaybackTrackDialog(C.TRACK_TYPE_AUDIO); break;
-                        case 2: showPlaybackTrackDialog(C.TRACK_TYPE_TEXT); break;
-                        case 3: restartCurrentVideo(); break;
-                        case 4: showPlaybackSpeedDialog(); break;
-                        case 5: showPlaybackResizeDialog(); break;
-                        case 6: cyclePlaybackRepeatMode(); break;
-                        case 7: showSeekIncrementDialog(); break;
-                        case 8: showSleepTimerDialog(); break;
+                        case 0: showPlaybackTrackDialog(C.TRACK_TYPE_AUDIO); break;
+                        case 1: showPlaybackTrackDialog(C.TRACK_TYPE_TEXT); break;
+                        case 2: restartCurrentVideo(); break;
+                        case 3: showPlaybackSpeedDialog(); break;
+                        case 4: showPlaybackResizeDialog(); break;
+                        case 5: cyclePlaybackRepeatMode(); break;
+                        case 6: showSeekIncrementDialog(); break;
+                        case 7: showSleepTimerDialog(); break;
                     }
                 })
                 .setNegativeButton("إغلاق", null)
@@ -12281,36 +12309,38 @@ public class MainActivity extends Activity {
         keepPersistentBrandBadgeOnTop();
     }
 
-    private String qualityLabel(int height) {
-        if (height <= 0) return "تلقائي";
-        return height + "p كحد أقصى";
+    private String playbackQualityCode(int height) {
+        if (height == 480) return "SD";
+        if (height == 720) return "HD";
+        if (height == 1080) return "FHD";
+        return "AU";
     }
 
-    private void showPlaybackQualityDialog() {
-        final int[] heights = {0, 2160, 1440, 1080, 720, 480, 360};
-        final String[] labels = {"تلقائي — أفضل جودة متاحة", "2160p / 4K كحد أقصى",
-                "1440p كحد أقصى", "1080p كحد أقصى", "720p كحد أقصى",
-                "480p كحد أقصى", "360p كحد أقصى"};
-        int current = getPlayerSettingsPrefs().getInt("max_video_height", 0);
-        int selected = 0;
-        for (int i = 0; i < heights.length; i++) if (heights[i] == current) selected = i;
-        newReceiverDialogBuilder().setTitle("جودة الفيديو والبث المباشر")
-                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
-                    int height = heights[which];
-                    if (player != null) {
-                        TrackSelectionParameters.Builder builder =
-                                player.getTrackSelectionParameters().buildUpon();
-                        if (height <= 0) {
-                            builder.setMaxVideoSize(Integer.MAX_VALUE, Integer.MAX_VALUE);
-                        } else {
-                            builder.setMaxVideoSize(Integer.MAX_VALUE, height);
-                        }
-                        player.setTrackSelectionParameters(builder.build());
-                    }
-                    getPlayerSettingsPrefs().edit().putInt("max_video_height", height).apply();
-                    dialog.dismiss();
-                    Toast.makeText(this, "تم ضبط الجودة: " + labels[which], Toast.LENGTH_SHORT).show();
-                }).setNegativeButton("إغلاق", null).show();
+    private void updatePlaybackQualityControl() {
+        if (playerQualityControlButton == null) return;
+        int height = getPlayerSettingsPrefs().getInt("max_video_height", 0);
+        String code = playbackQualityCode(height);
+        playerQualityControlButton.setText(code);
+        playerQualityControlButton.setContentDescription(
+                "جودة الفيديو الحالية: " + code + " — اضغط للتبديل بين SD وHD وFHD وAU");
+    }
+
+    private void cyclePlaybackQuality() {
+        SharedPreferences prefs = getPlayerSettingsPrefs();
+        int current = prefs.getInt("max_video_height", 0);
+        int next = current == 480 ? 720 : current == 720 ? 1080
+                : current == 1080 ? 0 : 480;
+        prefs.edit().putInt("max_video_height", next).apply();
+        if (player != null) {
+            TrackSelectionParameters.Builder builder =
+                    player.getTrackSelectionParameters().buildUpon();
+            builder.setMaxVideoSize(Integer.MAX_VALUE,
+                    next <= 0 ? Integer.MAX_VALUE : next);
+            player.setTrackSelectionParameters(builder.build());
+        }
+        updatePlaybackQualityControl();
+        String code = playbackQualityCode(next);
+        Toast.makeText(this, "جودة الفيديو: " + code, Toast.LENGTH_SHORT).show();
     }
 
     private void showPlaybackTrackDialog(int trackType) {
