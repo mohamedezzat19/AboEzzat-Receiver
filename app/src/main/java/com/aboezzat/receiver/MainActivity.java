@@ -4299,7 +4299,7 @@ public class MainActivity extends Activity {
         if (url != null && !url.trim().isEmpty()) {
             clearPendingServerMedia();
             cancelManagedPlaybackQueue();
-            startSharedLinkMediaExtraction(url);
+            startSharedLinkMediaExtraction(url, new MediaOperationContext(url));
             return;
         }
 
@@ -6217,11 +6217,11 @@ public class MainActivity extends Activity {
         final int card = Color.rgb(20, 43, 69);
         final int gold = Color.rgb(242, 190, 76);
         final String firstVideo = videoOptions.get(0).videoUrl;
-        final MediaOperationContext operation = new MediaOperationContext(pageUrl);
-        operation.setExtractedMedia(firstVideo, audioUrl, sourcePlatform, title);
         final String sourcePlatform = pageUrl == null ? "browser-capture" :
                 (android.net.Uri.parse(pageUrl).getHost() == null ? "browser-capture"
                         : android.net.Uri.parse(pageUrl).getHost());
+        final MediaOperationContext operation = new MediaOperationContext(pageUrl);
+        operation.setExtractedMedia(firstVideo, audioUrl, sourcePlatform, title);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
@@ -9474,7 +9474,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 displaySharedDownloadQualityPicker(fallback, fallbackVideoUrl,
-                        fallbackAudioUrl, title, headers, audioOnly, pageUrl, platform);
+                        fallbackAudioUrl, title, headers, audioOnly, pageUrl, platform, operation);
             }
         };
 
