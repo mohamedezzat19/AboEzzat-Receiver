@@ -172,10 +172,18 @@ public final class DlnaMediaRenderer {
                         || "upnp:rootdevice".equalsIgnoreCase(st)) {
                     targets.add("upnp:rootdevice");
                 } else if (DEVICE.equalsIgnoreCase(st)) {
-                    // Some DLNA controllers search specifically for MediaRenderer.
-                    // Answer that exact search without advertising service endpoints
-                    // as additional devices in the controller's device list.
+                    // Web Video Caster and some DLNA controllers search for the
+                    // MediaRenderer device type instead of upnp:rootdevice.
                     targets.add(DEVICE);
+                } else if (AVT.equalsIgnoreCase(st)) {
+                    // Some controllers discover renderers by searching directly
+                    // for the AVTransport service. Ignoring this ST makes a valid
+                    // UPnP renderer invisible even though its description is reachable.
+                    targets.add(AVT);
+                } else if (RCS.equalsIgnoreCase(st)) {
+                    targets.add(RCS);
+                } else if (CM.equalsIgnoreCase(st)) {
+                    targets.add(CM);
                 } else if (uuid.equalsIgnoreCase(st)) {
                     targets.add(uuid);
                 }
@@ -191,6 +199,10 @@ public final class DlnaMediaRenderer {
                     DatagramPacket reply = new DatagramPacket(bytes, bytes.length,
                             packet.getAddress(), packet.getPort());
                     socket.send(reply);
+                    diagnostic("SSDP response sent to=" + packet.getAddress().getHostAddress()
+                            + ":" + packet.getPort() + " st=" + target
+                            + " location=http://" + lanIpForPeer(packet.getAddress())
+                            + ":" + HTTP_PORT + "/desc.xml");
                 }
             } catch (Exception e) {
                 if (running) Log.w(TAG, "SSDP receive/respond failed", e);
