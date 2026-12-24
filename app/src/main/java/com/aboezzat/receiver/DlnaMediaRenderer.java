@@ -117,11 +117,36 @@ public final class DlnaMediaRenderer {
                 if (!ssdpMulticastLock.isHeld()) ssdpMulticastLock.acquire();
                 diagnostic("SSDP multicast lock acquired");
             }
+            // Record every usable LAN interface before choosing the multicast route.
+            // This is especially important when this Fire TV is attached to a phone hotspot:
+            // Android may expose the client-facing interface under a SoftAP-specific name.
+            List<NetworkInterface> lanInterfaces = findLanInterfaces();
+            diagnostic("SSDP interface scan count=" + lanInterfaces.size());
+            try {
+                Enumeration<NetworkInterface> all = NetworkInterface.getNetworkInterfaces();
+                while (all != null && all.hasMoreElements()) {
+                    NetworkInterface ni = all.nextElement();
+                    StringBuilder addresses = new StringBuilder();
+                    for (InterfaceAddress ia : ni.getInterfaceAddresses()) {
+                        InetAddress ip = ia.getAddress();
+                        if (ip instanceof Inet4Address) {
+                            if (addresses.length() > 0) addresses.append(",");
+                            addresses.append(ip.getHostAddress()).append("/").append(ia.getNetworkPrefixLength());
+                        }
+                    }
+                    diagnostic("NETIF name=" + ni.getName() + " up=" + ni.isUp()
+                            + " loopback=" + ni.isLoopback() + " virtual=" + ni.isVirtual()
+                            + " multicast=" + ni.supportsMulticast() + " ipv4=" + addresses);
+                }
+            } catch (Exception scanError) {
+                diagnostic("NETIF scan failed: " + scanError);
+            }
             MulticastSocket socket = new MulticastSocket(null);
             socket.setReuseAddress(true);
             socket.bind(new InetSocketAddress(SSDP_PORT));
+            diagnostic("SSDP socket bound local=" + socket.getLocalSocketAddress()
+                    + " selectedInterface=" + (lanInterfaces.isEmpty() ? "system-default" : lanInterfaces.get(0).getName()));
             InetAddress group = InetAddress.getByName(GROUP);
-            List<NetworkInterface> lanInterfaces = findLanInterfaces();
             if (lanInterfaces.isEmpty()) {
                 socket.joinGroup(group);
                 diagnostic("SSDP joined multicast group using system default interface");
