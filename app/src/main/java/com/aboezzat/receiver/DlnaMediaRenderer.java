@@ -71,10 +71,56 @@ public final class DlnaMediaRenderer {
                     clear.write("--- diagnostics rotated ---\n".getBytes(StandardCharsets.UTF_8));
                 }
             }
+            long now = System.currentTimeMillis();
             String line = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
-                    .format(new Date()) + " " + message + "\n";
+                    .format(new Date(now)) + " " + message + "\n";
             try (FileOutputStream out = new FileOutputStream(diagnosticsFile, true)) {
                 out.write(line.getBytes(StandardCharsets.UTF_8));
+            }
+            // Keep a separate, structured Web Video Caster connection timeline.
+            // Discovery packets alone are not a successful connection: reading desc.xml
+            // proves the controller reached the receiver's HTTP description endpoint.
+            String event = null;
+            String status = null;
+            if (message.startsWith("M-SEARCH from=")) {
+                event = "SSDP discovery request received";
+                status = "discovery_received";
+            } else if (message.startsWith("SSDP response sent to=")) {
+                event = "SSDP discovery response sent";
+                status = "response_sent";
+            } else if (message.startsWith("HTTP GET /desc.xml")
+                    || message.startsWith("HTTP HEAD /desc.xml")
+                    || message.startsWith("HTTP GET / ")
+                    || message.startsWith("HTTP HEAD / ")) {
+                event = "Web Video Caster/controller read device description";
+                status = "description_read";
+            } else if (message.startsWith("HTTP POST /control")
+                    || message.startsWith("HTTP POST /avt")
+                    || message.startsWith("SOAP action=")) {
+                event = "DLNA control request received";
+                status = "control_received";
+            }
+            if (event != null) {
+                android.content.SharedPreferences prefs = appContext.getSharedPreferences(
+                        "WvcConnectionDiagnostics", Context.MODE_PRIVATE);
+                org.json.JSONArray previous = new org.json.JSONArray(
+                        prefs.getString("events", "[]"));
+                org.json.JSONArray recent = new org.json.JSONArray();
+                org.json.JSONObject item = new org.json.JSONObject();
+                item.put("time", now);
+                item.put("event", event);
+                item.put("status", status);
+                item.put("detail", message);
+                recent.put(item);
+                for (int i = 0; i < previous.length() && recent.length() < 3; i++) {
+                    org.json.JSONObject old = previous.optJSONObject(i);
+                    if (old != null) recent.put(old);
+                }
+                prefs.edit().putString("events", recent.toString())
+                        .putString("last_status", status)
+                        .putLong("last_time", now)
+                        .putString("last_detail", message)
+                        .apply();
             }
         } catch (Exception e) { Log.w(TAG, "Could not write diagnostics", e); }
     }
