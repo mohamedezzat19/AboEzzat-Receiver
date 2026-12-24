@@ -812,9 +812,35 @@ public class MainActivity extends Activity {
                         + ", positionMs=" + player.getCurrentPosition()))
                 .append("\n\n=== Web Video Caster ===\n")
                 .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
+        SharedPreferences wvcPrefs = getSharedPreferences("WvcConnectionDiagnostics", MODE_PRIVATE);
+        org.json.JSONArray wvcEvents = new org.json.JSONArray(
+                wvcPrefs.getString("events", "[]"));
+        String wvcStatus = wvcPrefs.getString("last_status", "");
+        long wvcTime = wvcPrefs.getLong("last_time", 0L);
+        String wvcDetail = wvcPrefs.getString("last_detail", "");
+        java.text.SimpleDateFormat wvcFormat = new java.text.SimpleDateFormat(
+                "yyyy-MM-dd HH:mm:ss", Locale.getDefault());
+        report.append("\n\n=== Web Video Caster connection status ===\n")
+                .append("Last observed status: ")
+                .append(wvcStatus.isEmpty() ? "لم تُرصد محاولة اتصال/اكتشاف بعد" : wvcStatus)
+                .append("\nLast event time: ")
+                .append(wvcTime > 0L ? wvcFormat.format(new java.util.Date(wvcTime)) : "غير متاح")
+                .append("\nLast event detail: ")
+                .append(wvcDetail.isEmpty() ? "لا توجد تفاصيل بعد" : wvcDetail)
+                .append("\nRecent WVC events (max 3):\n");
+        for (int i = 0; i < wvcEvents.length(); i++) {
+            org.json.JSONObject event = wvcEvents.optJSONObject(i);
+            if (event == null) continue;
+            report.append("- ").append(wvcFormat.format(new java.util.Date(
+                    event.optLong("time")))).append(" | ")
+                    .append(event.optString("status", "unknown")).append(" | ")
+                    .append(event.optString("event", "")).append(" | ")
+                    .append(event.optString("detail", "")).append("\n");
+        }
         final String allReport = report.toString();
-        org.json.JSONObject latest = failures.optJSONObject(0);
-        String latestFullReport = latest == null ? allReport : buildFailedMediaReport(latest, false);
+        // The latest diagnostic QR must contain the live WVC state too, not only
+        // the last media failure (which may be hours or days old).
+        String latestFullReport = allReport;
         String baseUrl = "https://" + ip + ":" + port;
         String latestQrPayload = baseUrl + "/diagnostics/latest";
         String allReportsQrPayload = baseUrl + "/diagnostics/recent";
