@@ -1239,6 +1239,35 @@ public class ReceiverServerService extends Service {
                 .append("<p class='sub'>تقارير الأعطال المحفوظة على جهاز Receiver. يمكنك نسخ أي تقرير وإرساله للدعم الفني.</p>")
                 .append("<span class='count'>").append(includeRecent ? "آخر 3 تقارير" : "أحدث تقرير").append("</span></header>");
         try {
+            android.content.SharedPreferences wvc = getSharedPreferences("WvcConnectionDiagnostics", MODE_PRIVATE);
+            org.json.JSONArray wvcEvents = new org.json.JSONArray(wvc.getString("events", "[]"));
+            long wvcTime = wvc.getLong("last_time", 0L);
+            String wvcStatus = wvc.getString("last_status", "");
+            String wvcDetail = wvc.getString("last_detail", "");
+            java.text.SimpleDateFormat wvcDate = new java.text.SimpleDateFormat(
+                    "yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault());
+            html.append("<section class='report'><div class='report-head'><h2>حالة اتصال Web Video Caster</h2><span class='tag'>مباشر من سجل الجهاز</span></div>")
+                    .append("<div class='field'><small>آخر حالة مرصودة</small><p>")
+                    .append(escapeHtml(wvcStatus.isEmpty()
+                            ? "لم تُرصد محاولة اكتشاف أو اتصال بعد" : wvcStatus))
+                    .append("</p></div><div class='field'><small>وقت آخر حدث</small><p>")
+                    .append(wvcTime > 0L ? escapeHtml(wvcDate.format(new java.util.Date(wvcTime))) : "غير متاح")
+                    .append("</p></div><div class='field'><small>تفاصيل آخر حدث</small><p class='technical'>")
+                    .append(escapeHtml(wvcDetail.isEmpty() ? "لا توجد تفاصيل بعد" : wvcDetail))
+                    .append("</p></div><div class='field'><small>آخر 3 أحداث اكتشاف/اتصال</small><p class='technical'>");
+            for (int wi = 0; wi < wvcEvents.length(); wi++) {
+                JSONObject we = wvcEvents.optJSONObject(wi);
+                if (we == null) continue;
+                html.append(escapeHtml(wvcDate.format(new java.util.Date(we.optLong("time")))))
+                        .append(" | ").append(escapeHtml(we.optString("status", "unknown")))
+                        .append(" | ").append(escapeHtml(we.optString("event", "")))
+                        .append(" | ").append(escapeHtml(we.optString("detail", ""))).append("\\n");
+            }
+            html.append("</p></div><p class='sub'>استلام طلب الاكتشاف أو إرسال رد SSDP لا يعني اكتمال الاتصال. قراءة desc.xml تثبت وصول تطبيق التحكم إلى وصف الجهاز، وطلب DLNA يثبت وصول أمر تحكم.</p></section>");
+        } catch (Exception wvcError) {
+            html.append("<section class='report error'>تعذر قراءة سجل Web Video Caster.</section>");
+        }
+        try {
             org.json.JSONArray entries = new org.json.JSONArray(getSharedPreferences("receiver_settings", MODE_PRIVATE)
                     .getString("failed_media_log_v1", "[]"));
             int count = includeRecent ? Math.min(3, entries.length()) : Math.min(1, entries.length());
