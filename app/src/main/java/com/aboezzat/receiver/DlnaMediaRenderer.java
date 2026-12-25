@@ -100,6 +100,10 @@ public final class DlnaMediaRenderer {
                 event = "DLNA control request received";
                 status = "control_received";
             }
+            if (message.startsWith("SSDP hotspot-unicast NOTIFY sent")) {
+                event = "Hotspot gateway unicast discovery announcement sent";
+                status = "hotspot_unicast_sent";
+            }
             if (event != null) {
                 android.content.SharedPreferences prefs = appContext.getSharedPreferences(
                         "WvcConnectionDiagnostics", Context.MODE_PRIVATE);
@@ -310,10 +314,62 @@ public final class DlnaMediaRenderer {
                         + " interface=" + (outgoing == null ? "system-default" : outgoing.getName())
                         + " location=" + location + " destination=" + GROUP + ":" + SSDP_PORT);
             }
+            // A phone hosting the Wi-Fi hotspot may not receive multicast packets
+            // from its own SoftAP clients. Send an additional unicast SSDP alive/byebye
+            // notice to the Wi-Fi gateway so a controller listening on the hotspot
+            // owner can discover this renderer without changing normal multicast DLNA.
+            sendHotspotGatewayAnnouncement(socket, nts, targets, location);
         } catch (Exception e) {
             diagnostic("SSDP NOTIFY FAILED nts=" + nts + " error="
                     + e.getClass().getSimpleName() + ": " + e.getMessage());
             Log.w(TAG, "SSDP announce failed", e);
+        }
+    }
+
+    private void sendHotspotGatewayAnnouncement(MulticastSocket socket, String nts,
+            String[] targets, String location) {
+        try {
+            WifiManager wifi = (WifiManager) appContext.getSystemService(Context.WIFI_SERVICE);
+            if (wifi == null) {
+                diagnostic("SSDP hotspot-unicast skipped reason=no-wifi-service");
+                return;
+            }
+            android.net.DhcpInfo dhcp = wifi.getDhcpInfo();
+            if (dhcp == null || dhcp.gateway == 0) {
+                diagnostic("SSDP hotspot-unicast skipped reason=no-dhcp-gateway");
+                return;
+            }
+            int gateway = dhcp.gateway;
+            byte[] address = new byte[] {
+                    (byte) (gateway & 0xff),
+                    (byte) ((gateway >> 8) & 0xff),
+                    (byte) ((gateway >> 16) & 0xff),
+                    (byte) ((gateway >> 24) & 0xff)
+            };
+            InetAddress destination = InetAddress.getByAddress(address);
+            if (!destination.isSiteLocalAddress() || destination.isAnyLocalAddress()
+                    || destination.isLoopbackAddress() || destination.isMulticastAddress()) {
+                diagnostic("SSDP hotspot-unicast skipped reason=invalid-gateway value="
+                        + destination.getHostAddress());
+                return;
+            }
+            for (String target : targets) {
+                String usn = uuid + "::" + target;
+                String msg = "NOTIFY * HTTP/1.1\\r\\nHOST: " + GROUP + ":" + SSDP_PORT
+                        + "\\r\\nCACHE-CONTROL: max-age=1800\\r\\n"
+                        + "LOCATION: " + location + "\\r\\n"
+                        + "NT: " + target + "\\r\\nNTS: " + nts
+                        + "\\r\\nSERVER: Android/1.0 UPnP/1.1 AboEzzatReceiver/1.0\\r\\n"
+                        + "USN: " + usn + "\\r\\n\\r\\n";
+                byte[] data = msg.getBytes(StandardCharsets.US_ASCII);
+                socket.send(new DatagramPacket(data, data.length, destination, SSDP_PORT));
+                diagnostic("SSDP hotspot-unicast NOTIFY sent nts=" + nts + " nt=" + target
+                        + " gateway=" + destination.getHostAddress() + ":" + SSDP_PORT
+                        + " location=" + location);
+            }
+        } catch (Exception e) {
+            diagnostic("SSDP hotspot-unicast FAILED nts=" + nts + " error="
+                    + e.getClass().getSimpleName() + ": " + e.getMessage());
         }
     }
 
