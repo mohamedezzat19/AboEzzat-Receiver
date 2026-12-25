@@ -804,7 +804,7 @@ public final class DlnaMediaRenderer {
                 + service(AVT, "AVTransport", "/avt.xml", "/ctl/avt")
                 + service(RCS, "RenderingControl", "/rcs.xml", "/ctl/rcs")
                 + service(CM, "ConnectionManager", "/cm.xml", "/ctl/cm")
-                + service(DIAL, "DIAL", "/dial.xml", "/apps")
+                + dialService()
                 + "</serviceList></device></root>";
     }
     private String service(String type, String id, String scpd, String ctl) {
@@ -812,9 +812,15 @@ public final class DlnaMediaRenderer {
                 + "</serviceId><SCPDURL>" + scpd + "</SCPDURL><controlURL>" + ctl
                 + "</controlURL><eventSubURL>/evt/" + id + "</eventSubURL></service>";
     }
+    private String dialService() {
+        return "<service><serviceType>" + DIAL + "</serviceType>"
+                + "<serviceId>urn:dial-multiscreen-org:serviceId:dial</serviceId>"
+                + "<SCPDURL>/dial.xml</SCPDURL><controlURL>/apps/</controlURL>"
+                + "<eventSubURL>/evt/DIAL</eventSubURL></service>";
+    }
     private String dialScpd() {
-        return "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>"
-                + "<scpd xmlns=\\"urn:schemas-upnp-org:service-1-0\\"><specVersion><major>1</major><minor>0</minor></specVersion>"
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>"
+                + "<scpd xmlns=\"urn:schemas-upnp-org:service-1-0\"><specVersion><major>1</major><minor>0</minor></specVersion>"
                 + "<actionList></actionList><serviceStateTable></serviceStateTable></scpd>";
     }
 
