@@ -7051,19 +7051,61 @@ public class MainActivity extends Activity {
                                 + (responseType == null ? "unknown" : responseType);
                     }
                     if (status >= 200 && status < 400) {
-                        String type = responseType;
-                        if (type != null && (type.toLowerCase(Locale.ROOT).startsWith("video/")
-                                || type.toLowerCase(Locale.ROOT).startsWith("audio/")
-                                || type.toLowerCase(Locale.ROOT).contains("application/vnd.apple.mpegurl")
-                                || type.toLowerCase(Locale.ROOT).contains("application/x-mpegurl")
-                                || type.toLowerCase(Locale.ROOT).contains("application/dash+xml")
-                                || type.toLowerCase(Locale.ROOT).contains("application/x-flv"))) {
-                            run.candidate(connection.getURL().toString(), "Content-Type", false, true);
-                            return;
+                        String type = responseType == null ? "" : responseType.toLowerCase(Locale.ROOT);
+                        boolean mediaContentType = type.startsWith("video/")
+                                || type.startsWith("audio/")
+                                || type.contains("application/vnd.apple.mpegurl")
+                                || type.contains("application/x-mpegurl")
+                                || type.contains("application/dash+xml")
+                                || type.contains("application/x-flv");
+                        java.io.InputStream responseBody = null;
+                        if (mediaContentType) {
+                            // A few DLNA phone proxies label their HTML/JSON index endpoint
+                            // as video/mp4. Never trust Content-Type alone: inspect a bounded
+                            // prefix and only hand recognizable media containers to Media3.
+                            java.io.BufferedInputStream probeStream =
+                                    new java.io.BufferedInputStream(connection.getInputStream(), 8192);
+                            probeStream.mark(8192);
+                            byte[] prefix = new byte[4096];
+                            int prefixLength = probeStream.read(prefix);
+                            probeStream.reset();
+                            responseBody = probeStream;
+                            boolean confirmedMedia = false;
+                            if (prefixLength >= 4) {
+                                confirmedMedia = (prefixLength >= 8
+                                        && prefix[4] == 'f' && prefix[5] == 't'
+                                        && prefix[6] == 'y' && prefix[7] == 'p')
+                                        || (prefix[0] == 0x1A && (prefix[1] & 0xFF) == 0x45
+                                        && (prefix[2] & 0xFF) == 0xDF && (prefix[3] & 0xFF) == 0xA3)
+                                        || (prefix[0] == 'I' && prefix[1] == 'D'
+                                        && prefix[2] == '3')
+                                        || (prefix[0] == 'O' && prefix[1] == 'g'
+                                        && prefix[2] == 'g' && prefix[3] == 'S')
+                                        || (prefix[0] == 'F' && prefix[1] == 'L'
+                                        && prefix[2] == 'V')
+                                        || (prefix[0] == 'R' && prefix[1] == 'I'
+                                        && prefix[2] == 'F' && prefix[3] == 'F')
+                                        || (prefix[0] == '#' && prefixLength >= 7
+                                        && new String(prefix, 0, Math.min(prefixLength, 7),
+                                        StandardCharsets.US_ASCII).startsWith("#EXTM3U"))
+                                        || ((prefix[0] & 0xFF) == 0x47 && prefixLength >= 377
+                                        && (prefix[188] & 0xFF) == 0x47
+                                        && (prefix[376] & 0xFF) == 0x47)
+                                        || ((prefix[0] & 0xFF) == 0xFF
+                                        && (prefix[1] & 0xF6) == 0xF0);
+                            }
+                            if (confirmedMedia) {
+                                run.candidate(connection.getURL().toString(), "Verified media signature", false, true);
+                                return;
+                            }
+                            Log.w(TAG, "Media Content-Type rejected by body probe; parsing as page"
+                                    + ", type=" + type + ", prefixBytes=" + Math.max(0, prefixLength));
                         }
                         StringBuilder html = new StringBuilder();
+                        java.io.InputStream pageStream = responseBody == null
+                                ? connection.getInputStream() : responseBody;
                         try (BufferedReader reader = new BufferedReader(
-                                new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                                new InputStreamReader(pageStream, StandardCharsets.UTF_8))) {
                             char[] buffer = new char[8192];
                             int count;
                             while ((count = reader.read(buffer)) != -1 && html.length() < 4 * 1024 * 1024) {
