@@ -355,12 +355,12 @@ public final class DlnaMediaRenderer {
             }
             for (String target : targets) {
                 String usn = uuid + "::" + target;
-                String msg = "NOTIFY * HTTP/1.1\\r\\nHOST: " + GROUP + ":" + SSDP_PORT
-                        + "\\r\\nCACHE-CONTROL: max-age=1800\\r\\n"
-                        + "LOCATION: " + location + "\\r\\n"
-                        + "NT: " + target + "\\r\\nNTS: " + nts
-                        + "\\r\\nSERVER: Android/1.0 UPnP/1.1 AboEzzatReceiver/1.0\\r\\n"
-                        + "USN: " + usn + "\\r\\n\\r\\n";
+                String msg = "NOTIFY * HTTP/1.1\r\nHOST: " + GROUP + ":" + SSDP_PORT
+                        + "\r\nCACHE-CONTROL: max-age=1800\r\n"
+                        + "LOCATION: " + location + "\r\n"
+                        + "NT: " + target + "\r\nNTS: " + nts
+                        + "\r\nSERVER: Android/1.0 UPnP/1.1 AboEzzatReceiver/1.0\r\n"
+                        + "USN: " + usn + "\r\n\r\n";
                 byte[] data = msg.getBytes(StandardCharsets.US_ASCII);
                 socket.send(new DatagramPacket(data, data.length, destination, SSDP_PORT));
                 diagnostic("SSDP hotspot-unicast NOTIFY sent nts=" + nts + " nt=" + target
@@ -926,7 +926,7 @@ public final class DlnaMediaRenderer {
         return c == -1 && b.size() == 0 ? null : b.toString("UTF-8");
     }
     private String header(String request, String name) {
-        for (String line : request.split("\\r?\\n")) {
+        for (String line : request.split("\r?\n")) {
             int i = line.indexOf(':');
             if (i > 0 && name.equalsIgnoreCase(line.substring(0, i).trim())) return line.substring(i + 1).trim();
         }
