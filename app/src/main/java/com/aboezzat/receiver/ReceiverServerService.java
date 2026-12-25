@@ -1226,7 +1226,12 @@ public class ReceiverServerService extends Service {
                 .replace("'", "&#39;");
     }
 
-    private String wvcDateFormatForCopy(long time) {\n        return new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault())\n                .format(new java.util.Date(time));\n    }\n\n    private String buildDiagnosticsHtml(boolean includeRecent) {
+    private String wvcDateFormatForCopy(long time) {
+        return new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault())
+                .format(new java.util.Date(time));
+    }
+
+    private String buildDiagnosticsHtml(boolean includeRecent) {
         StringBuilder html = new StringBuilder(12000);
         StringBuilder wvcCopyReport = new StringBuilder(1200);
         html.append("<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>")
