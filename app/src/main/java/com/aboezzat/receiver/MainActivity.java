@@ -813,8 +813,12 @@ public class MainActivity extends Activity {
                 .append("\n\n=== Web Video Caster ===\n")
                 .append(dlnaText.length() > 12000 ? dlnaText.substring(dlnaText.length() - 12000) : dlnaText);
         SharedPreferences wvcPrefs = getSharedPreferences("WvcConnectionDiagnostics", MODE_PRIVATE);
-        org.json.JSONArray wvcEvents = new org.json.JSONArray(
-                wvcPrefs.getString("events", "[]"));
+        org.json.JSONArray wvcEvents;
+        try {
+            wvcEvents = new org.json.JSONArray(wvcPrefs.getString("events", "[]"));
+        } catch (org.json.JSONException ignored) {
+            wvcEvents = new org.json.JSONArray();
+        }
         String wvcStatus = wvcPrefs.getString("last_status", "");
         long wvcTime = wvcPrefs.getLong("last_time", 0L);
         String wvcDetail = wvcPrefs.getString("last_detail", "");
