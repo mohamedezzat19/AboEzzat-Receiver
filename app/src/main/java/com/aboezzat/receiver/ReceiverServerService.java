@@ -1226,8 +1226,9 @@ public class ReceiverServerService extends Service {
                 .replace("'", "&#39;");
     }
 
-    private String buildDiagnosticsHtml(boolean includeRecent) {
+    private String wvcDateFormatForCopy(long time) {\n        return new java.text.SimpleDateFormat("yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault())\n                .format(new java.util.Date(time));\n    }\n\n    private String buildDiagnosticsHtml(boolean includeRecent) {
         StringBuilder html = new StringBuilder(12000);
+        StringBuilder wvcCopyReport = new StringBuilder(1200);
         html.append("<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>")
                 .append("<meta name='viewport' content='width=device-width,initial-scale=1,viewport-fit=cover'>")
                 .append("<meta name='theme-color' content='#101827'><title>تشخيص أبو آدم</title><style>")
@@ -1244,6 +1245,24 @@ public class ReceiverServerService extends Service {
             long wvcTime = wvc.getLong("last_time", 0L);
             String wvcStatus = wvc.getString("last_status", "");
             String wvcDetail = wvc.getString("last_detail", "");
+            wvcCopyReport.append("ABOADAM RECEIVER\\n")
+                    .append("حالة اتصال Web Video Caster\\n")
+                    .append("آخر حالة مرصودة: ").append(wvcStatus.isEmpty()
+                            ? "لم تُرصد محاولة اكتشاف أو اتصال بعد" : wvcStatus).append("\\n")
+                    .append("وقت آخر حدث: ").append(wvcTime > 0L
+                            ? wvcDateFormatForCopy(wvcTime) : "غير متاح").append("\\n")
+                    .append("تفاصيل آخر حدث: ").append(wvcDetail.isEmpty()
+                            ? "لا توجد تفاصيل بعد" : wvcDetail).append("\\n")
+                    .append("آخر 3 أحداث اكتشاف/اتصال:\\n");
+            for (int wi = 0; wi < wvcEvents.length(); wi++) {
+                JSONObject we = wvcEvents.optJSONObject(wi);
+                if (we == null) continue;
+                wvcCopyReport.append(wvcDateFormatForCopy(we.optLong("time")))
+                        .append(" | ").append(we.optString("status", "unknown"))
+                        .append(" | ").append(we.optString("event", ""))
+                        .append(" | ").append(we.optString("detail", "")).append("\\n");
+            }
+            wvcCopyReport.append("ملاحظة: استلام طلب الاكتشاف أو إرسال رد SSDP لا يعني اكتمال الاتصال. قراءة desc.xml تثبت وصول تطبيق التحكم إلى وصف الجهاز، وطلب DLNA يثبت وصول أمر تحكم.\\n\\n");
             java.text.SimpleDateFormat wvcDate = new java.text.SimpleDateFormat(
                     "yyyy/MM/dd HH:mm:ss", java.util.Locale.getDefault());
             html.append("<section class='report'><div class='report-head'><h2>حالة اتصال Web Video Caster</h2><span class='tag'>مباشر من سجل الجهاز</span></div>")
@@ -1265,6 +1284,7 @@ public class ReceiverServerService extends Service {
             }
             html.append("</p></div><p class='sub'>استلام طلب الاكتشاف أو إرسال رد SSDP لا يعني اكتمال الاتصال. قراءة desc.xml تثبت وصول تطبيق التحكم إلى وصف الجهاز، وطلب DLNA يثبت وصول أمر تحكم.</p></section>");
         } catch (Exception wvcError) {
+            wvcCopyReport.append("حالة اتصال Web Video Caster: تعذر قراءة السجل.\\n\\n");
             html.append("<section class='report error'>تعذر قراءة سجل Web Video Caster.</section>");
         }
         try {
@@ -1296,7 +1316,7 @@ public class ReceiverServerService extends Service {
                 if (technical.length() > 0) report.append("Technical diagnostic:\n").append(technical).append("\n");
                 report.append("Device: ").append(Build.MANUFACTURER).append(" ").append(Build.MODEL)
                         .append(" / Android ").append(Build.VERSION.RELEASE);
-                String safeReport = report.toString();
+                String safeReport = wvcCopyReport.toString() + report.toString();
                 String safeRequested = requested.replaceAll("(?i)(token|key|auth|signature|sig|session|password)=([^&\\s]+)", "$1=[REDACTED]");
                 String safeResolved = resolved.replaceAll("(?i)(token|key|auth|signature|sig|session|password)=([^&\\s]+)", "$1=[REDACTED]");
                 html.append("<section class='report'><div class='report-head'><h2>تقرير رقم ").append(i + 1).append("</h2><span class='tag'>")
