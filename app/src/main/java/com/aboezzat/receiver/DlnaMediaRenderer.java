@@ -218,6 +218,7 @@ public final class DlnaMediaRenderer {
             announce("ssdp:byebye");
             announce("ssdp:alive");
         } catch (Exception e) {
+            diagnostic("SSDP START FAILED: " + e.getClass().getSimpleName() + ": " + e.getMessage());
             Log.e(TAG, "Unable to start SSDP listener", e);
         }
     }
@@ -288,9 +289,10 @@ public final class DlnaMediaRenderer {
             InetAddress group = InetAddress.getByName(GROUP);
             // Purge identities announced by older builds so controllers do not
             // retain several AboEzzat Receiver rows for the same physical device.
-            String[] targets = "ssdp:byebye".equalsIgnoreCase(nts)
-                    ? new String[] {"upnp:rootdevice", DEVICE, AVT, RCS, CM}
-                    : new String[] {"upnp:rootdevice"};
+            // Advertise every supported UPnP identity. Some controllers (including
+            // TV casting apps) listen for NOTIFY advertisements and do not issue
+            // M-SEARCH for every service type.
+            String[] targets = new String[] {"upnp:rootdevice", DEVICE, AVT, RCS, CM};
             NetworkInterface outgoing = findLanInterface();
             if (outgoing != null) socket.setNetworkInterface(outgoing);
             String location = "http://" + lanIp(outgoing) + ":" + HTTP_PORT + "/desc.xml";
@@ -304,8 +306,15 @@ public final class DlnaMediaRenderer {
                         + "USN: " + usn + "\r\n\r\n";
                 byte[] data = msg.getBytes(StandardCharsets.US_ASCII);
                 socket.send(new DatagramPacket(data, data.length, group, SSDP_PORT));
+                diagnostic("SSDP NOTIFY sent nts=" + nts + " nt=" + target
+                        + " interface=" + (outgoing == null ? "system-default" : outgoing.getName())
+                        + " location=" + location + " destination=" + GROUP + ":" + SSDP_PORT);
             }
-        } catch (Exception e) { Log.w(TAG, "SSDP announce failed", e); }
+        } catch (Exception e) {
+            diagnostic("SSDP NOTIFY FAILED nts=" + nts + " error="
+                    + e.getClass().getSimpleName() + ": " + e.getMessage());
+            Log.w(TAG, "SSDP announce failed", e);
+        }
     }
 
     private void acceptHttp(ServerSocket server) {
