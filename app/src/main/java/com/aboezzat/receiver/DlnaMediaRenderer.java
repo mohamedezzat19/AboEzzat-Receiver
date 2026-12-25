@@ -24,6 +24,7 @@ public final class DlnaMediaRenderer {
     private static final String AVT = "urn:schemas-upnp-org:service:AVTransport:1";
     private static final String RCS = "urn:schemas-upnp-org:service:RenderingControl:1";
     private static final String CM = "urn:schemas-upnp-org:service:ConnectionManager:1";
+    private static final String DIAL = "urn:dial-multiscreen-org:service:dial:1";
 
     public interface Listener {
         void onSetUri(String uri, String metadata);
@@ -82,7 +83,13 @@ public final class DlnaMediaRenderer {
             // proves the controller reached the receiver's HTTP description endpoint.
             String event = null;
             String status = null;
-            if (message.startsWith("M-SEARCH from=")) {
+            if (message.startsWith("M-SEARCH from=") && message.contains("st=" + DIAL)) {
+                event = "DIAL discovery request received";
+                status = "dial_discovery_received";
+            } else if (message.startsWith("SSDP response sent to=") && message.contains("st=" + DIAL)) {
+                event = "DIAL discovery response sent";
+                status = "dial_response_sent";
+            } else if (message.startsWith("M-SEARCH from=")) {
                 event = "SSDP discovery request received";
                 status = "discovery_received";
             } else if (message.startsWith("SSDP response sent to=")) {
@@ -260,15 +267,19 @@ public final class DlnaMediaRenderer {
                     targets.add(RCS);
                 } else if (CM.equalsIgnoreCase(st)) {
                     targets.add(CM);
+                } else if (DIAL.equalsIgnoreCase(st)) {
+                    targets.add(DIAL);
                 } else if (uuid.equalsIgnoreCase(st)) {
                     targets.add(uuid);
                 }
                 for (String target : targets) {
                     String usn = uuid + (target.startsWith("uuid:") ? "" : "::" + target);
+                    String peerIp = lanIpForPeer(packet.getAddress());
                     String response = "HTTP/1.1 200 OK\r\n"
                             + "CACHE-CONTROL: max-age=1800\r\n"
                             + "EXT:\r\n"
-                            + "LOCATION: http://" + lanIpForPeer(packet.getAddress()) + ":" + HTTP_PORT + "/desc.xml\r\n"
+                            + "LOCATION: http://" + peerIp + ":" + HTTP_PORT + "/desc.xml\r\n"
+                            + (DIAL.equals(target) ? "Application-URL: http://" + peerIp + ":" + HTTP_PORT + "/apps/\r\n" : "")
                             + "SERVER: Android/1.0 UPnP/1.1 AboEzzatReceiver/1.0\r\n"
                             + "ST: " + target + "\r\nUSN: " + usn + "\r\n\r\n";
                     byte[] bytes = response.getBytes(StandardCharsets.US_ASCII);
@@ -444,7 +455,8 @@ public final class DlnaMediaRenderer {
                 String xml = "/desc.xml".equals(path) || "/".equals(path) ? description()
                         : "/avt.xml".equals(path) ? avtScpd()
                         : "/rcs.xml".equals(path) ? rcsScpd()
-                        : "/cm.xml".equals(path) ? cmScpd() : null;
+                        : "/cm.xml".equals(path) ? cmScpd()
+                        : "/dial.xml".equals(path) ? dialScpd() : null;
                 if (xml == null) respond(client, 404, "text/plain", "");
                 else respond(client, 200, "text/xml; charset=utf-8", "HEAD".equals(method) ? "" : xml);
             } else if ("POST".equals(method) && path.startsWith("/ctl/")) {
@@ -792,6 +804,7 @@ public final class DlnaMediaRenderer {
                 + service(AVT, "AVTransport", "/avt.xml", "/ctl/avt")
                 + service(RCS, "RenderingControl", "/rcs.xml", "/ctl/rcs")
                 + service(CM, "ConnectionManager", "/cm.xml", "/ctl/cm")
+                + service(DIAL, "DIAL", "/dial.xml", "/apps")
                 + "</serviceList></device></root>";
     }
     private String service(String type, String id, String scpd, String ctl) {
@@ -799,6 +812,12 @@ public final class DlnaMediaRenderer {
                 + "</serviceId><SCPDURL>" + scpd + "</SCPDURL><controlURL>" + ctl
                 + "</controlURL><eventSubURL>/evt/" + id + "</eventSubURL></service>";
     }
+    private String dialScpd() {
+        return "<?xml version=\\"1.0\\" encoding=\\"UTF-8\\"?>"
+                + "<scpd xmlns=\\"urn:schemas-upnp-org:service-1-0\\"><specVersion><major>1</major><minor>0</minor></specVersion>"
+                + "<actionList></actionList><serviceStateTable></serviceStateTable></scpd>";
+    }
+
     private String avtScpd() {
         // Publish a complete AVTransport:1 service description. UPnP control points
         // validate every action argument's relatedStateVariable against this table;
