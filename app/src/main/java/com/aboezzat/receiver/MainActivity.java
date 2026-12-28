@@ -3679,6 +3679,29 @@ public class MainActivity extends Activity {
         return headers;
     }
 
+    // Keep Media3's request identity aligned with the extractor for signed YouTube CDN URLs.
+    private void applyYouTubePlaybackDefaults(java.util.Map<String, String> headers, String mediaUrl) {
+        if (headers == null || mediaUrl == null) return;
+        try {
+            String host = Uri.parse(mediaUrl).getHost();
+            if (host == null || !(host.equalsIgnoreCase("googlevideo.com")
+                    || host.toLowerCase(Locale.ROOT).endsWith(".googlevideo.com"))) return;
+            boolean hasUserAgent = false, hasReferer = false;
+            for (String key : headers.keySet()) {
+                hasUserAgent |= "user-agent".equalsIgnoreCase(key);
+                hasReferer |= "referer".equalsIgnoreCase(key);
+            }
+            if (!hasUserAgent) {
+                String agent = YoutubeDirectExtractor.getStreamUserAgent();
+                if (agent == null || agent.trim().isEmpty()) {
+                    agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0";
+                }
+                headers.put("User-Agent", agent);
+            }
+            if (!hasReferer) headers.put("Referer", "https://www.youtube.com/");
+        } catch (Exception ignored) { }
+    }
+
     private MediaItem createManagedQueuePreloadMediaItem(String mediaUrl, JSONObject queueItem) {
         MediaItem.Builder builder = new MediaItem.Builder().setUri(mediaUrl);
         String mime = queueItem == null ? "" : queueItem.optString("mime", "").trim();
@@ -3736,6 +3759,7 @@ public class MainActivity extends Activity {
                     "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36");
             if (!hasAccept) safe.put("Accept", "*/*");
         }
+        applyYouTubePlaybackDefaults(safe, mediaUrl);
         httpFactory.setDefaultRequestProperties(safe);
         androidx.media3.datasource.DataSource.Factory dataSourceFactory =
                 new DefaultDataSource.Factory(this, httpFactory);
@@ -13316,8 +13340,8 @@ public class MainActivity extends Activity {
                         }
                     }
                 });
-        if (requestHeaders != null && !requestHeaders.isEmpty()) {
-            java.util.Map<String, String> safe = new java.util.LinkedHashMap<>();
+        java.util.Map<String, String> safe = new java.util.LinkedHashMap<>();
+        if (requestHeaders != null) {
             for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
                 String key = entry.getKey() == null ? "" : entry.getKey().toLowerCase(Locale.ROOT);
                 if (("user-agent".equals(key) || "referer".equals(key) || "origin".equals(key)
@@ -13332,8 +13356,9 @@ public class MainActivity extends Activity {
                     safe.put(entry.getKey(), entry.getValue());
                 }
             }
-            httpFactory.setDefaultRequestProperties(safe);
         }
+        applyYouTubePlaybackDefaults(safe, sourceMediaUrl);
+        httpFactory.setDefaultRequestProperties(safe);
         if (isCastMediaPortUrl(sourceMediaUrl) && !isPhoneLocalMediaUrl(sourceMediaUrl)) {
             throw new IllegalStateException("Plaintext or malformed Cast media URL rejected");
         }
