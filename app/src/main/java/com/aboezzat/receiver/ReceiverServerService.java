@@ -1300,6 +1300,11 @@ public class ReceiverServerService extends Service {
                 html.append("<section class='report empty'><div style='font-size:34px'>✓</div><h2>لا توجد تقارير محفوظة</h2><p>عند حدوث مشكلة تشغيل أو استخراج، سيظهر التقرير هنا تلقائياً.</p></section>");
             }
             java.text.SimpleDateFormat dateFormat = new java.text.SimpleDateFormat("yyyy/MM/dd  HH:mm:ss", java.util.Locale.getDefault());
+            if (count > 0) {
+                html.append("<section class='report'><div class='report-head'><h2>إرسال التقارير</h2><span class='tag'>محدد تلقائيًا</span></div>")
+                        .append("<p class='sub'>تم تحديد التقارير الثلاثة تلقائيًا. أزل العلامة من أي تقرير لا تريد إرساله.</p>")
+                        .append("<button class='copy' type='button' onclick='copySelectedReports(this)'>نسخ التقارير المحددة كلها</button></section>");
+            }
             for (int i = 0; i < count; i++) {
                 JSONObject entry = entries.optJSONObject(i);
                 if (entry == null) continue;
@@ -1324,7 +1329,7 @@ public class ReceiverServerService extends Service {
                 String safeReport = wvcCopyReport.toString() + report.toString();
                 String safeRequested = requested.replaceAll("(?i)(token|key|auth|signature|sig|session|password)=([^&\\s]+)", "$1=[REDACTED]");
                 String safeResolved = resolved.replaceAll("(?i)(token|key|auth|signature|sig|session|password)=([^&\\s]+)", "$1=[REDACTED]");
-                html.append("<section class='report'><div class='report-head'><h2>تقرير رقم ").append(i + 1).append("</h2><span class='tag'>")
+                html.append("<section class='report'><div class='report-head'><label style='display:flex;align-items:center;gap:10px;font-weight:700'><input class='pick-report' type='checkbox' checked data-report='").append(i).append("' style='width:20px;height:20px;accent-color:#e7bd67'>تقرير رقم ").append(i + 1).append("</label><span class='tag'>")
                         .append(i == 0 ? "الأحدث" : "سابق").append("</span></div>")
                         .append("<div class='field'><small>وقت تسجيل المشكلة</small><p>")
                         .append(escapeHtml(dateFormat.format(new java.util.Date(entry.optLong("time"))))).append("</p></div>")
@@ -1354,7 +1359,7 @@ public class ReceiverServerService extends Service {
             html.append("<section class='report error'>تعذر قراءة سجل التقارير على الجهاز.</section>");
         }
         html.append("<p class='foot'>AboAdam Receiver · صفحة محلية داخل الشبكة</p>")
-                .append("<script>async function copyReport(b){const t=document.getElementById('report-'+b.dataset.report);const value=t.value;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}else{t.hidden=false;t.style.position='fixed';t.style.opacity='0';t.select();document.execCommand('copy');t.hidden=true;}b.textContent='✓ تم نسخ التقرير';}catch(e){t.hidden=false;t.style.position='fixed';t.select();document.execCommand('copy');t.hidden=true;b.textContent='✓ تم النسخ';}setTimeout(()=>b.textContent='نسخ التقرير الكامل',2200);}</script>")
+                .append("<script>async function copyText(value,b,done){try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(value);}else{const x=document.createElement('textarea');x.value=value;x.style.position='fixed';x.style.opacity='0';document.body.appendChild(x);x.select();document.execCommand('copy');x.remove();}b.textContent='✓ تم النسخ';}catch(e){b.textContent='تعذر النسخ';}setTimeout(()=>b.textContent=done,2200);}async function copyReport(b){const t=document.getElementById('report-'+b.dataset.report);await copyText(t.value,b,'نسخ التقرير الكامل');}async function copySelectedReports(b){const selected=[...document.querySelectorAll('.pick-report:checked')];if(!selected.length){b.textContent='حدد تقريرًا واحدًا على الأقل';setTimeout(()=>b.textContent='نسخ التقارير المحددة كلها',2200);return;}const value=selected.map(x=>document.getElementById('report-'+x.dataset.report).value).join('\\n\\n==============================\\n\\n');await copyText(value,b,'نسخ التقارير المحددة كلها');}</script>")
                 .append("</main></body></html>");
         return html.toString();
     }
