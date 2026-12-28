@@ -6047,7 +6047,7 @@ public class MainActivity extends Activity {
             if (headers != null) for (java.util.Map.Entry<String, String> h : headers.entrySet()) {
                 String k = h.getKey(), v = h.getValue();
                 if (k == null || v == null || v.isEmpty() || v.length() > 8192
-                        || v.contains("\\r") || v.contains("\\n")) continue;
+                        || v.contains("\r") || v.contains("\n")) continue;
                 if ("user-agent".equalsIgnoreCase(k) || "referer".equalsIgnoreCase(k)
                         || "origin".equalsIgnoreCase(k) || "cookie".equalsIgnoreCase(k)
                         || "accept-language".equalsIgnoreCase(k)) connection.setRequestProperty(k, v);
@@ -6857,7 +6857,7 @@ public class MainActivity extends Activity {
                 }
             }
             String joined = android.text.TextUtils.join("; ", parts);
-            if (joined.length() > 8192 || joined.contains("\\r") || joined.contains("\\n")) return null;
+            if (joined.length() > 8192 || joined.contains("\r") || joined.contains("\n")) return null;
             return joined.isEmpty() ? null : joined;
         } catch (Exception ignored) {
             return null;
