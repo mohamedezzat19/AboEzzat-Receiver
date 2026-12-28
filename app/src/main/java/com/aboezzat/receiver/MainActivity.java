@@ -102,6 +102,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
 @UnstableApi
+/** Receiver playback and browser capture activity. */
 public class MainActivity extends Activity {
 
     private static final String TAG = "AboEzzatReceiver";
