@@ -10269,8 +10269,40 @@ public class MainActivity extends Activity {
         if (hasMedia && !isImageUrl(mediaUrl) && !isDirectStreamUrl(mediaUrl)
                 && !isPhoneLocalMediaUrl(mediaUrl) && !hasAudio
                 && (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://"))) {
-            if (isYouTubeUrl(mediaUrl)) extractYouTubeOnReceiver(mediaUrl, headers);
-            else resolveSharedVideoToStream(mediaUrl);
+            if (isYouTubeUrl(mediaUrl)) {
+                extractYouTubeOnReceiver(mediaUrl, headers);
+            } else if (isSocialVideoUrl(mediaUrl)) {
+                // Social pages use the social-specific extractor plus the generic
+                // page parser as fallback; do not invoke social extraction for every site.
+                resolveSharedVideoToStream(mediaUrl);
+            } else if (NewPipeDirectExtractor.supportsUrl(mediaUrl)) {
+                extractionInProgress = true;
+                extractionStatus = "newpipe_extracting";
+                playbackStatusMessage = "جاري استخراج رابط الوسائط من الخدمة المدعومة…";
+                persistExtractionState();
+                runOnUiThread(() -> {
+                    if (receiverStatusText != null) receiverStatusText.setText("جاري استخراج رابط الفيديو…");
+                });
+                final String sourcePage = mediaUrl;
+                NewPipeDirectExtractor.extract(sourcePage, new FastMediaExtractor.ExtractorCallback() {
+                    @Override public void onSuccess(String video, String audio, String service) {
+                        extractionInProgress = false;
+                        extractionStatus = "newpipe_extracted";
+                        playbackStatusMessage = "تم استخراج رابط مباشر بواسطة " + service;
+                        persistExtractionState();
+                        playContent(video, audio, headers);
+                    }
+                    @Override public void onError(String reason) {
+                        extractionInProgress = false;
+                        extractionStatus = "newpipe_failed";
+                        playbackStatusMessage = "تعذر استخراج رابط الوسائط: " + reason;
+                        persistExtractionState();
+                        resolveSharedVideoToStream(sourcePage);
+                    }
+                });
+            } else {
+                resolveSharedVideoToStream(mediaUrl);
+            }
             return;
         }
         playContent(mediaUrl, audioUrl, headers);
