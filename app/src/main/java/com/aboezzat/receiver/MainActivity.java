@@ -6395,11 +6395,17 @@ public class MainActivity extends Activity {
         try {
             Uri uri = Uri.parse(value.trim());
             String path = uri.getPath() == null ? "" : uri.getPath();
-            String host = uri.getHost() == null ? "" : uri.getHost();
-            InetAddress address = InetAddress.getByName(host);
-            return uri.getPort() == 30001
-                    && address instanceof Inet4Address
-                    && (address.isSiteLocalAddress() || address.isLinkLocalAddress())
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            int port = uri.getPort();
+            // WVC's local proxy is normally exposed on port 30001. Avoid DNS /
+            // InetAddress lookups here: this method is also reached from the UI
+            // playback hand-off, and the host is already a literal LAN address.
+            boolean privateIpv4 = host.matches(
+                    "^(?:10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"
+                    + "|192\\.168\\.\\d{1,3}\\.\\d{1,3}"
+                    + "|172\\.(?:1[6-9]|2[0-9]|3[0-1])\\.\\d{1,3}\\.\\d{1,3}"
+                    + "|169\\.254\\.\\d{1,3}\\.\\d{1,3})$");
+            return privateIpv4 && (port == 30001 || port == -1)
                     && path.matches("(?i)^/proxy/[A-Za-z0-9_-]{4,80}/index\\.html$");
         } catch (Exception ignored) {
             return false;
