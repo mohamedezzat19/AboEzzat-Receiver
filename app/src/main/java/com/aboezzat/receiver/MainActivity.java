@@ -6812,7 +6812,7 @@ public class MainActivity extends Activity {
                 if (value instanceof String) {
                     String raw = ((String) value).trim();
                     String candidate = resolveExtractedUrl(raw, pageUrl);
-                    if (candidate != null && (isDirectStreamUrl(candidate)
+                    if (candidate != null && !isImageUrl(candidate) && (isDirectStreamUrl(candidate)
                             || (isLikelyMediaJsonKey(normalizedKey) && isHttpUrl(candidate)))) {
                         candidates.add(candidate);
                     } else if (raw.length() > 1 && raw.length() <= 1024 * 1024
@@ -6837,7 +6837,7 @@ public class MainActivity extends Activity {
                 if (value instanceof String) {
                     String raw = ((String) value).trim();
                     String candidate = resolveExtractedUrl(raw, pageUrl);
-                    if (candidate != null && isDirectStreamUrl(candidate)) {
+                    if (candidate != null && !isImageUrl(candidate) && isDirectStreamUrl(candidate)) {
                         candidates.add(candidate);
                     } else if (raw.length() > 1 && raw.length() <= 1024 * 1024
                             && (raw.startsWith("{") || raw.startsWith("["))) {
@@ -7341,7 +7341,8 @@ public class MainActivity extends Activity {
                 // A directly shared .json URL can itself return an HLS playlist.
                 // In that case the confirmed manifest URL is intentionally the same
                 // as the incoming URL; do not reject it as a non-extracted page.
-                if (!isHttpUrl(url) || (pageUrl.equals(url) && !contentTypeResult)) {
+                if (!isHttpUrl(url) || isImageUrl(url)
+                        || (pageUrl.equals(url) && !contentTypeResult)) {
                     failedOnMain();
                     return;
                 }
