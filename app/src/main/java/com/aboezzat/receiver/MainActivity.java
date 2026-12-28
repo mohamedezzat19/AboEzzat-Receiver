@@ -6393,22 +6393,28 @@ public class MainActivity extends Activity {
     // were a video/mp4 URL. It is not a media file: the observed endpoint returns
     // only a few hundred bytes and Media3 correctly rejects it as an unknown container.
     private boolean isWvcProxyIndexUrl(String value) {
-        if (!isHttpUrl(value)) return false;
+        if (value == null || value.trim().isEmpty()) return false;
+        String candidate = value.trim();
+        // Match the complete URL text first. Android Uri parsing can normalize
+        // authority/path differently for controller-provided DLNA URLs; this
+        // endpoint must never reach Media3 just because that parser disagrees.
+        java.util.regex.Pattern endpoint = java.util.regex.Pattern.compile(
+                "(?i)^https?://(?:10(?:\\\\.\\\\d{1,3}){3}"
+                + "|192\\\\.168(?:\\\\.\\\\d{1,3}){2}"
+                + "|172\\\\.(?:1[6-9]|2[0-9]|3[0-1])(?:\\\\.\\\\d{1,3}){2}"
+                + "|169\\\\.254(?:\\\\.\\\\d{1,3}){2})"
+                + "(?::[0-9]{1,5})?/proxy/[A-Za-z0-9_-]{4,80}/index\\\\.html(?:[?#].*)?$");
+        if (endpoint.matcher(candidate).matches()) return true;
         try {
-            Uri uri = Uri.parse(value.trim());
+            Uri uri = Uri.parse(candidate);
             String path = uri.getPath() == null ? "" : uri.getPath();
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-            int port = uri.getPort();
-            // WVC's local proxy is normally exposed on port 30001. Avoid DNS /
-            // InetAddress lookups here: this method is also reached from the UI
-            // playback hand-off, and the host is already a literal LAN address.
             boolean privateIpv4 = host.matches(
-                    "^(?:10\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}"
-                    + "|192\\.168\\.\\d{1,3}\\.\\d{1,3}"
-                    + "|172\\.(?:1[6-9]|2[0-9]|3[0-1])\\.\\d{1,3}\\.\\d{1,3}"
-                    + "|169\\.254\\.\\d{1,3}\\.\\d{1,3})$");
-            return privateIpv4 && (port == 30001 || port == -1)
-                    && path.matches("(?i)^/proxy/[A-Za-z0-9_-]{4,80}/index\\.html$");
+                    "^(?:10(?:\\\\.\\\\d{1,3}){3}|192\\\\.168(?:\\\\.\\\\d{1,3}){2}"
+                    + "|172\\\\.(?:1[6-9]|2[0-9]|3[0-1])(?:\\\\.\\\\d{1,3}){2}"
+                    + "|169\\\\.254(?:\\\\.\\\\d{1,3}){2})$");
+            return isHttpUrl(candidate) && privateIpv4
+                    && path.matches("(?i)^/proxy/[A-Za-z0-9_-]{4,80}/index\\\\.html$");
         } catch (Exception ignored) {
             return false;
         }
@@ -10176,6 +10182,13 @@ public class MainActivity extends Activity {
         mediaUrl = normalizeIncomingHttpUrl(mediaUrl);
         audioUrl = normalizeIncomingHttpUrl(audioUrl);
         sourceUrl = normalizeIncomingHttpUrl(sourceUrl);
+        boolean incomingWvcProxy = isWvcProxyIndexUrl(mediaUrl);
+        if (incomingWvcProxy) {
+            Log.w(TAG, "WVC proxy shell intercepted at queue entry; sourceUrlPresent="
+                    + (isHttpUrl(sourceUrl) && !isWvcProxyIndexUrl(sourceUrl))
+                    + ", endpointHost=" + Uri.parse(mediaUrl).getHost()
+                    + ", endpointPort=" + Uri.parse(mediaUrl).getPort());
+        }
         String originalMediaCandidate = mediaUrl;
         // A queued transport command belongs to the previous SetAVTransportURI
         // request unless a new Play/Pause/Stop arrives after this request begins.
