@@ -6387,6 +6387,25 @@ public class MainActivity extends Activity {
         dialog.show();
     }
 
+    // Web Video Caster can hand the receiver its local HTML proxy shell as if it
+    // were a video/mp4 URL. It is not a media file: the observed endpoint returns
+    // only a few hundred bytes and Media3 correctly rejects it as an unknown container.
+    private boolean isWvcProxyIndexUrl(String value) {
+        if (!isHttpUrl(value)) return false;
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            String host = uri.getHost() == null ? "" : uri.getHost();
+            InetAddress address = InetAddress.getByName(host);
+            return uri.getPort() == 30001
+                    && address instanceof Inet4Address
+                    && (address.isSiteLocalAddress() || address.isLinkLocalAddress())
+                    && path.matches("(?i)^/proxy/[A-Za-z0-9_-]{4,80}/index\\.html$");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private boolean isDirectStreamUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         if (isPhoneLocalMediaUrl(value)) return true;
@@ -10232,6 +10251,21 @@ public class MainActivity extends Activity {
                 : (isYouTubeUrl(mediaUrl) ? mediaUrl : "");
         boolean hasMedia = mediaUrl != null && !mediaUrl.trim().isEmpty();
         boolean hasAudio = audioUrl != null && !audioUrl.trim().isEmpty();
+
+        // Never trust WVC's video/mp4 response header for its local /proxy/.../index.html
+        // shell. Resolve the original source page when supplied; otherwise send the
+        // proxy endpoint through page extraction instead of feeding HTML to Media3.
+        if (hasMedia && isWvcProxyIndexUrl(mediaUrl)) {
+            String pageToResolve = isHttpUrl(sourceUrl) && !isWvcProxyIndexUrl(sourceUrl)
+                    ? sourceUrl : mediaUrl;
+            extractionInProgress = true;
+            extractionStatus = "wvc_proxy_page_detected";
+            playbackStatusMessage = "وصل رابط وسيط من Web Video Caster؛ جاري تحليل الصفحة بدل تشغيلها كملف MP4.";
+            persistExtractionState();
+            Log.w(TAG, "WVC proxy index endpoint detected; bypassing Media3 direct playback.");
+            resolveSharedVideoToStream(pageToResolve);
+            return;
+        }
 
         // TikTok LIVE pull-* URLs are already extracted, signed CDN streams.
         // Do not discard them and re-resolve the source page (which can lose the
