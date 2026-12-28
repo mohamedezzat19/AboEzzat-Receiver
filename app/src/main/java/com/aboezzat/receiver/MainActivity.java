@@ -4194,7 +4194,7 @@ public class MainActivity extends Activity {
                         }
                     } catch (Exception ignored) { }
                     if (name == null || name.trim().isEmpty()) name = "shared_file";
-                    name = name.replaceAll("[\\\\/:*?\"<>|\\\\p{Cntrl}]", "_").trim();
+                    name = name.replaceAll("[\\/:*?\"<>|\\p{Cntrl}]", "_").trim();
                     if (name.isEmpty() || ".".equals(name) || "..".equals(name)) name = "shared_file";
                     java.io.File destination = new java.io.File(directory,
                             System.currentTimeMillis() + "_" + name);
@@ -5946,7 +5946,7 @@ public class MainActivity extends Activity {
                 filename = URLDecoder.decode(encoded.group(1).replace("\\+", "%20"), "UTF-8");
             } else {
                 java.util.regex.Matcher ordinary = java.util.regex.Pattern
-                        .compile("(?i)filename\\\\s*=\\\\s*([^;]+)")
+                        .compile("(?i)filename\\s*=\\s*([^;]+)")
                         .matcher(disposition);
                 if (!ordinary.find()) return "";
                 filename = ordinary.group(1).trim().replaceAll("^\\\"|\\\"$", "");
@@ -6399,22 +6399,22 @@ public class MainActivity extends Activity {
         // authority/path differently for controller-provided DLNA URLs; this
         // endpoint must never reach Media3 just because that parser disagrees.
         java.util.regex.Pattern endpoint = java.util.regex.Pattern.compile(
-                "(?i)^https?://(?:10(?:\\\\.\\\\d{1,3}){3}"
-                + "|192\\\\.168(?:\\\\.\\\\d{1,3}){2}"
-                + "|172\\\\.(?:1[6-9]|2[0-9]|3[0-1])(?:\\\\.\\\\d{1,3}){2}"
-                + "|169\\\\.254(?:\\\\.\\\\d{1,3}){2})"
-                + "(?::[0-9]{1,5})?/proxy/[A-Za-z0-9_-]{4,80}/index\\\\.html(?:[?#].*)?$");
+                "(?i)^https?://(?:10(?:\\.\\d{1,3}){3}"
+                + "|192\\.168(?:\\.\\d{1,3}){2}"
+                + "|172\\.(?:1[6-9]|2[0-9]|3[0-1])(?:\\.\\d{1,3}){2}"
+                + "|169\\.254(?:\\.\\d{1,3}){2})"
+                + "(?::[0-9]{1,5})?/proxy/[A-Za-z0-9_-]{4,80}/index\\.html(?:[?#].*)?$");
         if (endpoint.matcher(candidate).matches()) return true;
         try {
             Uri uri = Uri.parse(candidate);
             String path = uri.getPath() == null ? "" : uri.getPath();
             String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
             boolean privateIpv4 = host.matches(
-                    "^(?:10(?:\\\\.\\\\d{1,3}){3}|192\\\\.168(?:\\\\.\\\\d{1,3}){2}"
-                    + "|172\\\\.(?:1[6-9]|2[0-9]|3[0-1])(?:\\\\.\\\\d{1,3}){2}"
-                    + "|169\\\\.254(?:\\\\.\\\\d{1,3}){2})$");
+                    "^(?:10(?:\\.\\d{1,3}){3}|192\\.168(?:\\.\\d{1,3}){2}"
+                    + "|172\\.(?:1[6-9]|2[0-9]|3[0-1])(?:\\.\\d{1,3}){2}"
+                    + "|169\\.254(?:\\.\\d{1,3}){2})$");
             return isHttpUrl(candidate) && privateIpv4
-                    && path.matches("(?i)^/proxy/[A-Za-z0-9_-]{4,80}/index\\\\.html$");
+                    && path.matches("(?i)^/proxy/[A-Za-z0-9_-]{4,80}/index\\.html$");
         } catch (Exception ignored) {
             return false;
         }
@@ -6437,7 +6437,7 @@ public class MainActivity extends Activity {
             // response-content-disposition query parameter carries the real filename.
             String declaredFilename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
             boolean declaredVideoFile = declaredFilename.matches(
-                    ".*\\\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|ts|m2ts|m3u8|mpd|mp3|m4a|aac|ogg|oga|opus|wav|flac)$");
+                    ".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|ts|m2ts|m3u8|mpd|mp3|m4a|aac|ogg|oga|opus|wav|flac)$");
             if (declaredVideoFile) return true;
             // Social CDNs frequently return signed, extensionless video URLs. Treat
             // only recognizable video endpoints as direct streams; do not re-run
@@ -6751,7 +6751,7 @@ public class MainActivity extends Activity {
         }
 
         java.util.regex.Matcher rawMedia = java.util.regex.Pattern
-                .compile("(?is)(?:https?:\\\\?/\\\\?/|rtsp://)[^\\s'\\\"><]+?\\.(?:mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|ts|m2ts|m3u8|mpd|ism|ismc|mp3|m4a|aac|ogg|oga|opus|wav|flac|wma)(?:[?#][^\\s'\\\"><]*)?")
+                .compile("(?is)(?:https?:\\?/\\?/|rtsp://)[^\\s'\\\"><]+?\\.(?:mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|ts|m2ts|m3u8|mpd|ism|ismc|mp3|m4a|aac|ogg|oga|opus|wav|flac|wma)(?:[?#][^\\s'\\\"><]*)?")
                 .matcher(html);
         while (rawMedia.find()) {
             String candidate = cleanExtractedUrl(rawMedia.group(0));
@@ -13062,8 +13062,8 @@ public class MainActivity extends Activity {
             int dot = name.lastIndexOf('.');
             if (dot > 0) name = name.substring(0, dot);
             name = name.replace('_', ' ').replace('.', ' ').replace('-', ' ');
-            name = name.replaceAll("(?i)\\\\b(480p|720p|1080p|2160p|4k|8k|web[- ]?dl|webrip|bluray|blu[- ]?ray|hdrip|x264|x265|h264|h265|hevc|aac|dts)\\\\b", " ");
-            name = name.replaceAll("\\\\s+", " ").trim();
+            name = name.replaceAll("(?i)\\b(480p|720p|1080p|2160p|4k|8k|web[- ]?dl|webrip|bluray|blu[- ]?ray|hdrip|x264|x265|h264|h265|hevc|aac|dts)\\b", " ");
+            name = name.replaceAll("\\s+", " ").trim();
             if (name.matches("(?i)^(index|master|playlist|video|stream|manifest|segment|file|media)$")) return "";
             return name;
         } catch (Exception e) {
