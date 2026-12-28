@@ -7042,7 +7042,7 @@ public class MainActivity extends Activity {
         // and may incorrectly report it as an unsupported source page.
         final boolean wvcLocalProxyInput = isWvcProxyIndexUrl(pageUrl);
         boolean useCobalt = !wvcLocalProxyInput
-                && settings.getBoolean("receiver_engine_cobalt, true);
+                && settings.getBoolean("receiver_engine_cobalt", true);
         boolean jsonIndexInput = false;
         try {
             String inputPath = new URL(pageUrl).getPath();
