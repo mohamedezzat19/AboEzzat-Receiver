@@ -11873,7 +11873,6 @@ public class MainActivity extends Activity {
                             Log.i(TAG, lastPlayerRendererDiagnostic);
                             if (playbackState == Player.STATE_READY) {
                                 applyPendingDlnaTransportCommand();
-                                maybeAutoSearchArabicSubtitle();
                             }
                             if (playbackState == Player.STATE_BUFFERING && pendingStartupPlayback == null) {
                                 if (playerBufferingProgress != null) {
@@ -12355,10 +12354,11 @@ public class MainActivity extends Activity {
         TrackSelectionParameters.Builder trackBuilder = player.getTrackSelectionParameters().buildUpon();
         trackBuilder.setMaxVideoSize(Integer.MAX_VALUE,
                 maxVideoHeight <= 0 ? Integer.MAX_VALUE : maxVideoHeight);
-        // Prefer Arabic subtitles on every stream and automatically enable an available text track.
+        // Subtitles are opt-in: never select embedded text tracks automatically.
         trackBuilder.setPreferredTextLanguages(new String[] {"ar", "ara", "ar-SA", "ar-EG"});
-        trackBuilder.setSelectTextByDefault(true);
+        trackBuilder.setSelectTextByDefault(false);
         trackBuilder.setSelectUndeterminedTextLanguage(false);
+        trackBuilder.setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true);
         player.setTrackSelectionParameters(trackBuilder.build());
         long seekMs = prefs.getLong("seek_increment_ms", 10000L);
         player.setSeekBackIncrementMs(seekMs);
@@ -12900,15 +12900,7 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    private void maybeAutoSearchArabicSubtitle() {
-        if (player == null || currentPlaybackUrl == null || currentPlaybackUrl.trim().isEmpty()
-                || !currentPlaybackHasVideo || hasSupportedArabicSubtitleTrack()
-                || currentPlaybackUrl.equals(arabicSubtitleAutoAttemptedUrl)) return;
-        String title = guessSubtitleTitle(currentPlaybackUrl);
-        if (title.isEmpty()) return;
-        arabicSubtitleAutoAttemptedUrl = currentPlaybackUrl;
-        searchArabicSubtitle(title, currentPlaybackUrl, true);
-    }
+    // Subtitle search is user-initiated only; playback never performs background searches.
 
     private void searchAndApplyArabicSubtitle() {
         final String videoUrl = currentPlaybackUrl;
@@ -13147,6 +13139,11 @@ public class MainActivity extends Activity {
                 } else {
                     player.setMediaSource(videoSource);
                 }
+                // A downloaded subtitle is enabled only because the user explicitly requested it.
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                        .setSelectTextByDefault(true)
+                        .build());
                 player.prepare();
                 player.seekTo(position);
                 if (wasPlaying) player.play();
