@@ -6837,6 +6837,33 @@ public class MainActivity extends Activity {
      * working native YouTube share route. The original page URL is retained only
      * for the SmartTube fallback if direct extraction fails.
      */
+    /** Read only the current app WebView's YouTube cookies for authenticated extraction. */
+    private String getYouTubeBrowserCookies(String pageUrl) {
+        try {
+            CookieManager manager = CookieManager.getInstance();
+            java.util.LinkedHashSet<String> parts = new java.util.LinkedHashSet<>();
+            String youtubeCookies = manager.getCookie("https://www.youtube.com/");
+            if (youtubeCookies != null && !youtubeCookies.trim().isEmpty()) {
+                for (String part : youtubeCookies.split(";")) {
+                    if (part != null && !part.trim().isEmpty()) parts.add(part.trim());
+                }
+            }
+            if (pageUrl != null && isYouTubeUrl(pageUrl)) {
+                String pageCookies = manager.getCookie(pageUrl);
+                if (pageCookies != null && !pageCookies.trim().isEmpty()) {
+                    for (String part : pageCookies.split(";")) {
+                        if (part != null && !part.trim().isEmpty()) parts.add(part.trim());
+                    }
+                }
+            }
+            String joined = android.text.TextUtils.join("; ", parts);
+            if (joined.length() > 8192 || joined.contains("\\r") || joined.contains("\\n")) return null;
+            return joined.isEmpty() ? null : joined;
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
     private void extractYouTubeOnReceiver(String pageUrl) {
         final int generation = ++extractionGeneration;
         currentPlaybackFallbackUrl = pageUrl;
@@ -6852,8 +6879,10 @@ public class MainActivity extends Activity {
             }
         });
 
+        final String browserCookies = getYouTubeBrowserCookies(pageUrl);
         YoutubeDirectExtractor.extract(pageUrl,
                 getPlayerSettingsPrefs().getInt("max_video_height", 0),
+                browserCookies,
                 new YoutubeDirectExtractor.Callback() {
             @Override
             public void onSuccess(String videoUrl, String audioUrl, String title, String quality) {
@@ -9231,8 +9260,10 @@ public class MainActivity extends Activity {
         // googlevideo URL (HTTP 403) or no media URL at all.
         if (isYouTubeUrl(pageUrl)) {
             Toast.makeText(this, "جاري استخراج رابط YouTube حديث...", Toast.LENGTH_SHORT).show();
+            final String browserCookies = getYouTubeBrowserCookies(pageUrl);
             YoutubeDirectExtractor.extract(pageUrl,
                     getPlayerSettingsPrefs().getInt("max_video_height", 0),
+                    browserCookies,
                     new YoutubeDirectExtractor.Callback() {
                 @Override public void onSuccess(String videoUrl, String audioUrl,
                                                 String title, String quality) {
