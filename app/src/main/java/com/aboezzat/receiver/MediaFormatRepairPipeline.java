@@ -17,8 +17,8 @@ import java.util.Map;
 /**
  * Targeted compatibility transcode for finite, direct video files only.
  * Adaptive/live playlists are deliberately excluded by the caller.
- * Embedded text tracks are converted to MP4 timed-text; they remain disabled
- * in the player until the viewer explicitly selects them.
+ * Embedded text tracks are converted to MP4 timed-text and remain disabled
+ * until the viewer explicitly selects them.
  */
 final class MediaFormatRepairPipeline {
     interface Listener {
@@ -77,8 +77,7 @@ final class MediaFormatRepairPipeline {
         args.add("0:a:0?");
         args.add("-map");
         args.add("0:s?");
-        args.add("-sn");
-        // Re-encode only when Media3 has reported an unsupported container/decoder.
+        // Re-encode only after Media3 reports an unsupported container/decoder.
         args.add("-c:v");
         args.add("libx264");
         args.add("-preset");
@@ -105,7 +104,7 @@ final class MediaFormatRepairPipeline {
                     if (log == null || log.getMessage() == null) return;
                     String message = log.getMessage().replaceAll("https?://\\S+", "[URL]");
                     if (message.length() > 300) message = message.substring(0, 300);
-                    logTail = (logTail + "\\n" + message);
+                    logTail = logTail + "\n" + message;
                     if (logTail.length() > 3000) logTail = logTail.substring(logTail.length() - 3000);
                 },
                 null
@@ -122,16 +121,16 @@ final class MediaFormatRepairPipeline {
             String name = entry.getKey();
             String value = entry.getValue();
             if (name == null || value == null || value.isEmpty()
-                    || name.indexOf('\\r') >= 0 || name.indexOf('\\n') >= 0
-                    || value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0
+                    || name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0
+                    || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0
                     || value.length() > 8192) continue;
             if ("host".equalsIgnoreCase(name) || "content-length".equalsIgnoreCase(name)
                     || "connection".equalsIgnoreCase(name) || "range".equalsIgnoreCase(name)) continue;
             hasUserAgent |= "user-agent".equalsIgnoreCase(name);
-            result.append(name).append(": ").append(value).append("\\r\\n");
+            result.append(name).append(": ").append(value).append("\r\n");
         }
         if (!hasUserAgent) {
-            result.append("User-Agent: Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36\\r\\n");
+            result.append("User-Agent: Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36\r\n");
         }
         return result.toString();
     }
