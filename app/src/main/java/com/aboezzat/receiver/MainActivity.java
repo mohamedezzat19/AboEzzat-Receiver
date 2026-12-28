@@ -7533,13 +7533,12 @@ public class MainActivity extends Activity {
     private void showExtractionFailureFallback(String pageUrl) {
         String extractionFailure = playbackStatusMessage == null
                 ? "تعذر استخراج رابط مباشر" : playbackStatusMessage;
-        boolean youtubePage = isYouTubeUrl(pageUrl);
 
-        // Keep YouTube playback inside Receiver when direct NewPipe extraction is
-        // rejected (LOGIN_REQUIRED / bot checks / transient extractor changes).
-        // The existing TV WebView capture engine observes the actual media
-        // requests and hands a captured stream to the native Media3 player.
-        if (youtubePage) {
+        // Generic IPTV/player pages (including Drama Live share links) often
+        // expose the actual HLS/DASH URL only after their JavaScript player starts.
+        // Do not hand the HTML page to Media3 or immediately abandon it to VLC:
+        // load it in the embedded browser and capture its real media requests.
+        if (pageUrl != null && isHttpUrl(pageUrl)) {
             sharedBrowserCaptureMode = true;
             fallbackStreamCaptured = false;
             synchronized (sharedBrowserCaptureLock) {
@@ -7547,26 +7546,24 @@ public class MainActivity extends Activity {
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
             pendingBrowserUrl = pageUrl;
-            playbackStatusMessage = "تعذر الاستخراج المباشر؛ جاري فتح YouTube داخل الريسيفر لالتقاط مسار التشغيل وتشغيله بالمشغل الداخلي.";
-            extractionStatus = "youtube_webview_capture_fallback";
+            playbackStatusMessage = "تعذر استخراج رابط مباشر؛ جاري فتح مشغل المصدر داخل الريسيفر والتقاط رابط الفيديو تلقائيًا.";
+            extractionStatus = "webview_media_capture_fallback";
             persistExtractionState();
-            recordReceiverFailure("استخراج YouTube - تحويل للمسار الداخلي", pageUrl, "",
-                    extractionFailure);
+            recordReceiverFailure("استخراج الرابط - تحويل لمتصفح الالتقاط",
+                    pageUrl, "", extractionFailure);
             openTvBrowser();
             Toast.makeText(this,
-                    "جاري فتح YouTube داخل الريسيفر لالتقاط الفيديو وتشغيله بالمشغل الداخلي.",
+                    "جاري فتح صفحة المصدر والتقاط رابط الفيديو لتشغيله داخليًا…",
                     Toast.LENGTH_LONG).show();
             return;
         }
 
-        playbackStatusMessage = "تعذر استخراج رابط مباشر؛ جاري تحويل الرابط الأصلي إلى VLC.";
-        if (pageUrl != null && pageUrl.toLowerCase(Locale.ROOT).contains(".json")
-                && lastJsonIndexDiagnostic != null && !lastJsonIndexDiagnostic.isEmpty()) {
-            playbackStatusMessage += "\nتشخيص JSON: " + lastJsonIndexDiagnostic;
-        }
+        playbackStatusMessage = "تعذر استخراج رابط مباشر من المصدر.";
         persistExtractionState();
         recordReceiverFailure("استخراج الرابط", pageUrl, "", extractionFailure);
-        launchExternalVlcFallback(pageUrl);
+        if (isHttpUrl(pageUrl)) {
+            launchExternalVlcFallback(pageUrl);
+        }
     }
 
     /**
