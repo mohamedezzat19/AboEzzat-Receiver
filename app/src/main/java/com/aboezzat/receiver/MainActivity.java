@@ -433,6 +433,8 @@ public class MainActivity extends Activity {
     private SharedPreferences playbackPrefs;
     private String currentPlaybackUrl = "";
     private String currentPlaybackFallbackUrl = "";
+    // A failed temporary CDN URL may be refreshed once from its original page.
+    private boolean sourcePageRetryAttempted = false;
     private boolean smartTubeFallbackAttempted = false;
     private final Handler sleepTimerHandler = new Handler(Looper.getMainLooper());
     private Runnable sleepTimerRunnable;
@@ -10226,6 +10228,7 @@ public class MainActivity extends Activity {
         String originalAudioUrl = audioUrl;
         originalIncomingMediaUrl = sourceUrl != null && !sourceUrl.trim().isEmpty()
                 ? sourceUrl : (mediaUrl == null ? (audioUrl == null ? "" : audioUrl) : mediaUrl);
+        sourcePageRetryAttempted = false;
         currentPlaybackFallbackUrl = isYouTubeUrl(sourceUrl) ? sourceUrl
                 : (isYouTubeUrl(mediaUrl) ? mediaUrl : "");
         boolean hasMedia = mediaUrl != null && !mediaUrl.trim().isEmpty();
@@ -11724,6 +11727,23 @@ public class MainActivity extends Activity {
                                     currentPlaybackAudioUrl = failedAudio;
                                     Log.w(TAG, "Video-only retry after separate audio failure could not start.", retryError);
                                 }
+                            }
+                            // Signed media URLs can expire between capture and playback.
+                            // If Cast supplied the original page, retry its extractors once
+                            // instead of leaving the Receiver on a dead CDN URL.
+                            String sourcePageForRetry = originalIncomingMediaUrl == null
+                                    ? "" : originalIncomingMediaUrl.trim();
+                            if (!sourcePageRetryAttempted && isHttpUrl(sourcePageForRetry)
+                                    && !sourcePageForRetry.equalsIgnoreCase(currentPlaybackUrl)
+                                    && !isYouTubeUrl(sourcePageForRetry)
+                                    && !isTikTokSourcePageUrl(sourcePageForRetry)
+                                    && !isDirectStreamUrl(sourcePageForRetry)) {
+                                sourcePageRetryAttempted = true;
+                                Log.w(TAG, "Direct playback failed; retrying extraction from original source page once.");
+                                playbackStatusMessage = "انتهت صلاحية رابط الفيديو؛ جاري تحديثه من الصفحة الأصلية…";
+                                persistExtractionState();
+                                resolveSharedVideoToStream(sourcePageForRetry);
+                                return;
                             }
                             if (isTikTokLiveCdnVideoUrl(currentPlaybackUrl)
                                     && currentPlaybackUrl.toLowerCase(Locale.ROOT).contains(".flv")) {
