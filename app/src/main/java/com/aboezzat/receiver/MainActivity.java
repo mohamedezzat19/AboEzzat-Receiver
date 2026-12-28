@@ -13080,6 +13080,14 @@ public class MainActivity extends Activity {
                 connection.setRequestProperty("Accept", "application/json");
                 connection.setRequestProperty("User-Agent", "AboEzzat Receiver Android");
                 int status = connection.getResponseCode();
+                if (status == 429) {
+                    errorMessage = "وصل البحث للحد المجاني اليومي لمزوّد الترجمة (10 طلبات للضيف). جرّب بعد إعادة ضبط الحد اليومي.";
+                    throw new java.io.IOException("Subtitle provider daily guest limit reached");
+                }
+                if (status == 401 || status == 403) {
+                    errorMessage = "مزوّد الترجمة رفض الطلب. قد تحتاج الخدمة إلى مفتاح API أو أن الوصول غير متاح حاليًا.";
+                    throw new java.io.IOException("Subtitle provider authorization failed: " + status);
+                }
                 if (status < 200 || status >= 300) {
                     throw new java.io.IOException("Subtitle search HTTP " + status);
                 }
