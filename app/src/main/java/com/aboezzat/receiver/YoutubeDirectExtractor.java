@@ -62,6 +62,7 @@ public final class YoutubeDirectExtractor {
     private static volatile String streamRequestUserAgent = STREAM_USER_AGENT;
     // Scoped to the current extraction worker; never shared between concurrent videos.
     private static final ThreadLocal<String> REQUEST_COOKIES = new ThreadLocal<>();
+    private static final ThreadLocal<String> REQUEST_USER_AGENT = new ThreadLocal<>();
 
     private YoutubeDirectExtractor() {}
 
@@ -98,6 +99,13 @@ public final class YoutubeDirectExtractor {
                 } else {
                     builder.get();
                 }
+                String browserUserAgent = REQUEST_USER_AGENT.get();
+                if (browserUserAgent != null && !browserUserAgent.trim().isEmpty()
+                        && browserUserAgent.length() <= 512
+                        && !browserUserAgent.contains("\r") && !browserUserAgent.contains("\n")) {
+                    builder.header("User-Agent", browserUserAgent.trim());
+                    streamRequestUserAgent = browserUserAgent.trim();
+                }
                 String browserCookies = REQUEST_COOKIES.get();
                 String requestHost = Uri.parse(request.url()).getHost();
                 if (browserCookies != null && requestHost != null
@@ -128,6 +136,12 @@ public final class YoutubeDirectExtractor {
     /** Extract with the authenticated cookie context from the app's own YouTube WebView. */
     public static void extract(String pageUrl, int maxVideoHeight, String browserCookies,
                                Callback callback) {
+        extract(pageUrl, maxVideoHeight, browserCookies, null, callback);
+    }
+
+    /** Extract with the authenticated browser session and its matching User-Agent. */
+    public static void extract(String pageUrl, int maxVideoHeight, String browserCookies,
+                               String browserUserAgent, Callback callback) {
         if (callback == null) return;
         WORKER.execute(() -> {
             try {
@@ -135,6 +149,11 @@ public final class YoutubeDirectExtractor {
                         && browserCookies.length() <= 8192
                         && !browserCookies.contains("\r") && !browserCookies.contains("\n")) {
                     REQUEST_COOKIES.set(browserCookies);
+                }
+                if (browserUserAgent != null && !browserUserAgent.trim().isEmpty()
+                        && browserUserAgent.length() <= 512
+                        && !browserUserAgent.contains("\r") && !browserUserAgent.contains("\n")) {
+                    REQUEST_USER_AGENT.set(browserUserAgent.trim());
                 }
                 String canonicalPageUrl = normalizeYouTubePageUrl(pageUrl);
                 if (canonicalPageUrl == null) {
@@ -223,6 +242,7 @@ public final class YoutubeDirectExtractor {
                         () -> callback.onError(reason));
             } finally {
                 REQUEST_COOKIES.remove();
+                REQUEST_USER_AGENT.remove();
             }
         });
     }
