@@ -6888,7 +6888,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void extractYouTubeOnReceiver(String pageUrl) {
+    private void extractYouTubeOnReceiver(String pageUrl, java.util.Map<String, String> incomingHeaders) {
         final int generation = ++extractionGeneration;
         currentPlaybackFallbackUrl = pageUrl;
         smartTubeFallbackAttempted = false;
@@ -6903,7 +6903,23 @@ public class MainActivity extends Activity {
             }
         });
 
-        final String browserCookies = getYouTubeBrowserCookies(pageUrl);
+        // Prefer the authenticated browser session explicitly supplied by Cast.
+        // Fall back to this app's own WebView cookies only when Cast supplied none.
+        String browserCookies = null;
+        if (incomingHeaders != null) {
+            for (java.util.Map.Entry<String, String> entry : incomingHeaders.entrySet()) {
+                if (entry.getKey() != null && "cookie".equalsIgnoreCase(entry.getKey())) {
+                    String candidate = entry.getValue();
+                    if (candidate != null && !candidate.trim().isEmpty()
+                            && candidate.length() <= 8192
+                            && !candidate.contains("\r") && !candidate.contains("\n")) {
+                        browserCookies = candidate;
+                    }
+                    break;
+                }
+            }
+        }
+        if (browserCookies == null) browserCookies = getYouTubeBrowserCookies(pageUrl);
         YoutubeDirectExtractor.extract(pageUrl,
                 getPlayerSettingsPrefs().getInt("max_video_height", 0),
                 browserCookies,
@@ -10236,7 +10252,7 @@ public class MainActivity extends Activity {
         if (hasMedia && !isImageUrl(mediaUrl) && !isDirectStreamUrl(mediaUrl)
                 && !isPhoneLocalMediaUrl(mediaUrl) && !hasAudio
                 && (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://"))) {
-            if (isYouTubeUrl(mediaUrl)) extractYouTubeOnReceiver(mediaUrl);
+            if (isYouTubeUrl(mediaUrl)) extractYouTubeOnReceiver(mediaUrl, headers);
             else resolveSharedVideoToStream(mediaUrl);
             return;
         }
