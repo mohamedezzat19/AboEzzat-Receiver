@@ -60,6 +60,8 @@ public final class YoutubeDirectExtractor {
             .callTimeout(90, TimeUnit.SECONDS).build();
     private static volatile boolean initialized;
     private static volatile String streamRequestUserAgent = STREAM_USER_AGENT;
+    // Scoped to the current extraction worker; never shared between concurrent videos.
+    private static final ThreadLocal<String> REQUEST_COOKIES = new ThreadLocal<>();
 
     private YoutubeDirectExtractor() {}
 
@@ -96,6 +98,13 @@ public final class YoutubeDirectExtractor {
                 } else {
                     builder.get();
                 }
+                String browserCookies = REQUEST_COOKIES.get();
+                String requestHost = Uri.parse(request.url()).getHost();
+                if (browserCookies != null && requestHost != null
+                        && (requestHost.equalsIgnoreCase("youtube.com")
+                        || requestHost.toLowerCase(Locale.ROOT).endsWith(".youtube.com"))) {
+                    builder.header("Cookie", browserCookies);
+                }
                 try (okhttp3.Response response = HTTP.newCall(builder.build()).execute()) {
                     String body = response.body() == null ? "" : response.body().string();
                     return new org.schabi.newpipe.extractor.downloader.Response(
@@ -113,9 +122,20 @@ public final class YoutubeDirectExtractor {
 
     /** Extract using the user's maximum video-height preference; zero means Auto. */
     public static void extract(String pageUrl, int maxVideoHeight, Callback callback) {
+        extract(pageUrl, maxVideoHeight, null, callback);
+    }
+
+    /** Extract with the authenticated cookie context from the app's own YouTube WebView. */
+    public static void extract(String pageUrl, int maxVideoHeight, String browserCookies,
+                               Callback callback) {
         if (callback == null) return;
         WORKER.execute(() -> {
             try {
+                if (browserCookies != null && !browserCookies.trim().isEmpty()
+                        && browserCookies.length() <= 8192
+                        && !browserCookies.contains("\\r") && !browserCookies.contains("\\n")) {
+                    REQUEST_COOKIES.set(browserCookies);
+                }
                 String canonicalPageUrl = normalizeYouTubePageUrl(pageUrl);
                 if (canonicalPageUrl == null) {
                     throw new IOException("الرابط المرسل من YouTube ليس صفحة فيديو؛ تم استلام رابط إحصائيات أو رابط غير صالح");
@@ -201,6 +221,8 @@ public final class YoutubeDirectExtractor {
                         ? "تعذر استخراج رابط مباشر" : message;
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(
                         () -> callback.onError(reason));
+            } finally {
+                REQUEST_COOKIES.remove();
             }
         });
     }
