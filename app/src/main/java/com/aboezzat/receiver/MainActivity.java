@@ -6920,9 +6920,24 @@ public class MainActivity extends Activity {
             }
         }
         if (browserCookies == null) browserCookies = getYouTubeBrowserCookies(pageUrl);
+        String browserUserAgent = null;
+        if (incomingHeaders != null) {
+            for (java.util.Map.Entry<String, String> entry : incomingHeaders.entrySet()) {
+                if (entry.getKey() != null && "user-agent".equalsIgnoreCase(entry.getKey())) {
+                    String candidate = entry.getValue();
+                    if (candidate != null && !candidate.trim().isEmpty()
+                            && candidate.length() <= 512
+                            && !candidate.contains("\r") && !candidate.contains("\n")) {
+                        browserUserAgent = candidate.trim();
+                    }
+                    break;
+                }
+            }
+        }
         YoutubeDirectExtractor.extract(pageUrl,
                 getPlayerSettingsPrefs().getInt("max_video_height", 0),
                 browserCookies,
+                browserUserAgent,
                 new YoutubeDirectExtractor.Callback() {
             @Override
             public void onSuccess(String videoUrl, String audioUrl, String title, String quality) {
