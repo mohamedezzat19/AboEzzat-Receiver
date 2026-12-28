@@ -39,3 +39,10 @@ A cloud command must be authenticated and scoped to the signed-in owner's device
 - CI Android build and test run.
 - Device tests on Android TV/Fire TV, including background state and reboot/network-loss recovery.
 - Do not call cloud control complete until project configuration and end-to-end device tests pass.
+
+
+## Receiver build 1148 release note
+
+- Route supported service-page URLs to the NewPipe direct extractor before generic page fallback.
+- Restrict the social extraction pipeline to recognized social-video URLs; direct media URLs continue to the player without page extraction.
+- The diagnostics page selects the latest three reports by default, supports deselection, and provides one bulk-copy action while retaining per-report copy.
