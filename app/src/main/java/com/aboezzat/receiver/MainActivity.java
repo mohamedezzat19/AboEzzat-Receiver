@@ -10169,6 +10169,10 @@ public class MainActivity extends Activity {
 
     private void queueIncomingMedia(String mediaUrl, String audioUrl,
                                     java.util.Map<String, String> headers, String sourceUrl) {
+        MediaFormatRepairPipeline oldRepair = mediaFormatRepairPipeline;
+        mediaFormatRepairPipeline = null;
+        if (oldRepair != null) oldRepair.stop();
+        mediaFormatRepairAttemptedUrl = "";
         mediaUrl = normalizeIncomingHttpUrl(mediaUrl);
         audioUrl = normalizeIncomingHttpUrl(audioUrl);
         sourceUrl = normalizeIncomingHttpUrl(sourceUrl);
@@ -14817,6 +14821,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        MediaFormatRepairPipeline activeRepair = mediaFormatRepairPipeline;
+        mediaFormatRepairPipeline = null;
+        if (activeRepair != null) activeRepair.stop();
         // Stop image-session callbacks before the Activity and its views are destroyed.
         // Otherwise an active slideshow can keep reposting itself against a dead Activity.
         imageLoadGeneration++;
