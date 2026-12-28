@@ -11735,14 +11735,22 @@ public class MainActivity extends Activity {
                                     ? "" : originalIncomingMediaUrl.trim();
                             if (!sourcePageRetryAttempted && isHttpUrl(sourcePageForRetry)
                                     && !sourcePageForRetry.equalsIgnoreCase(currentPlaybackUrl)
-                                    && !isYouTubeUrl(sourcePageForRetry)
                                     && !isTikTokSourcePageUrl(sourcePageForRetry)
                                     && !isDirectStreamUrl(sourcePageForRetry)) {
                                 sourcePageRetryAttempted = true;
                                 Log.w(TAG, "Direct playback failed; retrying extraction from original source page once.");
                                 playbackStatusMessage = "انتهت صلاحية رابط الفيديو؛ جاري تحديثه من الصفحة الأصلية…";
                                 persistExtractionState();
-                                resolveSharedVideoToStream(sourcePageForRetry);
+                                // YouTube CDN URLs are short-lived and can return HTTP 403
+                                // even when the original watch page and authenticated session
+                                // are still valid. Re-run the dedicated YouTube extractor with
+                                // the same incoming headers/cookie context instead of sending
+                                // the watch page to the generic HTML resolver.
+                                if (isYouTubeUrl(sourcePageForRetry)) {
+                                    extractYouTubeOnReceiver(sourcePageForRetry, currentPlaybackHeaders);
+                                } else {
+                                    resolveSharedVideoToStream(sourcePageForRetry);
+                                }
                                 return;
                             }
                             if (isTikTokLiveCdnVideoUrl(currentPlaybackUrl)
