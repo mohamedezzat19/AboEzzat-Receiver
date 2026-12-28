@@ -351,6 +351,8 @@ public class MainActivity extends Activity {
     private ExoPlayer player;
     private volatile int pendingRemoteMaxVideoHeight = 0;
     private volatile TikTokFfmpegHlsPipeline tikTokFfmpegHlsPipeline;
+    private volatile MediaFormatRepairPipeline mediaFormatRepairPipeline;
+    private volatile String mediaFormatRepairAttemptedUrl = "";
     private volatile long tikTokFfmpegPlaybackAttemptToken = 0L;
     private volatile boolean tikTokFfmpegPlaybackStarted = false;
     private volatile boolean tikTokFfmpegFailureRecorded = false;
@@ -11735,6 +11737,9 @@ public class MainActivity extends Activity {
                                     Log.w(TAG, "BehindLiveWindow live-edge recovery failed.", recoveryError);
                                 }
                             }
+                            if (startMediaFormatRepairAfterUnsupportedFormat(error)) {
+                                return;
+                            }
                             if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT
                                     && player != null) {
                                 long duration = player.getDuration();
@@ -12211,6 +12216,97 @@ public class MainActivity extends Activity {
                 audioArtworkView.clearColorFilter();
                 audioArtworkView.setImageBitmap(cover);
             }
+        }
+    }
+
+    private boolean startMediaFormatRepairAfterUnsupportedFormat(
+            androidx.media3.common.PlaybackException error) {
+        if (error == null || player == null || currentPlaybackUrl == null) return false;
+        boolean unsupported = error.errorCode
+                == androidx.media3.common.PlaybackException.ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED
+                || error.errorCode
+                == androidx.media3.common.PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED;
+        if (!unsupported) return false;
+        final String sourceUrl = currentPlaybackUrl.trim();
+        if (sourceUrl.isEmpty() || !isHttpUrl(sourceUrl) || !isDirectFileForFormatRepair(sourceUrl)
+                || isHlsMediaUrl(sourceUrl) || isDashManifestUrl(sourceUrl)
+                || isWvcProxyIndexUrl(sourceUrl) || sourceUrl.equals(mediaFormatRepairAttemptedUrl)) {
+            return false;
+        }
+        mediaFormatRepairAttemptedUrl = sourceUrl;
+        MediaFormatRepairPipeline previous = mediaFormatRepairPipeline;
+        if (previous != null) previous.stop();
+        extractionStatus = "format_repair";
+        playbackStatusMessage = "الصيغة غير مدعومة؛ جاري تجهيز نسخة MP4 متوافقة…";
+        if (playerBufferingText != null) playerBufferingText.setText("جاري تحويل الصيغة إلى MP4…");
+        setPlayerBufferingVisible(true);
+        persistExtractionState();
+        final MediaFormatRepairPipeline pipeline = new MediaFormatRepairPipeline(
+                this, sourceUrl, currentPlaybackHeaders, new MediaFormatRepairPipeline.Listener() {
+            @Override public void onSuccess(File output) {
+                if (!sourceUrl.equals(mediaFormatRepairAttemptedUrl)
+                        || !sourceUrl.equals(currentPlaybackUrl) || player == null) {
+                    try { output.delete(); } catch (Exception ignored) { }
+                    return;
+                }
+                try {
+                    synchronized (playerLock) {
+                        String repairedUrl = Uri.fromFile(output).toString();
+                        currentPlaybackUrl = repairedUrl;
+                        currentPlaybackAudioUrl = "";
+                        currentPlaybackAudioFallbackAttempted = false;
+                        player.setMediaItem(createPlaybackMediaItem(repairedUrl));
+                        player.prepare();
+                        player.play();
+                    }
+                    extractionStatus = "format_repaired";
+                    playbackStatusMessage = "تم تجهيز MP4 متوافق؛ الترجمة غير مفعّلة تلقائيًا.";
+                    setPlayerBufferingVisible(false);
+                    persistExtractionState();
+                    Toast.makeText(MainActivity.this, "تم إصلاح صيغة الفيديو وتشغيل MP4 متوافق",
+                            Toast.LENGTH_LONG).show();
+                } catch (Exception startError) {
+                    extractionStatus = "error";
+                    playbackStatusMessage = "تم تحويل الفيديو لكن تعذّر بدء تشغيل النسخة المتوافقة.";
+                    setPlayerBufferingVisible(false);
+                    recordReceiverFailure("إعادة تشغيل الفيديو بعد تحويل الصيغة",
+                            originalIncomingMediaUrl, Uri.fromFile(output).toString(),
+                            startError.getClass().getSimpleName());
+                    persistExtractionState();
+                }
+            }
+
+            @Override public void onFailure(String diagnostic) {
+                if (!sourceUrl.equals(currentPlaybackUrl)) return;
+                extractionStatus = "error";
+                playbackStatusMessage = "تعذّر تحويل الصيغة؛ لم يتم تغيير الملف الأصلي.";
+                setPlayerBufferingVisible(false);
+                recordReceiverFailure("تحويل صيغة الفيديو", originalIncomingMediaUrl,
+                        sourceUrl, diagnostic);
+                persistExtractionState();
+            }
+        });
+        mediaFormatRepairPipeline = pipeline;
+        try {
+            pipeline.start();
+            return true;
+        } catch (Exception startError) {
+            mediaFormatRepairPipeline = null;
+            setPlayerBufferingVisible(false);
+            Log.w(TAG, "Could not start media format repair.", startError);
+            return false;
+        }
+    }
+
+    private boolean isDirectFileForFormatRepair(String value) {
+        try {
+            Uri uri = Uri.parse(value);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
+            String candidate = filename.isEmpty() ? path : filename;
+            return candidate.matches(".*\\.(mp4|m4v|mkv|webm|mov|avi|flv|3gp|ogv|wmv)$");
+        } catch (Exception ignored) {
+            return false;
         }
     }
 
@@ -12935,6 +13031,10 @@ public class MainActivity extends Activity {
 
     private String guessSubtitleTitle(String mediaUrl) {
         try {
+            if (mediaUrl != null && mediaUrl.startsWith("file:")
+                    && isHttpUrl(originalIncomingMediaUrl)) {
+                mediaUrl = originalIncomingMediaUrl;
+            }
             String name = getUrlDeclaredFilename(mediaUrl);
             if (name.isEmpty()) {
                 android.net.Uri uri = android.net.Uri.parse(mediaUrl);
