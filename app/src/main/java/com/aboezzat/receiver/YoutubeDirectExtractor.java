@@ -133,7 +133,7 @@ public final class YoutubeDirectExtractor {
             try {
                 if (browserCookies != null && !browserCookies.trim().isEmpty()
                         && browserCookies.length() <= 8192
-                        && !browserCookies.contains("\\r") && !browserCookies.contains("\\n")) {
+                        && !browserCookies.contains("\r") && !browserCookies.contains("\n")) {
                     REQUEST_COOKIES.set(browserCookies);
                 }
                 String canonicalPageUrl = normalizeYouTubePageUrl(pageUrl);
