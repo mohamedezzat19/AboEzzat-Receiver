@@ -44,6 +44,10 @@ public final class DlnaMediaRenderer {
     private Thread httpThread;
     private Thread ssdpThread;
     private final ExecutorService clients = Executors.newFixedThreadPool(3);
+    // SSDP sends are always serialized off the Android main thread. This avoids
+    // NetworkOnMainThreadException during start/stop and prevents concurrent
+    // multicast/unicast NOTIFY packets from racing on the shared socket.
+    private final ExecutorService ssdpAnnouncements = Executors.newSingleThreadExecutor();
     private final ScheduledExecutorService maintenance = Executors.newSingleThreadScheduledExecutor();
     private final Map<String, EventSubscription> subscriptions = new ConcurrentHashMap<>();
     private static final class EventSubscription {
@@ -298,6 +302,14 @@ public final class DlnaMediaRenderer {
     }
 
     private void announce(String nts) {
+        try {
+            ssdpAnnouncements.execute(() -> announceOnWorker(nts));
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            Log.d(TAG, "Ignoring SSDP announcement after renderer shutdown: " + nts);
+        }
+    }
+
+    private void announceOnWorker(String nts) {
         MulticastSocket socket = ssdpSocket;
         if (socket == null || socket.isClosed()) return;
         try {
@@ -1111,12 +1123,23 @@ public final class DlnaMediaRenderer {
     public synchronized void stop() {
         if (!running) return;
         running = false;
-        announce("ssdp:byebye");
-        try { if (ssdpSocket != null) ssdpSocket.close(); } catch (Exception ignored) {}
+        // Queue byebye before closing the shared socket. All packet I/O and lock
+        // release remain on the SSDP worker, never on the UI/main thread.
+        try {
+            ssdpAnnouncements.execute(() -> {
+                announceOnWorker("ssdp:byebye");
+                try { if (ssdpSocket != null) ssdpSocket.close(); } catch (Exception ignored) {}
+                try { if (ssdpMulticastLock != null && ssdpMulticastLock.isHeld()) ssdpMulticastLock.release(); } catch (Exception ignored) {}
+                ssdpMulticastLock = null;
+                if (ssdpThread != null) ssdpThread.interrupt();
+                ssdpAnnouncements.shutdown();
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            try { if (ssdpSocket != null) ssdpSocket.close(); } catch (Exception ignored) {}
+            try { if (ssdpMulticastLock != null && ssdpMulticastLock.isHeld()) ssdpMulticastLock.release(); } catch (Exception ignored) {}
+            ssdpMulticastLock = null;
+        }
         try { if (httpServer != null) httpServer.close(); } catch (Exception ignored) {}
-        try { if (ssdpMulticastLock != null && ssdpMulticastLock.isHeld()) ssdpMulticastLock.release(); } catch (Exception ignored) {}
-        ssdpMulticastLock = null;
-        if (ssdpThread != null) ssdpThread.interrupt();
         if (httpThread != null) httpThread.interrupt();
         subscriptions.clear();
         maintenance.shutdownNow();
