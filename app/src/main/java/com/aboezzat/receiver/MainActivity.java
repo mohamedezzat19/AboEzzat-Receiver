@@ -7029,9 +7029,19 @@ public class MainActivity extends Activity {
             showExtractionFailureFallback(pageUrl);
             return;
         }
-        // index.html is not proof of an HLS manifest. Probe the response body
-        // and parse HTML/linked JSON first; only a confirmed #EXTM3U body may
-        // bypass extraction and be handed to Media3 as HLS.
+        // Restore the pre-Dec-21 fast path for known live-provider playlist
+        // endpoints. WVC local proxy index pages are explicitly excluded: they
+        // are HTML bridge shells and must go through the dedicated proxy parser.
+        if (isKnownHtmlHlsPlaylistUrl(pageUrl) && !isWvcProxyIndexUrl(pageUrl)) {
+            extractionInProgress = false;
+            extractionStatus = "known_html_hls_direct";
+            playbackStatusMessage = "تم التعرف على رابط HLS مباشر";
+            persistExtractionState();
+            playContent(pageUrl, null);
+            return;
+        }
+        // Other index.html pages are not proof of HLS. Probe their response body
+        // and parse HTML/linked JSON before handing them to Media3.
         final int generation = ++extractionGeneration;
         lastJsonIndexDiagnostic = "";
         android.content.SharedPreferences settings =
@@ -12092,7 +12102,11 @@ public class MainActivity extends Activity {
                     || lowerUrl.contains(".ism/manifest") || lowerUrl.contains("format=smoothstreaming");
 
             boolean bodyConfirmedHls = detectedHlsManifestUrls.contains(url);
-            if (hlsManifest || bodyConfirmedHls) {
+            // Keep compatibility with the legacy live-provider route shape,
+            // but never apply it to a WVC local proxy shell.
+            boolean knownHtmlHlsRoute = isKnownHtmlHlsPlaylistUrl(url)
+                    && !isWvcProxyIndexUrl(url);
+            if (hlsManifest || bodyConfirmedHls || knownHtmlHlsRoute) {
                 builder.setMimeType(MimeTypes.APPLICATION_M3U8);
                 Log.i(TAG, "Treating URL as an HLS playlist");
             } else if (dashManifest) {
