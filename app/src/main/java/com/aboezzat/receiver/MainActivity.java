@@ -7036,17 +7036,25 @@ public class MainActivity extends Activity {
         lastJsonIndexDiagnostic = "";
         android.content.SharedPreferences settings =
                 getSharedPreferences("receiver_settings", MODE_PRIVATE);
-        boolean useCobalt = settings.getBoolean("receiver_engine_cobalt", true);
+        // WVC /proxy/.../index.html is a local HTML bridge, not a public
+        // media URL. Resolve it with the bounded HTML/linked-JSON parser only;
+        // remote Cobalt and social extractors cannot understand this local shell
+        // and may incorrectly report it as an unsupported source page.
+        final boolean wvcLocalProxyInput = isWvcProxyIndexUrl(pageUrl);
+        boolean useCobalt = !wvcLocalProxyInput
+                && settings.getBoolean("receiver_engine_cobalt, true);
         boolean jsonIndexInput = false;
         try {
             String inputPath = new URL(pageUrl).getPath();
             jsonIndexInput = inputPath != null
                     && inputPath.toLowerCase(Locale.ROOT).endsWith(".json");
         } catch (Exception ignored) { }
-        // A direct JSON index is not an ordinary page. Always run the structural
-        // page/JSON parser for it, even if the user disabled generic page extraction.
-        boolean usePage = settings.getBoolean("receiver_engine_page", true) || jsonIndexInput;
-        boolean useSocial = settings.getBoolean("receiver_engine_social", true);
+        // A direct JSON index and a WVC local proxy shell must use the
+        // structural page parser even if generic page extraction is disabled.
+        boolean usePage = settings.getBoolean("receiver_engine_page", true)
+                || jsonIndexInput || wvcLocalProxyInput;
+        boolean useSocial = !wvcLocalProxyInput
+                && settings.getBoolean("receiver_engine_social", true);
         final boolean directJsonIndexInput = jsonIndexInput;
         if (directJsonIndexInput) {
             lastJsonIndexDiagnostic = "JSON index resolver: enabled for direct .json URL";
