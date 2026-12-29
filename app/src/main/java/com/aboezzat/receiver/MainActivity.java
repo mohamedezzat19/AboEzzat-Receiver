@@ -3398,6 +3398,23 @@ public class MainActivity extends Activity {
                 + ", jsonLike=" + jsonLike;
     }
 
+    // Report URL structure only; never persist query strings, credentials, or signed tokens.
+    private String summarizeSafeIncomingUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return "empty";
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme();
+            String host = uri.getHost() == null ? "" : uri.getHost();
+            String path = uri.getPath() == null ? "" : uri.getPath();
+            int port = uri.getPort();
+            return "scheme=" + scheme + ", host=" + host + ", port=" + port
+                    + ", path=" + path + ", queryPresent=" + (uri.getQuery() != null)
+                    + ", chars=" + value.length();
+        } catch (Exception ignored) {
+            return "unparseable, chars=" + value.length();
+        }
+    }
+
     // Support web links shared directly to Receiver in addition to links sent over port 8081.
     private String summarizeIncomingIntentShape(android.content.Intent intent) {
         if (intent == null) return "intent=none";
@@ -4304,7 +4321,12 @@ public class MainActivity extends Activity {
             if ((incomingUrl != null && !incomingUrl.trim().isEmpty())
                     || (incomingAudio != null && !incomingAudio.trim().isEmpty())
                     || (dlnaMetadata != null && !dlnaMetadata.trim().isEmpty())) {
-                lastIncomingIntentDiagnostic = summarizeIncomingIntentShape(intent);
+                lastIncomingIntentDiagnostic = summarizeIncomingIntentShape(intent)
+                        + "; mediaUrl={" + summarizeSafeIncomingUrl(incomingUrl) + "}"
+                        + "; audioUrl={" + summarizeSafeIncomingUrl(incomingAudio) + "}"
+                        + "; sourceUrl={" + summarizeSafeIncomingUrl(incomingSourceUrl) + "}"
+                        + "; metadata={" + summarizeDlnaMetadataShape(dlnaMetadata) + "}";
+                Log.i(TAG, "Incoming SERVER_REQUEST media handoff: " + lastIncomingIntentDiagnostic);
             }
 
             if (dlnaMetadata != null && !dlnaMetadata.isEmpty()) {
