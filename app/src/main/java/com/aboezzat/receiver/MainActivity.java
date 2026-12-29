@@ -3375,6 +3375,28 @@ public class MainActivity extends Activity {
         return "";
     }
 
+    // Extract the actual media resource advertised by a DLNA controller.
+    // Never use an arbitrary HTML/page URL as media; caller validates its type.
+    private String extractDlnaResourceUrl(String metadata) {
+        if (metadata == null || metadata.trim().isEmpty()) return "";
+        try {
+            org.xmlpull.v1.XmlPullParser parser =
+                    org.xmlpull.v1.XmlPullParserFactory.newInstance().newPullParser();
+            parser.setInput(new java.io.StringReader(metadata));
+            while (parser.next() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                if (parser.getEventType() != org.xmlpull.v1.XmlPullParser.START_TAG
+                        || !"res".equalsIgnoreCase(parser.getName())) continue;
+                String value = parser.nextText();
+                if (value == null) continue;
+                String candidate = value.trim();
+                if (isHttpUrl(candidate)) return candidate;
+            }
+        } catch (Exception malformedMetadata) {
+            Log.w(TAG, "Could not read media resource URL from DLNA metadata");
+        }
+        return "";
+    }
+
     // Log only DLNA metadata structure; never log values that may contain credentials.
     private String summarizeDlnaMetadataShape(String metadata) {
         if (metadata == null || metadata.trim().isEmpty()) return "empty";
@@ -4325,6 +4347,7 @@ public class MainActivity extends Activity {
                         + "; mediaUrl={" + summarizeSafeIncomingUrl(incomingUrl) + "}"
                         + "; audioUrl={" + summarizeSafeIncomingUrl(incomingAudio) + "}"
                         + "; sourceUrl={" + summarizeSafeIncomingUrl(incomingSourceUrl) + "}"
+                        + "; resUrl={" + summarizeSafeIncomingUrl(extractDlnaResourceUrl(dlnaMetadata)) + "}"
                         + "; metadata={" + summarizeDlnaMetadataShape(dlnaMetadata) + "}";
                 Log.i(TAG, "Incoming SERVER_REQUEST media handoff: " + lastIncomingIntentDiagnostic);
             }
@@ -4364,20 +4387,31 @@ public class MainActivity extends Activity {
                     }
                 }
             } catch (Exception ignored) { }
+            String dlnaResourceUrl = extractDlnaResourceUrl(dlnaMetadata);
+            String playbackUrl = incomingUrl;
+            String dlnaMime = currentDlnaMimeType == null ? "" : currentDlnaMimeType.toLowerCase(Locale.ROOT);
+            boolean dlnaResourceLooksPlayable = isDirectStreamUrl(dlnaResourceUrl)
+                    || dlnaMime.contains("mpegurl") || dlnaMime.contains("dash+xml");
+            if (!isDirectStreamUrl(playbackUrl) && dlnaResourceLooksPlayable
+                    && !dlnaResourceUrl.equalsIgnoreCase(playbackUrl)) {
+                Log.i(TAG, "Using validated DLNA res media resource: "
+                        + summarizeSafeIncomingUrl(dlnaResourceUrl));
+                playbackUrl = dlnaResourceUrl;
+            }
             if (command != null && !command.trim().isEmpty()) {
                 handleRemoteCommand(command.trim());
-            } else if (openIncomingInBrowser && isHttpUrl(incomingUrl)
-                    && !isDirectStreamUrl(incomingUrl) && !isTikTokLiveCdnVideoUrl(incomingUrl)) {
+            } else if (openIncomingInBrowser && isHttpUrl(playbackUrl)
+                    && !isDirectStreamUrl(playbackUrl) && !isTikTokLiveCdnVideoUrl(playbackUrl)) {
                 clearPendingServerMedia();
-                pendingBrowserUrl = incomingUrl;
+                pendingBrowserUrl = playbackUrl;
                 openTvBrowser();
             } else {
                 clearPendingServerMedia();
-                if ((incomingUrl != null && !incomingUrl.trim().isEmpty())
+                if ((playbackUrl != null && !playbackUrl.trim().isEmpty())
                         || (incomingAudio != null && !incomingAudio.trim().isEmpty())) {
                     cancelManagedPlaybackQueue();
                 }
-                queueIncomingMedia(incomingUrl, incomingAudio, incomingHeaders, incomingSourceUrl);
+                queueIncomingMedia(playbackUrl, incomingAudio, incomingHeaders, incomingSourceUrl);
             }
             return;
         }
