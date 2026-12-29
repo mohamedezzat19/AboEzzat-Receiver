@@ -544,7 +544,27 @@ public final class DlnaMediaRenderer {
                 }
                 currentUri = uri;
                 state = "STOPPED";
-                listener.onSetUri(uri, args.get("CurrentURIMetaData"));
+                String metadata = args.get("CurrentURIMetaData");
+                // Record safe WVC handoff diagnostics without logging signed query
+                // parameters, cookies, or the metadata payload itself.
+                String endpointShape = "invalid";
+                try {
+                    URL parsedEndpoint = new URL(uri);
+                    endpointShape = "host=" + parsedEndpoint.getHost()
+                            + ", path=" + parsedEndpoint.getPath()
+                            + ", queryPresent=" + (parsedEndpoint.getQuery() != null);
+                } catch (Exception ignored) { }
+                String metadataShape = metadata == null ? "empty"
+                        : "chars=" + metadata.length()
+                        + ", hasRes=" + metadata.toLowerCase(java.util.Locale.ROOT).contains("<res")
+                        + ", hasCdata=" + metadata.contains("<![CDATA[")
+                        + ", hasEscapedXml=" + metadata.contains("&lt;")
+                        + ", hasHttpHeader=" + metadata.toLowerCase(java.util.Locale.ROOT).contains("http-header");
+                diagnostic("SetAVTransportURI received {" + endpointShape
+                        + "}; metadata={" + metadataShape + "}");
+                Log.i(TAG, "SetAVTransportURI endpoint={" + endpointShape
+                        + "}; metadata={" + metadataShape + "}");
+                listener.onSetUri(uri, metadata);
                 notifyAvTransportChanged();
                 response = soapResponse(action, AVT, "");
                 break;
