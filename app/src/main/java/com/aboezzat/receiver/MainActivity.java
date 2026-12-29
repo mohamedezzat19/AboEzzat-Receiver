@@ -10390,6 +10390,21 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        // Preserve the legacy live-provider HLS route before NewPipe or generic
+        // extractors get a chance to interpret this provider-specific endpoint as
+        // an HTML page and fetch its rotating JavaScript player bundle.
+        if (hasMedia && !hasAudio && isKnownHtmlHlsPlaylistUrl(mediaUrl)
+                && !isWvcProxyIndexUrl(mediaUrl)) {
+            extractionInProgress = false;
+            extractionAttemptCount = 0;
+            extractionStatus = "known_html_hls_direct";
+            playbackStatusMessage = "تم التعرف على مسار البث المباشر؛ جاري تمريره إلى مشغّل HLS.";
+            persistExtractionState();
+            Log.i(TAG, "Routing known live-provider index endpoint directly before NewPipe/page extractors.");
+            playContent(mediaUrl, null, headers);
+            return;
+        }
+
         // A known index.html endpoint may be either an HLS manifest served from an
         // .html path or a real HTML player shell. Inspect it before choosing playback.
         if (hasMedia && isDirectStreamUrl(mediaUrl)) {
