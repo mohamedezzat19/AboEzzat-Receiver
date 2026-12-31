@@ -6152,11 +6152,17 @@ public class MainActivity extends Activity {
             String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
             String mediaPath = filename.isEmpty() ? path : filename;
             String lower = value.toLowerCase(Locale.ROOT);
-            if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
-            return mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac)$")
+            // A shared audio rendition must never be inferred from a generic social CDN URL.
+            if (mediaPath.matches(".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|m3u8|mpd|ts|m2ts)$")
+                    || lower.contains("mime=video") || lower.contains("mime%3dvideo")
+                    || lower.contains("type=video") || lower.contains("video_playback")
+                    || lower.contains("/videoplayback")) return false;
+            return mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|amr|weba|aiff?)$")
                     || lower.contains("mime=audio") || lower.contains("mime%3daudio")
+                    || lower.contains("mime_type=audio") || lower.contains("mime%5ftype=audio")
                     || lower.contains("type=audio") || lower.contains("content_type=audio")
                     || lower.contains("audio_playback") || lower.contains("/audioplayback")
+                    || lower.contains("track=audio") || lower.contains("media_type=audio")
                     || path.contains("/audio/") || path.contains("/aud/")
                     || isXAudioCdnRequest(value);
         } catch (Exception ignored) {
@@ -6169,11 +6175,22 @@ public class MainActivity extends Activity {
         if (isBrowserCaptureAudioCandidate(value)) return true;
         if (headers == null) return false;
         for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
-            if (entry.getKey() == null || entry.getValue() == null
-                    || !"accept".equalsIgnoreCase(entry.getKey())) continue;
-            String accept = entry.getValue().toLowerCase(Locale.ROOT).trim();
-            if ((accept.startsWith("audio/") || accept.contains("audio/mpeg"))
-                    && !accept.contains("video/") && !accept.contains("*/*")) return true;
+            if (entry.getKey() == null || entry.getValue() == null) continue;
+            String key = entry.getKey().toLowerCase(Locale.ROOT);
+            String headerValue = entry.getValue().toLowerCase(Locale.ROOT).trim();
+            if ("content-type".equals(key)) {
+                if (headerValue.startsWith("audio/") || headerValue.contains("audio/mpeg")
+                        || headerValue.contains("audio/mp4") || headerValue.contains("audio/aac")) return true;
+                if (headerValue.startsWith("video/") || headerValue.contains("mpegurl")
+                        || headerValue.contains("dash+xml")) return false;
+            }
+            if ("accept".equals(key)) {
+                boolean asksAudio = headerValue.startsWith("audio/")
+                        || headerValue.contains("audio/mpeg") || headerValue.contains("audio/mp4");
+                boolean asksVideo = headerValue.contains("video/") || headerValue.contains("mpegurl")
+                        || headerValue.contains("dash+xml");
+                if (asksAudio && !asksVideo && !headerValue.contains("*/*")) return true;
+            }
         }
         return false;
     }
@@ -6188,15 +6205,18 @@ public class MainActivity extends Activity {
             String lower = value.toLowerCase(Locale.ROOT);
             String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
             String mediaPath = filename.isEmpty() ? path : filename;
-            if (mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|mid|midi)$")
-                    || lower.contains("mime=audio") || lower.contains("type=audio")
-                    || lower.contains("audio_playback") || lower.contains("/audioplayback")) return false;
+            // Audio wins classification even when a CDN host is shared by both track types.
+            if (isBrowserCaptureAudioCandidate(value)
+                    || mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|amr|weba|aiff?|mid|midi)$")
+                    || lower.contains("mime=audio") || lower.contains("mime%3daudio")
+                    || lower.contains("type=audio") || lower.contains("audio_playback")
+                    || lower.contains("/audioplayback") || isXAudioCdnRequest(value)) return false;
             if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
-            if (isXAudioCdnRequest(value)) return false;
             return mediaPath.matches(".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|m3u8|mpd|ism|ismc)$")
-                    || lower.contains("mime=video") || lower.contains("type=video")
-                    || lower.contains("mime_type=video_mp4") || lower.contains("video_playback")
-                    || lower.contains("/videoplayback") || lower.contains("contenttype=video")
+                    || lower.contains("mime=video") || lower.contains("mime%3dvideo")
+                    || lower.contains("type=video") || lower.contains("mime_type=video_mp4")
+                    || lower.contains("video_playback") || lower.contains("/videoplayback")
+                    || lower.contains("contenttype=video") || lower.contains("media_type=video")
                     || isTikTokCdnVideoUrl(value)
                     || isXVideoCdnRequest(value)
                     || (uri.getHost() != null && (uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbcdn.net")
@@ -6209,16 +6229,49 @@ public class MainActivity extends Activity {
 
     private void queueSharedBrowserMediaCandidate(String url,
             java.util.Map<String, String> headers) {
+        if (url == null) return;
+        String cleanUrl = url.trim();
+        if (cleanUrl.isEmpty() || cleanUrl.length() > 8192 || !isHttpUrl(cleanUrl)
+                || !isDirectStreamUrl(cleanUrl) || isImageUrl(cleanUrl)
+                || (!isBrowserCaptureAudioCandidate(cleanUrl)
+                    && !isBrowserCaptureVideoCandidate(cleanUrl))) return;
+        java.util.LinkedHashMap<String, String> safeHeaders = new java.util.LinkedHashMap<>();
+        if (headers != null) {
+            for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                String key = entry.getKey(), value = entry.getValue();
+                if (key == null || value == null || value.isEmpty() || value.length() > 8192
+                        || key.length() > 128 || key.contains("\r") || key.contains("\n")
+                        || value.contains("\r") || value.contains("\n")) continue;
+                String lower = key.toLowerCase(Locale.ROOT);
+                if ("user-agent".equals(lower) || "referer".equals(lower) || "origin".equals(lower)
+                        || "cookie".equals(lower) || "accept".equals(lower)
+                        || "accept-language".equals(lower) || "range".equals(lower)) {
+                    safeHeaders.put(key, value);
+                }
+            }
+        }
         synchronized (sharedBrowserCaptureLock) {
-            if (!sharedBrowserCaptureMode || sharedBrowserCaptureCandidates.size() >= 20) return;
-            if (!sharedBrowserCaptureCandidates.containsKey(url)) {
-                sharedBrowserCaptureCandidates.put(url,
-                        new java.util.LinkedHashMap<>(headers == null
-                                ? java.util.Collections.emptyMap() : headers));
+            if (!sharedBrowserCaptureMode) return;
+            java.util.Map<String, String> previous = sharedBrowserCaptureCandidates.get(cleanUrl);
+            if (previous != null) {
+                for (java.util.Map.Entry<String, String> entry : safeHeaders.entrySet()) {
+                    boolean present = false;
+                    for (String existing : previous.keySet()) {
+                        if (existing.equalsIgnoreCase(entry.getKey())) { present = true; break; }
+                    }
+                    if (!present) previous.put(entry.getKey(), entry.getValue());
+                }
+            } else {
+                // Evict the oldest observation instead of dropping the currently playing stream.
+                while (sharedBrowserCaptureCandidates.size() >= 20) {
+                    String oldest = sharedBrowserCaptureCandidates.keySet().iterator().next();
+                    sharedBrowserCaptureCandidates.remove(oldest);
+                }
+                sharedBrowserCaptureCandidates.put(cleanUrl, safeHeaders);
             }
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1400L);
+        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1100L);
     }
 
     // Confirm the server returns media bytes/playlist, not a login or checkpoint HTML page.
@@ -6709,7 +6762,13 @@ public class MainActivity extends Activity {
 
         private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
-                    || (!isHttpUrl(url) || url.trim().length() > 4096)) return;
+                    || !isHttpUrl(url) || url.trim().length() > 4096) return;
+            String cleanUrl = url.trim();
+            boolean classifiedAudio = isBrowserCaptureAudioCandidate(cleanUrl);
+            boolean classifiedVideo = isBrowserCaptureVideoCandidate(cleanUrl);
+            if (audio && !classifiedAudio && classifiedVideo) return;
+            if (!audio && !classifiedVideo && classifiedAudio) return;
+            if (!classifiedAudio && !classifiedVideo) return;
             if (title != null && !title.trim().isEmpty()) {
                 String clean = title.trim();
                 lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
@@ -6725,13 +6784,26 @@ public class MainActivity extends Activity {
                     && isHttpUrl(lastSharedBrowserActiveFrameUrl)
                     ? lastSharedBrowserActiveFrameUrl
                     : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl);
-            if (page != null && isHttpUrl(page)) headers.put("Referer", page);
-            if (audio) {
-                lastSharedBrowserAudioUrl = url.trim();
-                queueSharedBrowserMediaCandidate(url.trim(), headers);
-            } else {
-                queueSharedBrowserMediaCandidate(url.trim(), headers);
+            if (page != null && isHttpUrl(page)) {
+                headers.put("Referer", page);
+                try {
+                    Uri pageUri = Uri.parse(page);
+                    String scheme = pageUri.getScheme(), host = pageUri.getHost();
+                    if (scheme != null && host != null) headers.put("Origin", scheme + "://" + host
+                            + (pageUri.getPort() < 0 ? "" : ":" + pageUri.getPort()));
+                } catch (Exception ignored) { }
             }
+            try {
+                String cookie = android.webkit.CookieManager.getInstance().getCookie(cleanUrl);
+                if ((cookie == null || cookie.isEmpty()) && page != null) {
+                    cookie = android.webkit.CookieManager.getInstance().getCookie(page);
+                }
+                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192) {
+                    headers.put("Cookie", cookie);
+                }
+            } catch (Exception ignored) { }
+            if (classifiedAudio) lastSharedBrowserAudioUrl = cleanUrl;
+            queueSharedBrowserMediaCandidate(cleanUrl, headers);
         }
     }
 
