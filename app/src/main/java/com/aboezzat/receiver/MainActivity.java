@@ -8174,7 +8174,6 @@ public class MainActivity extends Activity {
             browserTabScroll = null;
             browserTabStrip = null;
         }
-        }
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
