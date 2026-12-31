@@ -332,6 +332,8 @@ public class MainActivity extends Activity {
     // When page extraction fails, let the internal browser hand its first
     // public media request back to the shared-download flow.
     private volatile boolean sharedBrowserCaptureMode = false;
+    // TikTok LIVE pages get a bounded, page-scoped capture session like the Cast browser.
+    private volatile boolean receiverTikTokLiveAutoCaptureMode = false;
     // Keep early Instagram preload requests until the requested post actually starts playing.
     private volatile int instagramCaptureWaitAttempts = 0;
     private final Object sharedBrowserCaptureLock = new Object();
@@ -10859,6 +10861,17 @@ public class MainActivity extends Activity {
                 @Override
                 public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                     super.onPageStarted(view, url, favicon);
+                    if (view == fallbackWebView) {
+                        boolean tikTokLivePage = isTikTokLiveBrowserPage(url);
+                        if (receiverTikTokLiveAutoCaptureMode && !tikTokLivePage) {
+                            receiverTikTokLiveAutoCaptureMode = false;
+                            sharedBrowserCaptureMode = false;
+                        }
+                        if (tikTokLivePage && !sharedBrowserCaptureMode) {
+                            sharedBrowserCaptureMode = true;
+                            receiverTikTokLiveAutoCaptureMode = true;
+                        }
+                    }
                     if (view == fallbackWebView && sharedBrowserCaptureMode) {
                         fallbackPageUrl = url == null ? "" : url;
                         lastSharedBrowserActiveFrameUrl = "";
@@ -10882,10 +10895,13 @@ public class MainActivity extends Activity {
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
                     if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
+                    if (view == fallbackWebView && url != null
+                            && isTikTokLiveBrowserPage(url)) {
+                        injectReceiverTikTokLiveAutoplay(view);
+                    }
                     if (view == fallbackWebView && tvBrowserMode && url != null) {
                         injectReceiverYouTubeAdSkip(view);
                         injectReceiverPopupAndOverlayBlocker(view);
-                        if (isTikTokLiveBrowserPage(url)) injectReceiverTikTokLiveAutoplay(view);
                     }
                     if (tvBrowserMode && browserAddress != null && url != null) {
                         if (browserTabUrls.isEmpty()) {
