@@ -7159,7 +7159,10 @@ public class MainActivity extends Activity {
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
         updateBrowserMediaButton();
-        if (fallbackWebView != null) injectReceiverBrowserCapture(fallbackWebView);
+        if (fallbackWebView != null) {
+            injectReceiverBrowserCapture(fallbackWebView);
+            if (isXBrowserPage(current)) extractReceiverXViaSyndication(current);
+        }
         Toast.makeText(this, "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة الآن", Toast.LENGTH_LONG).show();
     }
 
