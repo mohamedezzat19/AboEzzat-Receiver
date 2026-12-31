@@ -8846,9 +8846,15 @@ public class MainActivity extends Activity {
     }
 
     private void showBrowserMenu() {
-        // Tab management has one entry point in the toolbar; keep it out of this menu.
-        String[] options = {"🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
-                "🕘 سجل التصفح", "⬇ تنزيلات أندرويد", "🧹 مسح بيانات التصفح"};
+        // Browser actions are shared by phone and TV; the toolbar order remains platform-specific.
+        String[] options = {
+                "🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
+                "🕘 سجل التصفح", "⬇ التنزيلات", "🔗 مشاركة رابط الصفحة",
+                "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي", "⟳ تحديث بدون كاش",
+                "■ إيقاف تحميل الصفحة", "＋ تكبير الصفحة", "－ تصغير الصفحة",
+                "🖥 التبديل بين الهاتف وسطح المكتب", "🧹 مسح كاش المتصفح فقط",
+                "🗑 مسح سجل التصفح", "⚠ مسح كل بيانات المواقع وتسجيلات الدخول"
+        };
         newReceiverDialogBuilder().setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
                 case 0: showBrowserFindInPage(); break;
@@ -8856,19 +8862,118 @@ public class MainActivity extends Activity {
                 case 2: saveCurrentBrowserPage(); break;
                 case 3: showBrowserHistory(); break;
                 case 4: showBrowserDownloads(); break;
-                case 5:
-                    newReceiverDialogBuilder().setTitle("مسح بيانات التصفح")
-                            .setMessage("سيتم مسح السجل وذاكرة التخزين المؤقت وملفات تعريف الارتباط. قد تحتاج إلى تسجيل الدخول مرة أخرى.")
-                            .setPositiveButton("مسح", (dialog, w) -> {
-                                getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("history", "[]").apply();
-                                if (fallbackWebView != null) fallbackWebView.clearCache(true);
-                                CookieManager.getInstance().removeAllCookies(null);
-                                CookieManager.getInstance().flush();
-                                Toast.makeText(this, "تم مسح بيانات التصفح", Toast.LENGTH_SHORT).show();
-                            }).setNegativeButton("إلغاء", null).show();
+                case 5: shareCurrentBrowserPage(); break;
+                case 6: copyCurrentBrowserPage(); break;
+                case 7: openCurrentBrowserPageExternally(); break;
+                case 8: reloadBrowserWithoutCache(); break;
+                case 9:
+                    if (fallbackWebView != null) fallbackWebView.stopLoading();
+                    if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    Toast.makeText(this, "تم إيقاف التحميل", Toast.LENGTH_SHORT).show();
                     break;
+                case 10:
+                    if (fallbackWebView != null) fallbackWebView.zoomIn();
+                    break;
+                case 11:
+                    if (fallbackWebView != null) fallbackWebView.zoomOut();
+                    break;
+                case 12: toggleBrowserDesktopMode(); break;
+                case 13: clearBrowserMemoryCache(); break;
+                case 14:
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
+                            .putString("history", "[]").apply();
+                    Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
+                    break;
+                case 15: confirmClearAllBrowserData(); break;
             }
         }).show();
+    }
+
+    private String currentBrowserPageUrl() {
+        String url = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        return isHttpUrl(url) ? url : "";
+    }
+
+    private void shareCurrentBrowserPage() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String title = fallbackWebView.getTitle();
+        android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(android.content.Intent.EXTRA_TEXT,
+                (title == null || title.trim().isEmpty() ? "" : title + "\n") + url);
+        startActivity(android.content.Intent.createChooser(share, "مشاركة الصفحة"));
+    }
+
+    private void copyCurrentBrowserPage() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Page URL", url));
+            Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openCurrentBrowserPageExternally() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "لا يوجد متصفح خارجي متاح", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void reloadBrowserWithoutCache() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty() || fallbackWebView == null) return;
+        java.util.HashMap<String, String> headers = new java.util.HashMap<>();
+        headers.put("Cache-Control", "no-cache");
+        headers.put("Pragma", "no-cache");
+        fallbackWebView.loadUrl(url, headers);
+    }
+
+    private void toggleBrowserDesktopMode() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        boolean next = !prefs.getBoolean("desktop", false);
+        prefs.edit().putBoolean("desktop", next).apply();
+        if (fallbackWebView != null) {
+            BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+            String url = currentBrowserPageUrl();
+            if (!url.isEmpty()) fallbackWebView.reload();
+        }
+        Toast.makeText(this, next ? "تم تفعيل وضع سطح المكتب" : "تم تفعيل وضع الهاتف",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void clearBrowserMemoryCache() {
+        if (fallbackWebView != null) BrowserParitySettings.clearMemoryCache(fallbackWebView);
+        Toast.makeText(this, "تم مسح كاش الصفحات فقط؛ الكوكيز وتسجيلات الدخول محفوظة",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void confirmClearAllBrowserData() {
+        newReceiverDialogBuilder().setTitle("مسح كل بيانات المواقع")
+                .setMessage("سيتم حذف الكوكيز وتسجيلات الدخول وذاكرة المواقع. لن يتم ذلك إلا بعد تأكيدك.")
+                .setPositiveButton("مسح كل البيانات", (dialog, w) -> {
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
+                            .putString("history", "[]").apply();
+                    if (fallbackWebView != null) fallbackWebView.clearCache(true);
+                    CookieManager.getInstance().removeAllCookies(null);
+                    CookieManager.getInstance().flush();
+                    Toast.makeText(this, "تم مسح بيانات المواقع", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("احتفاظ بالبيانات", null).show();
     }
 
     private void navigateBrowserAddress() {
