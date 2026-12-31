@@ -343,6 +343,7 @@ public class MainActivity extends Activity {
     private volatile String lastSharedBrowserPageUrl = "";
     private volatile java.util.Map<String, String> lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
     private TextView browserMediaButton;
+    private TextView browserMenuButton;
     private final Handler sharedBrowserCaptureHandler = new Handler(Looper.getMainLooper());
     private final Runnable flushSharedBrowserCapture = this::finishSharedBrowserCapture;
     private final Handler backPressHandler = new Handler(Looper.getMainLooper());
@@ -6708,6 +6709,8 @@ public class MainActivity extends Activity {
             }
             updateBrowserMediaButton();
             if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
+            injectReceiverYouTubeAdSkip(fallbackWebView);
+            if (isTikTokLiveBrowserPage(cleanUrl)) injectReceiverTikTokLiveAutoplay(fallbackWebView);
         });
     }
 
@@ -8567,6 +8570,7 @@ public class MainActivity extends Activity {
                 applyBrowserCaptureButtonBackground(focused));
         browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
+        browserMenuButton = menu;
         tabs.setOnClickListener(v -> showBrowserTabs());
         tabs.setContentDescription("عرض علامات التبويب المفتوحة وإضافة تبويب جديد");
         tabs.setOnLongClickListener(v -> { createBrowserTabFromStrip(); return true; });
@@ -10060,7 +10064,65 @@ public class MainActivity extends Activity {
     }
 
     private void showBrowserMenu() {
-        // Browser actions are shared by phone and TV; the toolbar order remains platform-specific.
+        if (browserMenuButton == null) {
+            showBrowserMenuFallback();
+            return;
+        }
+        android.widget.PopupMenu popup = new android.widget.PopupMenu(this, browserMenuButton, Gravity.END);
+        String[] options = {
+                "⬇ مدير التنزيلات", "⟳ تحديث الصفحة", "🕘 سجل التصفح",
+                "⭐ المواقع المحفوظة", "⭐ حفظ الصفحة الحالية",
+                "🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح",
+                "🔗 مشاركة رابط الصفحة", "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي",
+                "⟳ تحديث بدون كاش", "■ إيقاف تحميل الصفحة",
+                "＋ تكبير الصفحة", "－ تصغير الصفحة",
+                "🖥 التبديل بين الهاتف وسطح المكتب",
+                "🧹 مسح كاش المتصفح فقط", "🗑 مسح سجل التصفح",
+                "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
+                "🧭 اختيار User-Agent للمتصفح", "🎯 لوحة التقاط الوسائط", "🎥 User-Agent مخصص لـ TikTok LIVE"
+        };
+        for (int i = 0; i < options.length; i++) popup.getMenu().add(0, i, i, options[i]);
+        popup.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 0: showBrowserDownloads(); return true;
+                case 1: if (fallbackWebView != null) fallbackWebView.reload(); return true;
+                case 2: showBrowserHistory(); return true;
+                case 3: showBrowserStartPage(); refreshBrowserBookmarks(); return true;
+                case 4: saveCurrentBrowserPage(); return true;
+                case 5: showBrowserFindInPage(); return true;
+                case 6: showBrowserSettings(); return true;
+                case 7: shareCurrentBrowserPage(); return true;
+                case 8: copyCurrentBrowserPage(); return true;
+                case 9: openCurrentBrowserPageExternally(); return true;
+                case 10: reloadBrowserWithoutCache(); return true;
+                case 11:
+                    if (fallbackWebView != null) fallbackWebView.stopLoading();
+                    if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    refreshBrowserTabStrip();
+                    Toast.makeText(this, "تم إيقاف التحميل", Toast.LENGTH_SHORT).show();
+                    return true;
+                case 12: if (fallbackWebView != null) fallbackWebView.zoomIn(); return true;
+                case 13: if (fallbackWebView != null) fallbackWebView.zoomOut(); return true;
+                case 14: toggleBrowserDesktopMode(); return true;
+                case 15: clearBrowserMemoryCache(); return true;
+                case 16:
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
+                            .putString("history", "[]").apply();
+                    Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
+                    return true;
+                case 17: confirmClearAllBrowserData(); return true;
+                case 18: showBrowserUserAgentDialog(); return true;
+                case 19: showBrowserCapturePanel(); return true;
+                case 20: showTikTokLiveBrowserUserAgentDialog(); return true;
+                default: return false;
+            }
+        });
+        popup.show();
+    }
+
+    private void showBrowserMenuFallback() {
         String[] options = {
                 "⬇ مدير التنزيلات", "⟳ تحديث الصفحة", "🕘 سجل التصفح",
                 "⭐ المواقع المحفوظة", "⭐ حفظ الصفحة الحالية",
@@ -10086,21 +10148,13 @@ public class MainActivity extends Activity {
                 case 8: copyCurrentBrowserPage(); break;
                 case 9: openCurrentBrowserPageExternally(); break;
                 case 10: reloadBrowserWithoutCache(); break;
-                case 11:
-                    if (fallbackWebView != null) fallbackWebView.stopLoading();
-                    if (browserProgress != null) browserProgress.setVisibility(View.GONE);
-                    browserTabProgress = 100;
-                    updateBrowserNavigationControls();
-                    refreshBrowserTabStrip();
-                    Toast.makeText(this, "تم إيقاف التحميل", Toast.LENGTH_SHORT).show();
-                    break;
+                case 11: if (fallbackWebView != null) fallbackWebView.stopLoading(); break;
                 case 12: if (fallbackWebView != null) fallbackWebView.zoomIn(); break;
                 case 13: if (fallbackWebView != null) fallbackWebView.zoomOut(); break;
                 case 14: toggleBrowserDesktopMode(); break;
                 case 15: clearBrowserMemoryCache(); break;
                 case 16:
-                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
-                            .putString("history", "[]").apply();
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("history", "[]").apply();
                     Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
                     break;
                 case 17: confirmClearAllBrowserData(); break;
