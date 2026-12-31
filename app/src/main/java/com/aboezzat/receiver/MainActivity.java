@@ -6695,6 +6695,20 @@ public class MainActivity extends Activity {
             "onclickads.net", "ero-advertising.com"
     );
 
+    private boolean isReceiverYouTubePage(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(value);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (host == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) return false;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            return host.equals("youtube.com") || host.endsWith(".youtube.com")
+                    || host.equals("youtu.be") || host.equals("youtube-nocookie.com")
+                    || host.endsWith(".youtube-nocookie.com");
+        } catch (Exception ignored) { return false; }
+    }
+
     private boolean isReceiverBrowserAdUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         String lower = value.toLowerCase(java.util.Locale.ROOT);
