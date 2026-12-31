@@ -10773,6 +10773,78 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isReceiverDramaMediaField(String key) {
+        if (key == null) return false;
+        String lower = key.toLowerCase(Locale.ROOT);
+        return lower.matches(".*(file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media|content|play).*");
+    }
+
+    private void collectReceiverDramaMediaUrls(Object node, String baseUrl,
+            java.util.Set<String> output, int depth) {
+        if (node == null || depth > 8 || output.size() >= 48) return;
+        if (node instanceof org.json.JSONObject) {
+            org.json.JSONObject object = (org.json.JSONObject) node;
+            java.util.Iterator<String> keys = object.keys();
+            while (keys.hasNext() && output.size() < 48) {
+                String key = keys.next();
+                Object value = object.opt(key);
+                if (isReceiverDramaMediaField(key)) {
+                    collectReceiverDramaMediaUrls(value, baseUrl, output, depth + 1);
+                } else if (value instanceof org.json.JSONObject || value instanceof org.json.JSONArray) {
+                    collectReceiverDramaMediaUrls(value, baseUrl, output, depth + 1);
+                }
+            }
+            return;
+        }
+        if (node instanceof org.json.JSONArray) {
+            org.json.JSONArray array = (org.json.JSONArray) node;
+            for (int i = 0; i < array.length() && i < 64 && output.size() < 48; i++) {
+                collectReceiverDramaMediaUrls(array.opt(i), baseUrl, output, depth + 1);
+            }
+            return;
+        }
+        if (!(node instanceof String)) return;
+        String raw = ((String) node).trim();
+        if (raw.isEmpty() || raw.length() > 16384) return;
+        String value = raw.replace("\\\\/", "/").replace("\\\\u0026", "&")
+                .replace("\\\\u003a", ":").replace("&amp;", "&")
+                .replace("\\u0026", "&").replace("\\/", "/");
+        try {
+            String resolved = new URL(new URL(baseUrl), value).toString();
+            if (isBrowserCaptureVideoCandidate(resolved) || isBrowserCaptureAudioCandidate(resolved)) {
+                output.add(resolved);
+            }
+        } catch (Exception ignored) { }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("https?://[^\\\\s\\\\\\"'<>\\\\\\\\]+",
+                        java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
+        while (matcher.find() && output.size() < 48) {
+            String candidate = matcher.group().replaceAll("[),;]+$", "");
+            if (isBrowserCaptureVideoCandidate(candidate) || isBrowserCaptureAudioCandidate(candidate)) {
+                output.add(candidate);
+            }
+        }
+    }
+
+    private java.util.LinkedHashMap<String, String> buildReceiverDramaMediaHeaders(
+            String endpointUrl, String candidateUrl, String frameUrl, String userAgent) {
+        java.util.LinkedHashMap<String, String> result = new java.util.LinkedHashMap<>();
+        if (isHttpUrl(frameUrl)) result.put("Referer", frameUrl);
+        if (userAgent != null && !userAgent.trim().isEmpty()) result.put("User-Agent", userAgent);
+        try {
+            String candidateHost = Uri.parse(candidateUrl).getHost();
+            String endpointHost = Uri.parse(endpointUrl).getHost();
+            String cookieUrl = candidateHost != null && candidateHost.equalsIgnoreCase(endpointHost)
+                    ? endpointUrl : candidateUrl;
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(cookieUrl);
+            if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                    && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                result.put("Cookie", cookie);
+            }
+        } catch (Exception ignored) { }
+        return result;
+    }
+
     // Some Drama Live players hide the final stream URL inside a small JSON/player document.
     private void probeReceiverDramaLivePlayerDocument(String endpointUrl,
             java.util.Map<String, String> requestHeaders) {
@@ -10842,34 +10914,48 @@ public class MainActivity extends Activity {
                     }
                 }
                 String body = new String(output.toByteArray(), StandardCharsets.UTF_8);
-                String normalized = body.replace("\\/", "/").replace("\\u0026", "&")
-                        .replace("&amp;", "&").replace("\\u003a", ":");
+                String contentType = connection.getContentType() == null ? ""
+                        : connection.getContentType().toLowerCase(Locale.ROOT);
+                String normalized = body.replace("\\\\/", "/").replace("\\\\u0026", "&")
+                        .replace("\\\\u003a", ":").replace("&amp;", "&");
+                if (contentType.contains("text/html") || normalized.trim().toLowerCase(Locale.ROOT)
+                        .startsWith("<!doctype html") || normalized.trim().toLowerCase(Locale.ROOT)
+                        .startsWith("<html")) return;
                 java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
-                if (normalized.trim().startsWith("#EXTM3U")) candidates.add(endpointUrl);
+                String trimmed = normalized.trim();
+                if (trimmed.startsWith("#EXTM3U") || contentType.contains("mpegurl")
+                        || contentType.contains("vnd.apple.mpegurl") || contentType.contains("dash+xml")
+                        || trimmed.toLowerCase(Locale.ROOT).contains("<mpd")) {
+                    candidates.add(endpointUrl);
+                }
+                try {
+                    Object parsed = new org.json.JSONTokener(normalized).nextValue();
+                    collectReceiverDramaMediaUrls(parsed, endpointUrl, candidates, 0);
+                } catch (Exception ignored) { }
                 java.util.regex.Matcher absolute = java.util.regex.Pattern
-                        .compile("https?://[^\\s\"'<>\\\\]+",
+                        .compile("https?://[^\\\\s\\\\\\"'<>\\\\\\\\]+",
                                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized);
-                while (absolute.find() && candidates.size() < 32) {
-                    candidates.add(absolute.group().replaceAll("[),;]+$", ""));
+                while (absolute.find() && candidates.size() < 48) {
+                    String candidate = absolute.group().replaceAll("[),;]+$", "");
+                    if (isBrowserCaptureVideoCandidate(candidate)
+                            || isBrowserCaptureAudioCandidate(candidate)) candidates.add(candidate);
                 }
                 java.util.regex.Matcher fields = java.util.regex.Pattern
-                        .compile("(?i)[\"'](?:file|url|src|source|hls|m3u8|mp4|stream)[\"']\\s*:\\s*[\"']([^\"']{1,4096})[\"']")
+                        .compile("(?i)[\\"'](?:file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media)[\\"']\\\\s*:\\\\s*[\\"']([^\\"']{1,4096})[\\"']")
                         .matcher(normalized);
-                while (fields.find() && candidates.size() < 32) {
+                while (fields.find() && candidates.size() < 48) {
                     try {
-                        candidates.add(new URL(new URL(endpointUrl), fields.group(1)).toString());
+                        String candidate = new URL(new URL(endpointUrl), fields.group(1)).toString();
+                        if (isBrowserCaptureVideoCandidate(candidate)
+                                || isBrowserCaptureAudioCandidate(candidate)) candidates.add(candidate);
                     } catch (Exception ignored) { }
                 }
-                java.util.LinkedHashMap<String, String> mediaHeaders = new java.util.LinkedHashMap<>();
-                mediaHeaders.put("Referer", frameSnapshot);
                 String ua = WebSettings.getDefaultUserAgent(this);
-                if (ua != null && !ua.trim().isEmpty()) mediaHeaders.put("User-Agent", ua);
-                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192) {
-                    mediaHeaders.put("Cookie", cookie);
-                }
                 for (String candidate : candidates) {
                     if (!captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
                             || !sharedBrowserCaptureMode || !isSafeReceiverProbeUrl(candidate)) break;
+                    java.util.Map<String, String> mediaHeaders = buildReceiverDramaMediaHeaders(
+                            endpointUrl, candidate, frameSnapshot, ua);
                     if (isBrowserCaptureAudioCandidate(candidate)) {
                         lastSharedBrowserAudioUrl = candidate;
                     } else if (isBrowserCaptureVideoCandidate(candidate)) {
