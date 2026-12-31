@@ -6579,7 +6579,7 @@ public class MainActivity extends Activity {
 
         private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
             if (owner != fallbackWebView || !sharedBrowserCaptureMode
-                    || !isValidCapturedHttpUrl(url)) return;
+                    || (!isHttpUrl(url) || url.trim().length() > 4096)) return;
             if (title != null && !title.trim().isEmpty()) {
                 String clean = title.trim();
                 lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
