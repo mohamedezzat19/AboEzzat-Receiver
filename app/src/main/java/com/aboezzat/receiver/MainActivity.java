@@ -6705,7 +6705,7 @@ public class MainActivity extends Activity {
     private void injectReceiverPopupAndOverlayBlocker(WebView view) {
         if (view == null) return;
         String pageUrl = view.getUrl();
-        if (isReceiverYouTubePage(pageUrl)) return;
+        if (isYouTubeUrl(pageUrl)) return;
         String js = "(function(){try{"
                 + "if(window.__aboReceiverPopupGuardV1)return;window.__aboReceiverPopupGuardV1=true;"
                 + "var adHosts=" + new org.json.JSONArray(receiverBrowserAdDomains).toString() + ";"
