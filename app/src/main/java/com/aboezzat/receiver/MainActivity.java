@@ -8485,29 +8485,76 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void completeBrowserFileChooser(int resultCode, Intent data) {
+        android.webkit.ValueCallback<Uri[]> callback = pendingBrowserFileChooser;
+        pendingBrowserFileChooser = null;
+        if (callback == null) return;
+
+        Uri[] results = null;
+        if (resultCode == RESULT_OK && data != null) {
+            java.util.LinkedHashMap<String, Uri> unique = new java.util.LinkedHashMap<>();
+            android.content.ClipData clip = data.getClipData();
+            if (clip != null) {
+                int count = Math.min(clip.getItemCount(), 50);
+                for (int i = 0; i < count; i++) {
+                    try {
+                        Uri item = clip.getItemAt(i) == null ? null : clip.getItemAt(i).getUri();
+                        addBrowserChooserUri(unique, item);
+                    } catch (Exception ignored) { }
+                }
+            } else {
+                addBrowserChooserUri(unique, data.getData());
+            }
+            if (!unique.isEmpty()) results = unique.values().toArray(new Uri[0]);
+        }
+
+        try {
+            callback.onReceiveValue(results);
+        } catch (Exception error) {
+            Log.w(TAG, "Browser file chooser callback failed", error);
+        }
+    }
+
+    private void addBrowserChooserUri(java.util.Map<String, Uri> unique, Uri uri) {
+        if (unique == null || uri == null || unique.size() >= 50) return;
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"content".equalsIgnoreCase(scheme)
+                && !"file".equalsIgnoreCase(scheme))) return;
+        String key = uri.toString();
+        if (key.length() > 8192) return;
+        unique.put(key, uri);
+    }
+
+    private boolean launchBrowserFileChooser(WebChromeClient.FileChooserParams params,
+            android.webkit.ValueCallback<Uri[]> callback) {
+        if (callback == null) return false;
+        if (pendingBrowserFileChooser != null) {
+            try { pendingBrowserFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingBrowserFileChooser = null;
+        }
+        try {
+            if (params == null) throw new IllegalArgumentException("Missing chooser parameters");
+            Intent chooser = params.createIntent();
+            if (chooser == null) throw new IllegalStateException("No chooser intent");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            pendingBrowserFileChooser = callback;
+            startActivityForResult(chooser, REQUEST_BROWSER_FILE_CHOOSER);
+            return true;
+        } catch (Exception error) {
+            if (pendingBrowserFileChooser == callback) pendingBrowserFileChooser = null;
+            try { callback.onReceiveValue(null); } catch (Exception ignored) { }
+            Log.w(TAG, "Unable to launch browser file chooser", error);
+            Toast.makeText(this, "تعذر فتح اختيار الملفات على هذا الجهاز",
+                    Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_BROWSER_FILE_CHOOSER) {
-            android.webkit.ValueCallback<Uri[]> callback = pendingBrowserFileChooser;
-            pendingBrowserFileChooser = null;
-            if (callback != null) {
-                Uri[] results = null;
-                if (resultCode == RESULT_OK && data != null) {
-                    if (data.getClipData() != null) {
-                        android.content.ClipData clip = data.getClipData();
-                        java.util.ArrayList<Uri> selected = new java.util.ArrayList<>();
-                        for (int i = 0; i < clip.getItemCount(); i++) {
-                            Uri item = clip.getItemAt(i).getUri();
-                            if (item != null) selected.add(item);
-                        }
-                        if (!selected.isEmpty()) results = selected.toArray(new Uri[0]);
-                    } else if (data.getData() != null) {
-                        results = new Uri[]{data.getData()};
-                    }
-                }
-                callback.onReceiveValue(results);
-            }
+            completeBrowserFileChooser(resultCode, data);
             return;
         }
         if (requestCode == REQUEST_WELCOME_PORTRAIT || requestCode == REQUEST_BRAND_PORTRAIT) {
@@ -9146,8 +9193,10 @@ public class MainActivity extends Activity {
                 if (browserAddress != null) {
                     browserAddress.setText(url);
                     navigateBrowserAddress();
-                } else {
-                    loadTargetUrl(url);
+                } else if (fallbackWebView != null) {
+                    applyBrowserUserAgentForUrl(fallbackWebView, url);
+                    fallbackWebView.loadUrl(url);
+                    pendingBrowserUrl = url;
                 }
                 dialog.dismiss();
             }
@@ -10144,22 +10193,7 @@ public class MainActivity extends Activity {
                 public boolean onShowFileChooser(WebView view,
                         android.webkit.ValueCallback<Uri[]> filePathCallback,
                         WebChromeClient.FileChooserParams fileChooserParams) {
-                    if (pendingBrowserFileChooser != null) {
-                        pendingBrowserFileChooser.onReceiveValue(null);
-                        pendingBrowserFileChooser = null;
-                    }
-                    pendingBrowserFileChooser = filePathCallback;
-                    try {
-                        Intent chooser = fileChooserParams.createIntent();
-                        startActivityForResult(chooser, REQUEST_BROWSER_FILE_CHOOSER);
-                        return true;
-                    } catch (Exception error) {
-                        pendingBrowserFileChooser = null;
-                        filePathCallback.onReceiveValue(null);
-                        Toast.makeText(MainActivity.this,
-                                "تعذر فتح اختيار الملفات على هذا الجهاز", Toast.LENGTH_SHORT).show();
-                        return false;
-                    }
+                    return launchBrowserFileChooser(fileChooserParams, filePathCallback);
                 }
 
                 @Override
@@ -10295,21 +10329,7 @@ public class MainActivity extends Activity {
                         @Override public boolean onShowFileChooser(WebView view,
                                 android.webkit.ValueCallback<Uri[]> callback,
                                 WebChromeClient.FileChooserParams params) {
-                            if (pendingBrowserFileChooser != null) {
-                                pendingBrowserFileChooser.onReceiveValue(null);
-                                pendingBrowserFileChooser = null;
-                            }
-                            pendingBrowserFileChooser = callback;
-                            try {
-                                startActivityForResult(params.createIntent(), REQUEST_BROWSER_FILE_CHOOSER);
-                                return true;
-                            } catch (Exception error) {
-                                pendingBrowserFileChooser = null;
-                                callback.onReceiveValue(null);
-                                Toast.makeText(MainActivity.this,
-                                        "تعذر فتح اختيار الملفات", Toast.LENGTH_SHORT).show();
-                                return false;
-                            }
+                            return launchBrowserFileChooser(params, callback);
                         }
                         @Override public void onCloseWindow(WebView window) {
                             if (window == pendingPopupWebView) {
@@ -16225,6 +16245,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (pendingBrowserFileChooser != null) {
+            try { pendingBrowserFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingBrowserFileChooser = null;
+        }
         MediaFormatRepairPipeline activeRepair = mediaFormatRepairPipeline;
         mediaFormatRepairPipeline = null;
         if (activeRepair != null) activeRepair.stop();
