@@ -9962,6 +9962,18 @@ public class MainActivity extends Activity {
                     popupSettings.setSupportMultipleWindows(false);
                     popupSettings.setAllowFileAccess(false);
                     popupSettings.setAllowContentAccess(false);
+                    popupSettings.setLoadsImagesAutomatically(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                            .getBoolean("images", true));
+                    popupSettings.setMediaPlaybackRequiresUserGesture(
+                            getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                                    .getBoolean("media_gesture", false));
+                    popupSettings.setSupportZoom(true);
+                    popupSettings.setBuiltInZoomControls(true);
+                    popupSettings.setDisplayZoomControls(false);
+                    popupSettings.setTextZoom(isTelevisionDevice() ? 85 : 100);
+                    popupSettings.setDefaultTextEncodingName("UTF-8");
+                    BrowserParitySettings.apply(MainActivity.this, popup, isTelevisionDevice());
+                    applyBrowserUserAgent(popup);
                     // Keep file-origin pages from reaching local files or cross-origin network resources.
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN) {
                         popupSettings.setAllowFileAccessFromFileURLs(false);
@@ -9986,14 +9998,41 @@ public class MainActivity extends Activity {
                         @Override public boolean shouldOverrideUrlLoading(WebView w, android.webkit.WebResourceRequest req) {
                             Uri u = req == null ? null : req.getUrl();
                             if (u == null || !isHttpUrl(u.toString())) return true;
+                            String destination = u.toString();
+                            applyBrowserUserAgentForUrl(w, destination);
                             return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(u.toString());
+                                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(destination);
                         }
                         @Override @SuppressWarnings("deprecation")
                         public boolean shouldOverrideUrlLoading(WebView w, String url) {
                             if (!isHttpUrl(url)) return true;
+                            applyBrowserUserAgentForUrl(w, url);
                             return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                                     .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(url);
+                        }
+                        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
+                                WebView w, android.webkit.WebResourceRequest req) {
+                            Uri uri = req == null ? null : req.getUrl();
+                            String resource = uri == null ? "" : uri.toString();
+                            if (!resource.isEmpty()
+                                    && getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                                            .getBoolean("adblock_enabled", true)
+                                    && isKnownBrowserAdRequest(resource)) {
+                                return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
+                                        new java.io.ByteArrayInputStream(new byte[0]));
+                            }
+                            return super.shouldInterceptRequest(w, req);
+                        }
+                        @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap icon) {
+                            super.onPageStarted(w, url, icon);
+                            if (isHttpUrl(url)) applyBrowserUserAgentForUrl(w, url);
+                        }
+                        @Override public void onPageFinished(WebView w, String url) {
+                            super.onPageFinished(w, url);
+                            if (w == pendingPopupWebView || w == activePopupWebView) {
+                                injectPopupAndOverlayBlocker(w);
+                                injectAdKiller(w);
+                            }
                         }
                         @Override public void onReceivedSslError(WebView w, android.webkit.SslErrorHandler handler,
                                 android.net.http.SslError error) {
@@ -10009,6 +10048,80 @@ public class MainActivity extends Activity {
                                 runOnUiThread(() -> Toast.makeText(MainActivity.this,
                                         "تم حظر نافذة لموقع تحذر منه ميزة التصفح الآمن", Toast.LENGTH_LONG).show());
                             }
+                        }
+                        @Override public boolean onRenderProcessGone(WebView w,
+                                android.webkit.RenderProcessGoneDetail detail) {
+                            Log.e(TAG, "Popup renderer exited; didCrash="
+                                    + (detail != null && detail.didCrash()));
+                            runOnUiThread(() -> {
+                                if (w == pendingPopupWebView) pendingPopupWebView = null;
+                                if (w == activePopupWebView) {
+                                    if (browserOverlay != null && w.getParent() == browserOverlay) {
+                                        browserOverlay.removeView(w);
+                                    }
+                                    activePopupWebView = null;
+                                }
+                                try { w.destroy(); } catch (Exception ignored) { }
+                                Toast.makeText(MainActivity.this,
+                                        "تم إغلاق النافذة بسبب توقف محرك الصفحة", Toast.LENGTH_SHORT).show();
+                            });
+                            return true;
+                        }
+                    });
+                    popup.setWebChromeClient(new WebChromeClient() {
+                        @Override public void onCloseWindow(WebView window) {
+                            if (window == pendingPopupWebView) {
+                                discardRequestedPopup(window);
+                            } else if (window == activePopupWebView) {
+                                if (browserOverlay != null && window.getParent() == browserOverlay) {
+                                    browserOverlay.removeView(window);
+                                }
+                                activePopupWebView = null;
+                                try { window.stopLoading(); window.destroy(); } catch (Exception ignored) { }
+                            }
+                        }
+                        @Override public void onGeolocationPermissionsShowPrompt(String origin,
+                                android.webkit.GeolocationPermissions.Callback callback) {
+                            callback.invoke(origin, false, false);
+                        }
+                        @Override public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                            if (request != null) request.deny();
+                        }
+                        @Override public boolean onCreateWindow(WebView view, boolean isDialog,
+                                boolean isUserGesture, android.os.Message message) {
+                            return false;
+                        }
+                    });
+                    popup.setDownloadListener((url, userAgent, contentDisposition, mimeType) -> {
+                        if (!isHttpUrl(url)) return;
+                        try {
+                            android.app.DownloadManager.Request download =
+                                    new android.app.DownloadManager.Request(Uri.parse(url));
+                            if (mimeType != null && !mimeType.trim().isEmpty()) download.setMimeType(mimeType);
+                            if (userAgent != null && !userAgent.trim().isEmpty()) {
+                                download.addRequestHeader("User-Agent", userAgent);
+                            }
+                            String referrer = popup.getUrl();
+                            if (isHttpUrl(referrer)) download.addRequestHeader("Referer", referrer);
+                            String cookie = CookieManager.getInstance().getCookie(url);
+                            if (cookie != null && !cookie.trim().isEmpty()) {
+                                download.addRequestHeader("Cookie", cookie);
+                            }
+                            String filename = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType);
+                            download.setTitle(filename);
+                            download.setDescription("تنزيل من نافذة المتصفح");
+                            download.setNotificationVisibility(
+                                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                            download.setDestinationInExternalPublicDir(
+                                    android.os.Environment.DIRECTORY_DOWNLOADS, filename);
+                            android.app.DownloadManager manager =
+                                    (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                            if (manager != null) {
+                                manager.enqueue(download);
+                                Toast.makeText(MainActivity.this, "بدأ تنزيل الملف", Toast.LENGTH_SHORT).show();
+                            }
+                        } catch (Exception error) {
+                            Toast.makeText(MainActivity.this, "تعذر بدء تنزيل الملف", Toast.LENGTH_SHORT).show();
                         }
                     });
                     pendingPopupWebView = popup;
@@ -10136,17 +10249,35 @@ public class MainActivity extends Activity {
     }
 
     private void openRequestedPopup(WebView popup) {
-        if (popup == null || browserOverlay == null || !tvBrowserMode) return;
-        if (activePopupWebView != null) {
-            try { browserOverlay.removeView(activePopupWebView); activePopupWebView.destroy(); } catch (Exception ignored) { }
+        if (popup == null || browserOverlay == null || !tvBrowserMode || isFinishing() || isDestroyed()) {
+            discardRequestedPopup(popup);
+            return;
+        }
+        if (activePopupWebView != null && activePopupWebView != popup) {
+            WebView previous = activePopupWebView;
+            activePopupWebView = null;
+            try {
+                if (previous.getParent() == browserOverlay) browserOverlay.removeView(previous);
+                previous.stopLoading();
+                previous.destroy();
+            } catch (Exception ignored) { }
         }
         if (pendingPopupWebView == popup) pendingPopupWebView = null;
+        if (popupRequestDialog != null) {
+            popupRequestDialog.setOnCancelListener(null);
+            popupRequestDialog.dismiss();
+            popupRequestDialog = null;
+        }
         activePopupWebView = popup;
         popup.setBackgroundColor(Color.BLACK);
         popup.setFocusable(true);
         popup.setFocusableInTouchMode(true);
+        popup.setVisibility(View.VISIBLE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        if (popup.getParent() instanceof ViewGroup) {
+            ((ViewGroup) popup.getParent()).removeView(popup);
+        }
         browserOverlay.addView(popup, lp);
         popup.bringToFront();
         popup.requestFocus();
@@ -10154,9 +10285,20 @@ public class MainActivity extends Activity {
     }
 
     private void discardRequestedPopup(WebView popup) {
-        if (pendingPopupWebView == popup) pendingPopupWebView = null;
         if (popup == null) return;
-        try { popup.stopLoading(); popup.destroy(); } catch (Exception ignored) { }
+        if (pendingPopupWebView == popup) pendingPopupWebView = null;
+        if (activePopupWebView == popup) {
+            activePopupWebView = null;
+            if (browserOverlay != null && popup.getParent() == browserOverlay) {
+                browserOverlay.removeView(popup);
+            }
+        }
+        try {
+            popup.stopLoading();
+            popup.setWebChromeClient(null);
+            popup.setWebViewClient(null);
+            popup.destroy();
+        } catch (Exception ignored) { }
     }
 
     private boolean closeWebFullscreen() {
