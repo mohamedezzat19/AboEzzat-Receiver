@@ -10926,6 +10926,9 @@ public class MainActivity extends Activity {
                         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
                     }
                     if (view == fallbackWebView) {
+                        if (isHttpUrl(url)) {
+                            fallbackPageUrl = url;
+                        }
                         browserTabProgress = 0;
                         updateBrowserNavigationControls();
                         updateBrowserAddressChrome();
@@ -10947,23 +10950,34 @@ public class MainActivity extends Activity {
                         injectReceiverYouTubeAdSkip(view);
                         injectReceiverPopupAndOverlayBlocker(view);
                     }
-                    if (tvBrowserMode && browserAddress != null && url != null) {
-                        if (browserTabUrls.isEmpty()) {
-                            browserTabUrls.add(url);
-                            browserTabIndex = 0;
-                        } else if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
-                            browserTabUrls.set(browserTabIndex, url);
+                    if (view == fallbackWebView) {
+                        // A delayed onPageFinished callback may belong to an older
+                        // navigation. Always synchronize chrome from WebView's live URL.
+                        String currentUrl = view.getUrl();
+                        if (isHttpUrl(currentUrl)) {
+                            fallbackPageUrl = currentUrl;
+                            if (browserTabUrls.isEmpty()) {
+                                browserTabUrls.add(currentUrl);
+                                browserTabIndex = 0;
+                            } else if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+                                browserTabUrls.set(browserTabIndex, currentUrl);
+                            }
+                            persistBrowserTabs();
+                            rememberBrowserVisit(currentUrl);
+                            if (browserAddress != null) {
+                                browserAddress.setText(currentUrl);
+                                updateBrowserAddressChrome();
+                                browserAddress.setSelection(browserAddress.getText().length());
+                            }
                         }
-                        persistBrowserTabs();
-                        refreshBrowserTabStrip();
-                        rememberBrowserVisit(url);
-                        browserAddress.setText(url);
-                        updateBrowserAddressChrome();
-                        updateBrowserNavigationControls();
-                        browserAddress.setSelection(browserAddress.getText().length());
-                        if (browserProgress != null) browserProgress.setVisibility(View.GONE);
                         browserTabProgress = 100;
+                        updateBrowserNavigationControls();
                         refreshBrowserTabStrip();
+                        // The progress bar belongs to the TV toolbar; phone mode
+                        // uses the compact tab progress state above.
+                        if (tvBrowserMode && browserProgress != null) {
+                            browserProgress.setVisibility(View.GONE);
+                        }
                     }
                     // Some sites ship desktop-only layouts without a viewport meta tag.
                     // Apply a conservative TV fit without changing the page's login/session.
