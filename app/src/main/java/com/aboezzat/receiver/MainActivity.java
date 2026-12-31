@@ -10787,7 +10787,7 @@ public class MainActivity extends Activity {
             for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
                 String name = entry.getKey(), value = entry.getValue();
                 if (name == null || value == null || value.length() > 8192
-                        || value.contains("\\r") || value.contains("\\n")) continue;
+                        || value.contains("\r") || value.contains("\n")) continue;
                 String lower = name.toLowerCase(Locale.ROOT);
                 if ("user-agent".equals(lower) || "accept".equals(lower)
                         || "accept-language".equals(lower) || "origin".equals(lower)) {
@@ -10812,7 +10812,7 @@ public class MainActivity extends Activity {
                 connection.setRequestProperty("Referer", frameSnapshot);
                 String cookie = android.webkit.CookieManager.getInstance().getCookie(endpointUrl);
                 if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
-                        && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                        && !cookie.contains("\r") && !cookie.contains("\n")) {
                     connection.setRequestProperty("Cookie", cookie);
                 }
                 for (java.util.Map.Entry<String, String> header : headers.entrySet()) {
@@ -10842,18 +10842,18 @@ public class MainActivity extends Activity {
                     }
                 }
                 String body = new String(output.toByteArray(), StandardCharsets.UTF_8);
-                String normalized = body.replace("\\\\/", "/").replace("\\\\u0026", "&")
-                        .replace("&amp;", "&").replace("\\\\u003a", ":");
+                String normalized = body.replace("\\/", "/").replace("\\u0026", "&")
+                        .replace("&amp;", "&").replace("\\u003a", ":");
                 java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
                 if (normalized.trim().startsWith("#EXTM3U")) candidates.add(endpointUrl);
                 java.util.regex.Matcher absolute = java.util.regex.Pattern
-                        .compile("https?://[^\\\\s\\\\\\"'<>\\\\\\\\]+",
+                        .compile("https?://[^\\s\\"'<>\\\\]+",
                                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized);
                 while (absolute.find() && candidates.size() < 32) {
                     candidates.add(absolute.group().replaceAll("[),;]+$", ""));
                 }
                 java.util.regex.Matcher fields = java.util.regex.Pattern
-                        .compile("(?i)[\\\\\\"'](?:file|url|src|source|hls|m3u8|mp4|stream)[\\\\\\"']\\\\s*:\\\\s*[\\\\\\"']([^\\\\\\"']{1,4096})[\\\\\\"']")
+                        .compile("(?i)[\\"'](?:file|url|src|source|hls|m3u8|mp4|stream)[\\"']\\s*:\\s*[\\"']([^\\"']{1,4096})[\\"']")
                         .matcher(normalized);
                 while (fields.find() && candidates.size() < 32) {
                     try {
