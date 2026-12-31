@@ -11092,7 +11092,7 @@ public class MainActivity extends Activity {
                     if (!captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
                             || !sharedBrowserCaptureMode) return;
                     String candidate = resolveExtractedUrl(rawCandidate, endpointUrl);
-                    if (candidate == null || candidate.equals(endpointUrl)
+                    if (candidate == null || (candidate.equals(endpointUrl) && !playlistResponse)
                             || !isSafeReceiverProbeUrl(candidate)) continue;
 
                     java.util.Map<String, String> mediaHeaders =
