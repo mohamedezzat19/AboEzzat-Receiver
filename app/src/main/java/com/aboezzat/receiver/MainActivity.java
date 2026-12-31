@@ -10851,6 +10851,38 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                        android.webkit.WebResourceError error) {
+                    super.onReceivedError(view, request, error);
+                    if (view != fallbackWebView || request == null || !request.isForMainFrame()) return;
+                    String failedUrl = request.getUrl() == null ? "" : request.getUrl().toString();
+                    String activeUrl = view.getUrl();
+                    if (!failedUrl.isEmpty() && activeUrl != null && !failedUrl.equals(activeUrl)) return;
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    if (tvBrowserMode && browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    String description = error == null ? "" : String.valueOf(error.getDescription());
+                    Log.w(TAG, "Main browser page load failed: " + failedUrl + " (" + description + ")");
+                    Toast.makeText(MainActivity.this, "تعذر تحميل الصفحة. تحقق من الاتصال أو أعد المحاولة.",
+                            Toast.LENGTH_LONG).show();
+                }
+
+                @Override
+                public void onReceivedHttpError(WebView view, android.webkit.WebResourceRequest request,
+                        android.webkit.WebResourceResponse response) {
+                    super.onReceivedHttpError(view, request, response);
+                    if (view != fallbackWebView || request == null || !request.isForMainFrame()
+                            || response == null || response.getStatusCode() < 400) return;
+                    String failedUrl = request.getUrl() == null ? "" : request.getUrl().toString();
+                    String activeUrl = view.getUrl();
+                    if (!failedUrl.isEmpty() && activeUrl != null && !failedUrl.equals(activeUrl)) return;
+                    Log.w(TAG, "Main browser HTTP error " + response.getStatusCode() + ": " + failedUrl);
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    if (tvBrowserMode && browserProgress != null) browserProgress.setVisibility(View.GONE);
+                }
+
+                @Override
                 public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
                         android.net.http.SslError error) {
                     // Never let the browser bypass certificate validation, even after a user prompt.
@@ -10939,21 +10971,23 @@ public class MainActivity extends Activity {
                 @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
+                    // Use the live URL rather than the callback URL: WebView can deliver
+                    // a late finish callback after a fast redirect or SPA transition.
+                    String finishedUrl = view == null ? null : view.getUrl();
                     if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
-                    if (view == fallbackWebView && url != null
-                            && isTikTokLiveBrowserPage(url)) {
+                    if (view == fallbackWebView && isTikTokLiveBrowserPage(finishedUrl)) {
                         injectReceiverTikTokLiveAutoplay(view);
                     }
                     // Match Cast browser protections in both phone and TV browser modes.
                     // The injectors are page-aware and leave normal page content untouched.
-                    if (view == fallbackWebView && url != null) {
+                    if (view == fallbackWebView && isHttpUrl(finishedUrl)) {
                         injectReceiverYouTubeAdSkip(view);
                         injectReceiverPopupAndOverlayBlocker(view);
                     }
                     if (view == fallbackWebView) {
                         // A delayed onPageFinished callback may belong to an older
                         // navigation. Always synchronize chrome from WebView's live URL.
-                        String currentUrl = view.getUrl();
+                        String currentUrl = finishedUrl;
                         if (isHttpUrl(currentUrl)) {
                             fallbackPageUrl = currentUrl;
                             if (browserTabUrls.isEmpty()) {
@@ -10981,7 +11015,8 @@ public class MainActivity extends Activity {
                     }
                     // Some sites ship desktop-only layouts without a viewport meta tag.
                     // Apply a conservative TV fit without changing the page's login/session.
-                    if (view != null && url != null && url.equals(fallbackPageUrl)) {
+                    if (view == fallbackWebView && isHttpUrl(finishedUrl)
+                            && finishedUrl.equals(fallbackPageUrl)) {
                         // Only supply a viewport when the site omitted one. Do not force
                         // desktop pages into an artificial 80% zoom or clamp their layout.
                         String fitScript = "(function(){try{"
