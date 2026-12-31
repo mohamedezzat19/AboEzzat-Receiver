@@ -8314,6 +8314,7 @@ public class MainActivity extends Activity {
         });
         go.setOnClickListener(v -> navigateBrowserAddress());
 
+        LinearLayout phoneBottomBar = null;
         if (isTelevisionDevice()) {
             toolbar.addView(back, new LinearLayout.LayoutParams(dp(46), dp(46)));
             toolbar.addView(forward, new LinearLayout.LayoutParams(dp(48), dp(46)));
@@ -8345,7 +8346,11 @@ public class MainActivity extends Activity {
             // Match Cast's native phone browser chrome: navy top/bottom bars,
             // gold menu affordance, red capture key, and compact focused controls.
             page.setPadding(0, 0, 0, 0);
+            page.setBackgroundColor(Color.rgb(8, 12, 39));
+            page.setClipToPadding(false);
+            page.setClipChildren(false);
             toolbar.setPadding(dp(8), dp(8), dp(8), dp(8));
+            toolbar.setElevation(dp(2));
             toolbar.setGravity(Gravity.CENTER_VERTICAL);
             toolbar.setBackgroundColor(Color.rgb(13, 23, 51));
             toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
@@ -8387,6 +8392,10 @@ public class MainActivity extends Activity {
             phoneBottomBar.setGravity(Gravity.CENTER);
             phoneBottomBar.setPadding(dp(5), dp(5), dp(5), dp(5));
             phoneBottomBar.setBackgroundColor(Color.rgb(13, 23, 51));
+            phoneBottomBar.setClipToPadding(false);
+            phoneBottomBar.setClipChildren(false);
+            phoneBottomBar.setElevation(dp(2));
+            phoneBottomBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
             TextView[] castOrder = {refresh, back, home, forward, tabs};
             String[] castLabels = {"إعادة تحميل الصفحة", "رجوع للصفحة السابقة",
                     "العودة للرئيسية", "تقدم للصفحة التالية", "عرض علامات التبويب"};
@@ -8394,20 +8403,25 @@ public class MainActivity extends Activity {
             for (int i = 0; i < castOrder.length; i++) {
                 TextView control = castOrder[i];
                 applyCastPhoneNavigationStyle(control, castIcons[i], castLabels[i], i == 4 ? 21 : 18);
+                control.setMinimumWidth(0);
+                control.setMinWidth(0);
+                control.setMinimumHeight(dp(40));
+                control.setSoundEffectsEnabled(true);
                 phoneBottomBar.addView(control);
             }
-            page.addView(phoneBottomBar, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
             browserTabScroll = null;
             browserTabStrip = null;
         }
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
-        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(184, 135, 44)));
+        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(
+                isTelevisionDevice() ? Color.rgb(184, 135, 44) : Color.rgb(0, 176, 255)));
         browserProgress.setVisibility(View.GONE);
+        browserProgress.setIndeterminate(false);
+        browserProgress.setContentDescription("تقدم تحميل صفحة المتصفح");
         page.addView(browserProgress, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(isTelevisionDevice() ? 3 : 6)));
 
         FrameLayout body = new FrameLayout(this);
         browserBody = body;
@@ -8422,8 +8436,12 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        bodyParams.topMargin = dp(8);
+        bodyParams.topMargin = isTelevisionDevice() ? dp(8) : 0;
         page.addView(body, bodyParams);
+        if (phoneBottomBar != null) {
+            page.addView(phoneBottomBar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
+        }
         browserHomePanel = new FrameLayout(this);
         browserHomePanel.setBackgroundColor(Color.rgb(13, 23, 51));
         body.addView(browserHomePanel, new FrameLayout.LayoutParams(
