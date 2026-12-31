@@ -6792,7 +6792,11 @@ public class MainActivity extends Activity {
                 + "var mt=(el.getAttribute('type')||'').toLowerCase();if(mt.indexOf('audio/')===0&&mu){send(mu,d.title||document.title||'Audio');found=true;}"
                 + "if(mt.indexOf('video/')===0&&mu){send(mu,d.title||document.title||'Video');found=true;}"
                 + "if(tag==='video'&&el.poster&&window.AboEzzatBridge&&el.readyState>=1)window.AboEzzatBridge.onMetaFound(d.title||document.title||'Video',el.poster);"
+                + "var attrs=['data-src','data-url','data-hls','data-video','data-stream','data-m3u8'];for(var ai=0;ai<attrs.length;ai++){var av=el.getAttribute&&el.getAttribute(attrs[ai]);if(av&&/^https?:/i.test(av)){send(av,d.title||document.title||'Media');found=true;}}"
                 + "}catch(x){}}"
+                + "var hints=d.querySelectorAll('link[rel=preload][as=video],link[rel=preload][as=audio],meta[property=og:video],meta[property=og:video:url],meta[name=twitter:player:stream]');"
+                + "for(var hi=0;hi<hints.length;hi++){try{var hv=hints[hi].href||hints[hi].content||'';if(hv){send(hv,d.title||document.title||'Media');found=true;}}catch(x){}}"
+                + "var embeds=d.querySelectorAll('video[src],audio[src],source[src],iframe[src]');for(var ei=0;ei<embeds.length;ei++){try{var eu=embeds[ei].src||embeds[ei].getAttribute('src')||'';if(eu&&/^https?:/i.test(eu)&&eu.length<=4096&&embeds[ei].tagName!=='IFRAME'){send(eu,d.title||document.title||'Media');found=true;}}catch(x){}}"
                 + "var wk=(w.location&&w.location.href)||'',rst=w.__aboReceiverResourceState;if(!rst||rst.page!==wk){rst={page:wk,seen:{},count:0};w.__aboReceiverResourceState=rst;}"
                 + "var perf=w.performance,entries=perf&&perf.getEntriesByType?perf.getEntriesByType('resource'):[],now=perf&&perf.now?perf.now():0;"
                 + "for(var ri=Math.max(0,entries.length-500);ri<entries.length;ri++){try{var re=entries[ri],ru=re.name||'',rl=ru.toLowerCase();"
@@ -6826,7 +6830,10 @@ public class MainActivity extends Activity {
                 + "else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')window.AboEzzatBridge.onYouTubePageChanged(u);"
                 + "}catch(e){}}"
                 + "['pushState','replaceState'].forEach(function(k){try{var original=history[k];history[k]=function(){var result=original.apply(this,arguments);setTimeout(routeChanged,0);return result;};}catch(e){}});"
-                + "window.addEventListener('popstate',routeChanged,true);setInterval(routeChanged,700);"
+                + "window.addEventListener('popstate',routeChanged,true);window.addEventListener('hashchange',routeChanged,true);"
+                + "window.addEventListener('pageshow',routeChanged,true);window.addEventListener('focus',routeChanged,true);"
+                + "document.addEventListener('visibilitychange',function(){if(!document.hidden)routeChanged();},true);"
+                + "document.addEventListener('DOMContentLoaded',routeChanged,true);setTimeout(routeChanged,120);setInterval(routeChanged,700);"
                 + "}catch(e){}})();";
         view.evaluateJavascript(js, null);
     }
