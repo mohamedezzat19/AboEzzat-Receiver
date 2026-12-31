@@ -6327,10 +6327,28 @@ public class MainActivity extends Activity {
         browserMediaButton.setText(isTelevisionDevice()
                 ? (count > 0 ? "♫ " + count : "♫ وسائط")
                 : (count > 0 ? "🎯 " + count : "🎯"));
-        browserMediaButton.setContentDescription(count > 0
-                ? "الوسائط الملتقطة، عدد المسارات " + count
-                : "فتح لوحة التقاط الوسائط");
-        browserMediaButton.setAlpha(count > 0 ? 1f : 0.88f);
+        String description = sharedBrowserCaptureMode
+                ? "التقاط الوسائط نشط؛ شغّل الفيديو داخل الصفحة"
+                : (count > 0 ? "تم التقاط " + count + " مسار فيديو؛ افتح لوحة الالتقاط"
+                        : "فتح لوحة التقاط الوسائط وبدء التقاط فيديو من الصفحة");
+        browserMediaButton.setContentDescription(description);
+        browserMediaButton.setAlpha(sharedBrowserCaptureMode ? 1f : (count > 0 ? 1f : 0.9f));
+        applyBrowserCaptureButtonBackground(browserMediaButton.isFocused());
+    }
+
+    private void applyBrowserCaptureButtonBackground(boolean focused) {
+        if (browserMediaButton == null) return;
+        int fill = sharedBrowserCaptureMode ? Color.rgb(230, 81, 0)
+                : (lastSharedBrowserVideoOptions != null && !lastSharedBrowserVideoOptions.isEmpty()
+                    ? Color.rgb(183, 28, 28) : Color.rgb(211, 47, 47));
+        android.graphics.drawable.GradientDrawable background =
+                new android.graphics.drawable.GradientDrawable();
+        background.setColor(fill);
+        background.setCornerRadius(dp(8));
+        background.setStroke(dp(1), focused ? Color.rgb(0, 176, 255) : fill);
+        browserMediaButton.setBackground(background);
+        browserMediaButton.setTextColor(Color.WHITE);
+        browserMediaButton.setElevation(focused ? dp(3) : 0);
     }
 
     private void showBrowserCapturePanel() {
@@ -8219,11 +8237,19 @@ public class MainActivity extends Activity {
         TextView tabs = makeBrowserButton("▢", "علامات التبويب");
         browserMediaButton = makeBrowserButton("🎯 التقاط", "التقاط الوسائط المتاحة");
         browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTelevisionDevice() ? 12 : 17);
-        browserMediaButton.setOnClickListener(v -> {
-            sharedBrowserCaptureMode = true;
-            fallbackStreamCaptured = false;
-            showBrowserCapturePanel();
-        });
+        browserMediaButton.setTextColor(Color.WHITE);
+        browserMediaButton.setGravity(Gravity.CENTER);
+        browserMediaButton.setIncludeFontPadding(false);
+        browserMediaButton.setFocusable(true);
+        browserMediaButton.setFocusableInTouchMode(true);
+        browserMediaButton.setClickable(true);
+        browserMediaButton.setMinWidth(0);
+        browserMediaButton.setMinimumWidth(0);
+        browserMediaButton.setMinimumHeight(dp(44));
+        browserMediaButton.setPadding(dp(4), 0, dp(4), 0);
+        browserMediaButton.setOnFocusChangeListener((view, focused) ->
+                applyBrowserCaptureButtonBackground(focused));
+        browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
         tabs.setOnClickListener(v -> showBrowserTabs());
         tabs.setContentDescription("عرض علامات التبويب المفتوحة وإضافة تبويب جديد");
@@ -8234,9 +8260,7 @@ public class MainActivity extends Activity {
             return true;
         });
         browserMediaButton.setOnLongClickListener(v -> {
-            sharedBrowserCaptureMode = true;
-            fallbackStreamCaptured = false;
-            showBrowserCapturePanel();
+            startBrowserCaptureFromCurrentPage();
             return true;
         });
 
