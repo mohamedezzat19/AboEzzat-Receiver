@@ -6699,9 +6699,9 @@ public class MainActivity extends Activity {
                 + "var r=f.getBoundingClientRect(),w=Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left)),hh=Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));"
                 + "if(w*hh<12000)return;var u=f.src||f.getAttribute('src')||'';if(!/^https?:/i.test(u)||u==='about:blank'||u.length>4096)return;"
                 + "var k=u.split('#')[0];if(k!==dramaFrameKey){dramaFrameKey=k;var t=document.title||'Drama Live',p='';"
-                + "var m=document.querySelector('meta[property=\\\"og:image\\\"],meta[name=\\\"twitter:image\\\"]');if(m)p=m.content||'';"
+                + "var m=document.querySelector(\"meta[property='og:image'],meta[name='twitter:image']\");if(m)p=m.content||'';"
                 + "if(window.AboEzzatBridge&&window.AboEzzatBridge.onActivePlayerFrameChanged)window.AboEzzatBridge.onActivePlayerFrameChanged(u,t,p);}}catch(e){}}"
-                + "if(/(^|\\\\.)dramalive\\\\.cc$/i.test(location.hostname||'')){"
+                + "if((location.hostname||'').toLowerCase()==='dramalive.cc'||(location.hostname||'').toLowerCase().endsWith('.dramalive.cc')){";
                 + "document.addEventListener('focusin',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
                 + "document.addEventListener('pointerdown',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
                 + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);setInterval(reportDramaLiveFrame,500);}"
