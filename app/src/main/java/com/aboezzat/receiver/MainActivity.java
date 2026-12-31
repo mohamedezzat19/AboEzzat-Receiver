@@ -9728,20 +9728,29 @@ public class MainActivity extends Activity {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
                     Uri uri = request == null ? null : request.getUrl();
-                    if (uri == null || !isHttpUrl(uri.toString())) return true;
-                    String destination = uri.toString();
-                    applyBrowserUserAgentForUrl(view, destination);
-                    return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(destination);
+                    if (uri == null) return true;
+                    boolean gesture = request.hasGesture();
+                    return handleBrowserNavigationRequest(view, uri.toString(), gesture);
                 }
 
                 @Override
                 @SuppressWarnings("deprecation")
                 public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    if (!isHttpUrl(url)) return true;
-                    applyBrowserUserAgentForUrl(view, url);
-                    return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(url);
+                    return handleBrowserNavigationRequest(view, url, true);
+                }
+
+                @Override
+                public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                    super.doUpdateVisitedHistory(view, url, isReload);
+                    if (view == fallbackWebView && isHttpUrl(url)) {
+                        rememberBrowserVisit(url);
+                        if (tvBrowserMode) {
+                            saveCurrentBrowserTabUrl();
+                            updateBrowserAddressChrome();
+                            updateBrowserNavigationControls();
+                            refreshBrowserTabStrip();
+                        }
+                    }
                 }
 
                 @Override
@@ -9993,18 +10002,12 @@ public class MainActivity extends Activity {
                     popup.setWebViewClient(new WebViewClient() {
                         @Override public boolean shouldOverrideUrlLoading(WebView w, android.webkit.WebResourceRequest req) {
                             Uri u = req == null ? null : req.getUrl();
-                            if (u == null || !isHttpUrl(u.toString())) return true;
-                            String destination = u.toString();
-                            applyBrowserUserAgentForUrl(w, destination);
-                            return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(destination);
+                            if (u == null) return true;
+                            return handleBrowserNavigationRequest(w, u.toString(), req.hasGesture());
                         }
                         @Override @SuppressWarnings("deprecation")
                         public boolean shouldOverrideUrlLoading(WebView w, String url) {
-                            if (!isHttpUrl(url)) return true;
-                            applyBrowserUserAgentForUrl(w, url);
-                            return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(url);
+                            return handleBrowserNavigationRequest(w, url, true);
                         }
                         @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
                                 WebView w, android.webkit.WebResourceRequest req) {
@@ -10242,6 +10245,131 @@ public class MainActivity extends Activity {
         keepPersistentBrandBadgeOnTop();
         // Opening a normal browser page is not a media-extraction failure.
         // Avoid showing a misleading failure toast every time the browser opens.
+    }
+
+    /**
+     * Shared navigation policy for the main browser and approved TV popups.
+     * HTTP(S) remains in WebView; external app/deep links require a user gesture
+     * and an explicit confirmation. Unsafe local/script schemes are never launched.
+     */
+    private boolean handleBrowserNavigationRequest(WebView source, String rawUrl, boolean userGesture) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return true;
+        String target = rawUrl.trim();
+        if ("about:blank".equalsIgnoreCase(target)) return false;
+        if (isHttpUrl(target)) {
+            applyBrowserUserAgentForUrl(source, target);
+            return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(target);
+        }
+        Uri uri;
+        try {
+            uri = Uri.parse(target);
+        } catch (Exception ignored) {
+            return true;
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        String currentUrl = source == null ? "" : source.getUrl();
+        if (isTikTokBrowserPage(currentUrl) && isTikTokAppRedirectTarget(target)) {
+            Log.d(TAG, "Blocked TikTok app redirect; keeping navigation in browser");
+            return true;
+        }
+        if (!userGesture) {
+            Log.d(TAG, "Blocked non-user-initiated external navigation: " + scheme);
+            return true;
+        }
+        if (!("intent".equals(scheme) || "market".equals(scheme) || "mailto".equals(scheme)
+                || "tel".equals(scheme) || "sms".equals(scheme) || "smsto".equals(scheme)
+                || "geo".equals(scheme) || "whatsapp".equals(scheme)
+                || "tiktok".equals(scheme) || scheme.startsWith("snssdk"))) {
+            Log.w(TAG, "Blocked unsupported browser URL scheme: " + scheme);
+            return true;
+        }
+        showBrowserExternalNavigationConsent(target, source);
+        return true;
+    }
+
+    private boolean isTikTokBrowserPage(String url) {
+        if (url == null) return false;
+        try {
+            String host = Uri.parse(url).getHost();
+            return host != null && (host.equalsIgnoreCase("tiktok.com")
+                    || host.toLowerCase(Locale.ROOT).endsWith(".tiktok.com"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isTikTokAppRedirectTarget(String url) {
+        if (url == null) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            return host.equals("onelink.me") || host.endsWith(".onelink.me")
+                    || scheme.equals("tiktok") || scheme.startsWith("snssdk")
+                    || (scheme.equals("intent") && url.toLowerCase(Locale.ROOT).contains("snssdk"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void showBrowserExternalNavigationConsent(String target, WebView source) {
+        String label = "رابط خارجي";
+        try {
+            Uri parsed = Uri.parse(target);
+            if (parsed.getHost() != null) label = parsed.getHost();
+            else if (parsed.getScheme() != null) label = parsed.getScheme().toUpperCase(Locale.ROOT);
+        } catch (Exception ignored) { }
+        final String destination = target;
+        final WebView origin = source;
+        newReceiverDialogBuilder().setTitle("فتح رابط خارج المتصفح")
+                .setMessage("الموقع يطلب فتح تطبيق أو خدمة خارج المتصفح:\n" + label
+                        + "\n\nهل تريد المتابعة؟")
+                .setPositiveButton("فتح", (dialog, which) -> openBrowserExternalTarget(destination, origin))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void openBrowserExternalTarget(String target, WebView source) {
+        if (target == null || target.trim().isEmpty()) return;
+        try {
+            Intent intent;
+            String lower = target.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("intent:")) {
+                intent = Intent.parseUri(target, Intent.URI_INTENT_SCHEME);
+                intent.setComponent(null);
+                intent.setSelector(null);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                String fallback = intent.getStringExtra("browser_fallback_url");
+                if (intent.resolveActivity(getPackageManager()) == null) {
+                    if (isHttpUrl(fallback)) {
+                        WebView destination = source != null ? source : fallbackWebView;
+                        if (destination != null) destination.loadUrl(fallback);
+                    } else {
+                        Toast.makeText(this, "لا يوجد تطبيق يدعم هذا الرابط", Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
+            } else {
+                Uri uri = Uri.parse(target);
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+                if (!("market".equals(scheme) || "mailto".equals(scheme) || "tel".equals(scheme)
+                        || "sms".equals(scheme) || "smsto".equals(scheme) || "geo".equals(scheme)
+                        || "whatsapp".equals(scheme) || "tiktok".equals(scheme)
+                        || scheme.startsWith("snssdk"))) return;
+                intent = new Intent(Intent.ACTION_VIEW, uri);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            }
+            if (intent.resolveActivity(getPackageManager()) != null) {
+                startActivity(intent);
+            } else {
+                Toast.makeText(this, "لا يوجد تطبيق مثبت لفتح هذا الرابط", Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "External browser navigation failed", error);
+            Toast.makeText(this, "تعذر فتح الرابط الخارجي", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void openRequestedPopup(WebView popup) {
