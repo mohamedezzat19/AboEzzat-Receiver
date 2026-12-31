@@ -9951,7 +9951,12 @@ public class MainActivity extends Activity {
                     // Keep popups blocked until the user explicitly chooses Open.
                     if (!tvBrowserMode || !isUserGesture) return false;
                     if (pendingPopupWebView != null) {
-                        try { pendingPopupWebView.destroy(); } catch (Exception ignored) { }
+                        discardRequestedPopup(pendingPopupWebView);
+                    }
+                    if (popupRequestDialog != null) {
+                        popupRequestDialog.setOnCancelListener(null);
+                        popupRequestDialog.dismiss();
+                        popupRequestDialog = null;
                     }
                     WebView popup = new WebView(MainActivity.this);
                     WebSettings popupSettings = popup.getSettings();
@@ -15877,9 +15882,13 @@ public class MainActivity extends Activity {
             pendingPlayback = null;
         }
 
-        if (popupRequestDialog != null) { popupRequestDialog.dismiss(); popupRequestDialog = null; }
-        if (pendingPopupWebView != null) { try { pendingPopupWebView.destroy(); } catch (Exception ignored) { } pendingPopupWebView = null; }
-        if (activePopupWebView != null) { try { activePopupWebView.destroy(); } catch (Exception ignored) { } activePopupWebView = null; }
+        if (popupRequestDialog != null) {
+            popupRequestDialog.setOnCancelListener(null);
+            popupRequestDialog.dismiss();
+            popupRequestDialog = null;
+        }
+        if (pendingPopupWebView != null) discardRequestedPopup(pendingPopupWebView);
+        if (activePopupWebView != null) discardRequestedPopup(activePopupWebView);
         if (fallbackWebView != null) {
             fallbackWebView.stopLoading();
             fallbackWebView.destroy();
