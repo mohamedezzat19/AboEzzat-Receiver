@@ -6578,26 +6578,128 @@ public class MainActivity extends Activity {
                         : android.net.Uri.parse(pageUrl).getHost());
         final MediaOperationContext operation = new MediaOperationContext(pageUrl);
         operation.setExtractedMedia(firstVideo, audioUrl, sourcePlatform, title);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         String sourceSummary = "تم التقاط " + videoOptions.size() + " مسار فيديو صالح";
-        sourceSummary += audioUrl == null ? " (الصوت مضمّن في الفيديو إن كان المصدر يحتوي عليه)." :
-                " ومسار صوت منفصل؛ سيتم دمجهما تلقائيًا عند تنزيل الفيديو.";
+        sourceSummary += audioUrl == null
+                ? " (الصوت مضمّن في الفيديو إذا كان المصدر يحتوي عليه)."
+                : " ومسار صوت منفصل؛ يمكن دمجه تلقائيًا عند التنزيل.";
         TextView summary = new TextView(this);
-        summary.setText(sourceSummary + "\nاختار الإجراء المطلوب:");
+        summary.setText(sourceSummary + "\nالمصدر: " + sourcePlatform
+                + "\nاختار الجودة أو الإجراء المطلوب:");
         summary.setTextColor(Color.WHITE);
-        summary.setTextSize(15);
+        summary.setTextSize(14);
         summary.setGravity(Gravity.RIGHT);
-        summary.setPadding(dp(8), dp(8), dp(8), dp(14));
+        summary.setPadding(dp(8), dp(8), dp(8), dp(12));
+        summary.setLineSpacing(dp(2), 1f);
         content.addView(summary);
 
-        AlertDialog dialog = newReceiverDialogBuilder()
-                .setTitle("تم التقاط مسارات الوسائط")
-                .setView(content)
-                .setNegativeButton("إغلاق", null)
-                .create();
+        TextView tracksHeader = new TextView(this);
+        tracksHeader.setText("المسارات المكتشفة (" + videoOptions.size() + ")");
+        tracksHeader.setTextColor(gold);
+        tracksHeader.setTextSize(14);
+        tracksHeader.setTypeface(null, android.graphics.Typeface.BOLD);
+        tracksHeader.setGravity(Gravity.RIGHT);
+        tracksHeader.setPadding(dp(8), dp(8), dp(8), dp(8));
+        content.addView(tracksHeader);
+
+        for (int i = 0; i < videoOptions.size(); i++) {
+            final YoutubeDirectExtractor.QualityOption option = videoOptions.get(i);
+            if (option == null || !isHttpUrl(option.videoUrl)) continue;
+            LinearLayout track = new LinearLayout(this);
+            track.setOrientation(LinearLayout.VERTICAL);
+            track.setPadding(dp(12), dp(10), dp(12), dp(10));
+            track.setBackground(roundedBackground(card, Color.rgb(65, 91, 118), 12));
+            track.setFocusable(true);
+            track.setContentDescription("مسار فيديو " + (i + 1) + "، " + option.quality);
+
+            TextView trackTitle = new TextView(this);
+            String displayTitle = option.quality == null || option.quality.trim().isEmpty()
+                    ? "مسار فيديو " + (i + 1) : option.quality.trim();
+            trackTitle.setText("🎬  " + displayTitle);
+            trackTitle.setTextColor(Color.WHITE);
+            trackTitle.setTextSize(14);
+            trackTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            track.addView(trackTitle);
+
+            TextView trackInfo = new TextView(this);
+            trackInfo.setText((option.title == null || option.title.trim().isEmpty()
+                    ? title : option.title) + "\n" + compactBrowserCaptureUrl(option.videoUrl));
+            trackInfo.setTextColor(Color.rgb(170, 195, 225));
+            trackInfo.setTextSize(11);
+            trackInfo.setTextDirection(View.TEXT_DIRECTION_LTR);
+            trackInfo.setGravity(Gravity.LEFT);
+            trackInfo.setMaxLines(3);
+            trackInfo.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            trackInfo.setPadding(0, dp(5), 0, dp(8));
+            trackInfo.setOnClickListener(v -> copyBrowserCaptureText("رابط مسار الفيديو", option.videoUrl));
+            track.addView(trackInfo);
+
+            LinearLayout trackActions = new LinearLayout(this);
+            trackActions.setOrientation(LinearLayout.HORIZONTAL);
+            trackActions.setGravity(Gravity.CENTER_VERTICAL);
+            TextView playTrack = new TextView(this);
+            playTrack.setText("▶ تشغيل هذه الجودة");
+            playTrack.setTextColor(Color.WHITE);
+            playTrack.setGravity(Gravity.CENTER);
+            playTrack.setTextSize(12);
+            playTrack.setPadding(dp(8), dp(9), dp(8), dp(9));
+            playTrack.setBackground(roundedBackground(Color.rgb(28, 104, 83), Color.rgb(28, 104, 83), 8));
+            playTrack.setFocusable(true);
+            playTrack.setClickable(true);
+            LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            playParams.setMargins(0, 0, dp(5), 0);
+            trackActions.addView(playTrack, playParams);
+            playTrack.setOnClickListener(v -> queueIncomingMedia(
+                    option.videoUrl, option.audioUrl != null ? option.audioUrl : audioUrl,
+                    headers, pageUrl));
+
+            TextView copyTrack = new TextView(this);
+            copyTrack.setText("نسخ الرابط");
+            copyTrack.setTextColor(Color.WHITE);
+            copyTrack.setGravity(Gravity.CENTER);
+            copyTrack.setTextSize(12);
+            copyTrack.setPadding(dp(8), dp(9), dp(8), dp(9));
+            copyTrack.setBackground(roundedBackground(Color.rgb(38, 64, 96), Color.rgb(65, 91, 118), 8));
+            copyTrack.setFocusable(true);
+            copyTrack.setClickable(true);
+            trackActions.addView(copyTrack, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
+            copyTrack.setOnClickListener(v -> copyBrowserCaptureText("رابط مسار الفيديو", option.videoUrl));
+            track.addView(trackActions);
+
+            LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            trackParams.bottomMargin = dp(8);
+            content.addView(track, trackParams);
+        }
+
+        if (audioUrl != null && isHttpUrl(audioUrl)) {
+            TextView audioTrack = new TextView(this);
+            audioTrack.setText("♫  مسار صوت منفصل — اضغط لنسخ الرابط");
+            audioTrack.setTextColor(Color.rgb(255, 190, 105));
+            audioTrack.setTextSize(13);
+            audioTrack.setGravity(Gravity.CENTER);
+            audioTrack.setPadding(dp(12), dp(12), dp(12), dp(12));
+            audioTrack.setBackground(roundedBackground(Color.rgb(65, 43, 29),
+                    Color.rgb(160, 96, 45), 10));
+            audioTrack.setFocusable(true);
+            audioTrack.setClickable(true);
+            audioTrack.setOnClickListener(v -> copyBrowserCaptureText("رابط مسار الصوت", audioUrl));
+            LinearLayout.LayoutParams audioParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            audioParams.bottomMargin = dp(8);
+            content.addView(audioTrack, audioParams);
+        }
 
         Runnable[] actions = new Runnable[] {
                 () -> displaySharedDownloadQualityPicker(videoOptions, firstVideo,
@@ -6612,51 +6714,72 @@ public class MainActivity extends Activity {
                     displaySharedDownloadQualityPicker(audioOptions, firstVideo,
                             audioUrl, title, headers, true, pageUrl, sourcePlatform, operation);
                 },
-                () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl)
+                () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl),
+                () -> copyBrowserCaptureText("كل روابط الفيديو",
+                        buildBrowserCaptureUrlsText(videoOptions, audioUrl)),
+                () -> shareBrowserCaptureText("روابط الوسائط",
+                        buildBrowserCaptureUrlsText(videoOptions, audioUrl))
         };
         String[] labels = {
                 "⬇   تحميل الفيديو — اختيار الجودة",
                 "♫   تحميل الصوت فقط — MP3",
-                "▶   تشغيل على الريسيفر"
+                "▶   تشغيل أفضل مسار على الريسيفر",
+                "نسخ كل روابط المسارات",
+                "مشاركة روابط المسارات"
         };
         for (int i = 0; i < labels.length; i++) {
             final int actionIndex = i;
             TextView button = new TextView(this);
             button.setText(labels[i]);
             button.setTextColor(Color.WHITE);
-            button.setTextSize(16);
+            button.setTextSize(14);
             button.setGravity(Gravity.CENTER);
-            button.setPadding(dp(14), dp(14), dp(14), dp(14));
-            button.setMinHeight(dp(54));
+            button.setPadding(dp(14), dp(12), dp(14), dp(12));
+            button.setMinHeight(dp(50));
             button.setFocusable(true);
             button.setClickable(true);
-            android.graphics.drawable.GradientDrawable background =
-                    new android.graphics.drawable.GradientDrawable();
-            background.setColor(card);
-            background.setCornerRadius(dp(13));
-            background.setStroke(dp(1), i == 0 ? gold : Color.rgb(65, 91, 118));
-            button.setBackground(background);
+            button.setBackground(roundedBackground(card,
+                    i == 0 ? gold : Color.rgb(65, 91, 118), 11));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.bottomMargin = dp(9);
+            params.bottomMargin = dp(8);
             content.addView(button, params);
-            button.setOnClickListener(v -> {
-                if (!dialog.isShowing()) return;
-                dialog.dismiss();
-                actions[actionIndex].run();
-            });
+            button.setOnClickListener(v -> actions[actionIndex].run());
         }
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("تم التقاط مسارات الوسائط")
+                .setView(scroll)
+                .setNegativeButton("إغلاق", null)
+                .create();
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawable(
                         new android.graphics.drawable.ColorDrawable(navy));
                 dialog.getWindow().setLayout(
-                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(560)),
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(600)),
+                        Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(720)));
             }
-            if (content.getChildCount() > 1) content.getChildAt(1).requestFocus();
+            if (content.getChildCount() > 2) content.getChildAt(2).requestFocus();
         });
         dialog.show();
+    }
+
+    private String buildBrowserCaptureUrlsText(
+            java.util.List<YoutubeDirectExtractor.QualityOption> options, String audioUrl) {
+        StringBuilder result = new StringBuilder();
+        if (options != null) {
+            for (int i = 0; i < options.size(); i++) {
+                YoutubeDirectExtractor.QualityOption option = options.get(i);
+                if (option == null || !isHttpUrl(option.videoUrl)) continue;
+                if (result.length() > 0) result.append("\n");
+                result.append("Video ").append(i + 1).append(" — ")
+                        .append(option.quality == null ? "source" : option.quality)
+                        .append("\n").append(option.videoUrl);
+            }
+        }
+        if (isHttpUrl(audioUrl)) result.append("\nAudio\n").append(audioUrl);
+        return result.toString();
     }
 
     // Web Video Caster can hand the receiver its local HTML proxy shell as if it
