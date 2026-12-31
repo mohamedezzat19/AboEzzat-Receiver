@@ -6524,13 +6524,18 @@ public class MainActivity extends Activity {
     }
 
 
+    private boolean isReceiverBrowserCaptureOwner(WebView owner) {
+        return owner != null && (owner == fallbackWebView
+                || owner == pendingPopupWebView || owner == activePopupWebView);
+    }
+
     private final class ReceiverBrowserCaptureBridge {
         private final WebView owner;
         ReceiverBrowserCaptureBridge(WebView owner) { this.owner = owner; }
 
         @android.webkit.JavascriptInterface
         public void onMetaFound(String title, String posterUrl) {
-            if (owner != fallbackWebView || !sharedBrowserCaptureMode) return;
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode) return;
             if (title != null && !title.trim().isEmpty()) {
                 String clean = title.trim();
                 lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
@@ -6539,7 +6544,7 @@ public class MainActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void onActiveVideoChanged(String key, String title, String posterUrl) {
-            if (owner != fallbackWebView || !sharedBrowserCaptureMode
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
                     || key == null || key.isEmpty() || key.length() > 512) return;
             if (title != null && !title.trim().isEmpty()) {
                 String clean = title.trim();
@@ -6567,8 +6572,9 @@ public class MainActivity extends Activity {
 
         @android.webkit.JavascriptInterface
         public void onActivePlayerFrameChanged(String frameUrl, String title, String posterUrl) {
-            if (owner != fallbackWebView || !sharedBrowserCaptureMode
-                    || !isDramaLiveBrowserPage(fallbackPageUrl)
+            String ownerPageUrl = owner == null ? "" : owner.getUrl();
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
+                    || !isDramaLiveBrowserPage(ownerPageUrl)
                     || !isHttpUrl(frameUrl) || frameUrl.trim().length() > 4096) return;
             String cleanFrame = frameUrl.trim();
             try {
@@ -6606,7 +6612,7 @@ public class MainActivity extends Activity {
         }
 
         private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
-            if (owner != fallbackWebView || !sharedBrowserCaptureMode
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
                     || (!isHttpUrl(url) || url.trim().length() > 4096)) return;
             if (title != null && !title.trim().isEmpty()) {
                 String clean = title.trim();
@@ -6617,9 +6623,11 @@ public class MainActivity extends Activity {
                 String ua = owner.getSettings().getUserAgentString();
                 if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
             } catch (Exception ignored) { }
-            String page = isDramaLiveBrowserPage(fallbackPageUrl)
+            String ownerPageUrl = owner == null ? "" : owner.getUrl();
+            String page = isDramaLiveBrowserPage(ownerPageUrl)
                     && isHttpUrl(lastSharedBrowserActiveFrameUrl)
-                    ? lastSharedBrowserActiveFrameUrl : fallbackPageUrl;
+                    ? lastSharedBrowserActiveFrameUrl
+                    : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl);
             if (page != null && isHttpUrl(page)) headers.put("Referer", page);
             if (audio) lastSharedBrowserAudioUrl = url.trim();
             else queueSharedBrowserMediaCandidate(url.trim(), headers);
@@ -11013,6 +11021,10 @@ public class MainActivity extends Activity {
                     popupSettings.setSupportMultipleWindows(false);
                     popupSettings.setTextZoom(isTelevisionDevice() ? 85 : 100);
                     applyBrowserUserAgent(popup);
+                    // Popup media can be the actual player window opened by a site.
+                    // Give it the same capture bridge as the primary browser, without
+                    // allowing popup navigation callbacks to replace the main tab URL.
+                    popup.addJavascriptInterface(new ReceiverBrowserCaptureBridge(popup), "AboEzzatBridge");
                     // Keep file-origin pages from reaching local files or cross-origin network resources.
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN) {
                         popupSettings.setAllowFileAccessFromFileURLs(false);
@@ -11069,6 +11081,7 @@ public class MainActivity extends Activity {
                                     && isHttpUrl(url)) {
                                 applyBrowserUserAgentForUrl(w, url);
                                 injectReceiverPopupAndOverlayBlocker(w);
+                                if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(w);
                                 Log.d(TAG, "Popup page loaded: " + Uri.parse(url).getHost());
                             }
                         }
