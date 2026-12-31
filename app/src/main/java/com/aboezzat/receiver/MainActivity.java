@@ -8251,6 +8251,15 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
     }
 
+    private void loadSelectedBrowserTab() {
+        if (browserTabIndex < 0 || browserTabIndex >= browserTabUrls.size()) return;
+        String selectedUrl = browserTabUrls.get(browserTabIndex);
+        browserTabProgress = 0;
+        if (browserAddress != null) browserAddress.setText(selectedUrl);
+        refreshBrowserTabStrip();
+        if (fallbackWebView != null && isHttpUrl(selectedUrl)) fallbackWebView.loadUrl(selectedUrl);
+    }
+
     private void closeBrowserTabAt(int index) {
         if (browserTabUrls.size() <= 1 || index < 0 || index >= browserTabUrls.size()) {
             Toast.makeText(this, "لا يمكن إغلاق آخر تبويب", Toast.LENGTH_SHORT).show();
@@ -8265,7 +8274,7 @@ public class MainActivity extends Activity {
         browserTabProgress = 100;
         persistBrowserTabs();
         refreshBrowserTabStrip();
-        if (closingCurrentTab) openBrowserTab(browserTabIndex);
+        if (closingCurrentTab) loadSelectedBrowserTab();
     }
 
     private void revealBrowserToolbar() {
@@ -8707,7 +8716,7 @@ public class MainActivity extends Activity {
                             browserTabIndex = Math.min(browserTabIndex, browserTabUrls.size() - 1);
                             persistBrowserTabs();
                             refreshBrowserTabStrip();
-                            openBrowserTab(browserTabIndex);
+                            loadSelectedBrowserTab();
                         } else {
                             Toast.makeText(this, "هذا آخر تبويب مفتوح", Toast.LENGTH_SHORT).show();
                         }
