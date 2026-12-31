@@ -8375,7 +8375,7 @@ public class MainActivity extends Activity {
         persistBrowserTabs();
         refreshBrowserTabStrip();
         if (browserAddress != null) browserAddress.setText(home);
-        if (fallbackWebView != null) fallbackWebView.loadUrl(home);
+        if (fallbackWebView != null) { applyBrowserUserAgentForUrl(fallbackWebView, home); fallbackWebView.loadUrl(home); }
         Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
     }
 
@@ -8385,7 +8385,7 @@ public class MainActivity extends Activity {
         browserTabProgress = 0;
         if (browserAddress != null) browserAddress.setText(selectedUrl);
         refreshBrowserTabStrip();
-        if (fallbackWebView != null && isHttpUrl(selectedUrl)) fallbackWebView.loadUrl(selectedUrl);
+        if (fallbackWebView != null && isHttpUrl(selectedUrl)) { applyBrowserUserAgentForUrl(fallbackWebView, selectedUrl); fallbackWebView.loadUrl(selectedUrl); }
     }
 
     private void closeBrowserTabAt(int index) {
@@ -8921,7 +8921,7 @@ public class MainActivity extends Activity {
                         browserTabIndex = browserTabUrls.size() - 1;
                         persistBrowserTabs();
                         refreshBrowserTabStrip();
-                        if (fallbackWebView != null) fallbackWebView.loadUrl(home);
+                        if (fallbackWebView != null) { applyBrowserUserAgentForUrl(fallbackWebView, home); fallbackWebView.loadUrl(home); }
                         if (browserAddress != null) browserAddress.setText(home);
                         Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
                     } else if (which == browserTabUrls.size() + 1) {
@@ -8951,7 +8951,7 @@ public class MainActivity extends Activity {
         browserTabProgress = switchingTab ? 0 : browserTabProgress;
         if (browserAddress != null) browserAddress.setText(url);
         refreshBrowserTabStrip();
-        if (switchingTab && fallbackWebView != null && isHttpUrl(url)) fallbackWebView.loadUrl(url);
+        if (switchingTab && fallbackWebView != null && isHttpUrl(url)) { applyBrowserUserAgentForUrl(fallbackWebView, url); fallbackWebView.loadUrl(url); }
     }
 
     private void rememberBrowserVisit(String url) {
@@ -9356,6 +9356,7 @@ public class MainActivity extends Activity {
         java.util.HashMap<String, String> headers = new java.util.HashMap<>();
         headers.put("Cache-Control", "no-cache");
         headers.put("Pragma", "no-cache");
+        applyBrowserUserAgentForUrl(fallbackWebView, url);
         fallbackWebView.loadUrl(url, headers);
     }
 
@@ -10127,6 +10128,7 @@ public class MainActivity extends Activity {
         fallbackWebView.setFocusable(true);
         fallbackWebView.setFocusableInTouchMode(true);
         fallbackWebView.requestFocus(View.FOCUS_DOWN);
+        applyBrowserUserAgentForUrl(fallbackWebView, pageUrl);
         fallbackWebView.loadUrl(pageUrl);
         keepPersistentBrandBadgeOnTop();
         // Opening a normal browser page is not a media-extraction failure.
