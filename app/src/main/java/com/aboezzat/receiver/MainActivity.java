@@ -8594,23 +8594,16 @@ public class MainActivity extends Activity {
         tile.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         loadBrowserFavicon(icon, domain);
         TextView label = makeText(title, 13, Color.WHITE, true);
-        label.setMaxLines(1);
-        tile.addView(label, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
+        label.setMaxLines(1); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setGravity(Gravity.CENTER);
+        tile.addView(label, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
         tile.setOnClickListener(v -> {
-            pendingBrowserUrl = "";
-            browserAddress.setText(url);
-            navigateBrowserAddress();
+            String safeUrl = normalizeBrowserBookmarkUrl(url);
+            if (safeUrl.isEmpty()) { Toast.makeText(this, "رابط الموقع المحفوظ غير صالح", Toast.LENGTH_SHORT).show(); return; }
+            pendingBrowserUrl = ""; browserAddress.setText(safeUrl); navigateBrowserAddress();
         });
-        if (!social) {
-            tile.setOnLongClickListener(v -> {
-                newReceiverDialogBuilder().setTitle(title)
-                        .setMessage("حذف الموقع من المفضلة؟")
-                        .setPositiveButton("حذف", (d, w) -> removeBrowserBookmark(url))
-                        .setNegativeButton("إلغاء", null).show();
-                return true;
-            });
-        }
+        tile.setContentDescription("المفضلة: " + title + "، اضغط للفتح واضغط مطولاً للإجراءات");
+        if (!social) tile.setOnLongClickListener(v -> { showBrowserBookmarkActions(title, url); return true; });
         LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1f);
         tileParams.setMargins(dp(5), dp(2), dp(5), dp(2));
@@ -8618,15 +8611,19 @@ public class MainActivity extends Activity {
     }
 
     private void loadBrowserFavicon(ImageView target, String domain) {
-        if (target == null || domain == null || domain.trim().isEmpty()) return;
-        String faviconUrl = "https://www.google.com/s2/favicons?domain=" + Uri.encode(domain) + "&sz=128";
+        if (target == null || domain == null || domain.trim().isEmpty() || isFinishing() || isDestroyed()) return;
+        String safeDomain = domain.trim().toLowerCase(Locale.ROOT);
+        if (!safeDomain.matches("[a-z0-9.-]+")) return;
+        String faviconUrl = "https://www.google.com/s2/favicons?domain=" + Uri.encode(safeDomain) + "&sz=96";
         Thread thread = new Thread(() -> {
             Bitmap bitmap = null;
             HttpURLConnection connection = null;
             try {
                 connection = (HttpURLConnection) new URL(faviconUrl).openConnection();
-                connection.setConnectTimeout(7000);
-                connection.setReadTimeout(7000);
+                connection.setConnectTimeout(4000);
+                connection.setReadTimeout(4000);
+                connection.setRequestProperty("Accept", "image/*");
+                connection.setRequestProperty("User-Agent", "AboAdamReceiver/Browser");
                 connection.setInstanceFollowRedirects(true);
                 try (java.io.InputStream input = connection.getInputStream()) {
                     bitmap = BitmapFactory.decodeStream(input);
@@ -8638,11 +8635,11 @@ public class MainActivity extends Activity {
             }
             final Bitmap image = bitmap;
             if (image != null) runOnUiThread(() -> {
-                if (target.getParent() != null) target.setImageBitmap(image);
+                if (target.getParent() != null && !isFinishing() && !isDestroyed()) target.setImageBitmap(image);
+                else if (!image.isRecycled()) image.recycle();
             });
         }, "BrowserFavicon");
-        thread.setDaemon(true);
-        thread.start();
+        thread.setDaemon(true); thread.setPriority(Thread.MIN_PRIORITY); thread.start();
     }
 
     private void showAddBrowserSiteDialog() {
@@ -8665,23 +8662,28 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             String siteName = name.getText().toString().trim();
             String siteUrl = address.getText().toString().trim();
-            if (siteName.isEmpty()) siteName = Uri.parse(siteUrl).getHost() == null
-                    ? "موقع جديد" : Uri.parse(siteUrl).getHost();
-            if (!siteUrl.matches("(?i)^https?://.+") || !isHttpUrl(siteUrl)) {
-                address.setError("اكتب رابطًا يبدأ بـ http:// أو https://");
-                return;
-            }
+            if (siteUrl.length() > 4096) { address.setError("الرابط طويل جداً"); return; }
+            siteName = siteName.replaceAll("\\s+", " ");
+            if (siteName.isEmpty()) siteName = "موقع جديد";
+            if (siteName.length() > 80) { name.setError("الاسم يجب ألا يتجاوز 80 حرفاً"); return; }
+            siteUrl = normalizeBrowserBookmarkUrl(siteUrl);
+            if (siteUrl.isEmpty()) { address.setError("اكتب رابط http أو https صالحاً"); return; }
             org.json.JSONArray sites = getBrowserBookmarks();
+            if (sites.length() >= 100) { address.setError("وصلت للحد الأقصى وهو 100 موقع"); return; }
             for (int i = 0; i < sites.length(); i++) {
                 JSONObject existing = sites.optJSONObject(i);
-                if (existing != null && siteUrl.equalsIgnoreCase(existing.optString("url", ""))) {
+                if (existing != null && siteUrl.equals(normalizeBrowserBookmarkUrl(existing.optString("url", "")))) {
                     Toast.makeText(this, "الموقع موجود بالفعل في المفضلة", Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
                     return;
                 }
             }
             JSONObject item = new JSONObject();
-            try { item.put("name", siteName); item.put("url", siteUrl); item.put("domain", Uri.parse(siteUrl).getHost()); sites.put(item); }
+            try {
+                item.put("name", siteName); item.put("url", siteUrl);
+                item.put("domain", Uri.parse(siteUrl).getHost().toLowerCase(Locale.ROOT));
+                item.put("saved_at", System.currentTimeMillis()); item.put("source", "manual"); sites.put(0, item);
+            }
             catch (Exception ignored) { }
             getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                     .putString("browser_bookmarks", sites.toString()).apply();
@@ -8694,15 +8696,90 @@ public class MainActivity extends Activity {
 
     private org.json.JSONArray getBrowserBookmarks() {
         try {
-            return new org.json.JSONArray(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                    .getString("browser_bookmarks", "[]"));
-        } catch (Exception e) { return new org.json.JSONArray(); }
+            String raw = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).getString("browser_bookmarks", "[]");
+            org.json.JSONArray source = new org.json.JSONArray(raw == null ? "[]" : raw);
+            org.json.JSONArray clean = new org.json.JSONArray();
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < source.length() && clean.length() < 100; i++) {
+                JSONObject item = source.optJSONObject(i); if (item == null) continue;
+                String url = normalizeBrowserBookmarkUrl(item.optString("url", ""));
+                if (url.isEmpty() || !seen.add(url)) continue;
+                JSONObject safe = new JSONObject(item.toString()); safe.put("url", url);
+                String title = item.optString("name", "").trim().replaceAll("\\s+", " ");
+                if (title.isEmpty()) title = Uri.parse(url).getHost();
+                safe.put("name", title.length() > 80 ? title.substring(0, 80) : title);
+                safe.put("domain", Uri.parse(url).getHost().toLowerCase(Locale.ROOT)); clean.put(safe);
+            }
+            return clean;
+        } catch (Exception e) { Log.w(TAG, "Invalid browser bookmark storage", e); return new org.json.JSONArray(); }
+    }
+
+    private String normalizeBrowserBookmarkUrl(String raw) {
+        if (raw == null) return "";
+        String value = raw.trim();
+        if (value.length() > 4096 || !value.matches("(?i)^https?://.+")) return "";
+        try {
+            Uri uri = Uri.parse(value); String scheme = uri.getScheme(), host = uri.getHost();
+            if (scheme == null || host == null || host.isEmpty() || uri.getUserInfo() != null) return "";
+            scheme = scheme.toLowerCase(Locale.ROOT); String authority = host.toLowerCase(Locale.ROOT);
+            int port = uri.getPort();
+            if (port > 0 && !((scheme.equals("https") && port == 443) || (scheme.equals("http") && port == 80)))
+                authority += ":" + port;
+            String path = uri.getEncodedPath(); if (path == null || path.isEmpty()) path = "/";
+            return scheme + "://" + authority + path
+                    + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery())
+                    + (uri.getEncodedFragment() == null ? "" : "#" + uri.getEncodedFragment());
+        } catch (Exception e) { return ""; }
+    }
+
+    private void showBrowserBookmarkActions(String title, String url) {
+        String[] actions = {"فتح الموقع", "تعديل الاسم", "نسخ الرابط", "حذف من المفضلة"};
+        newReceiverDialogBuilder().setTitle(title).setItems(actions, (dialog, which) -> {
+            if (which == 0) { if (browserAddress != null) { browserAddress.setText(url); navigateBrowserAddress(); } }
+            else if (which == 1) renameBrowserBookmark(title, url);
+            else if (which == 2) {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("رابط الموقع", url));
+                    Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
+                }
+            } else if (which == 3) newReceiverDialogBuilder().setTitle("حذف الموقع")
+                    .setMessage("هل تريد حذف الموقع من المفضلة؟")
+                    .setPositiveButton("حذف", (d, w) -> removeBrowserBookmark(url))
+                    .setNegativeButton("إلغاء", null).show();
+        }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void renameBrowserBookmark(String oldTitle, String url) {
+        EditText input = new EditText(this); input.setSingleLine(true); input.setText(oldTitle);
+        input.setSelection(input.length());
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("تعديل اسم الموقع").setView(input)
+                .setNegativeButton("إلغاء", null).setPositiveButton("حفظ", null).create();
+        dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String title = input.getText().toString().trim().replaceAll("\\s+", " ");
+            if (title.isEmpty() || title.length() > 80) { input.setError("اكتب اسماً من 1 إلى 80 حرفاً"); return; }
+            org.json.JSONArray sites = getBrowserBookmarks();
+            for (int i = 0; i < sites.length(); i++) {
+                JSONObject item = sites.optJSONObject(i);
+                if (item != null && url.equals(item.optString("url", ""))) { item.put("name", title); break; }
+            }
+            getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("browser_bookmarks", sites.toString()).apply();
+            refreshBrowserBookmarks(); dialog.dismiss();
+            Toast.makeText(this, "تم تعديل اسم الموقع", Toast.LENGTH_SHORT).show();
+        }));
+        dialog.show();
     }
 
     private void refreshBrowserBookmarks() {
         if (browserBookmarksContainer == null) return;
         browserBookmarksContainer.removeAllViews();
         org.json.JSONArray sites = getBrowserBookmarks();
+        if (sites.length() == 0) {
+            TextView empty = makeText("لا توجد مواقع محفوظة بعد. افتح صفحة واضغط حفظ الصفحة.", 13,
+                    Color.rgb(190, 205, 225), false);
+            empty.setGravity(Gravity.CENTER); empty.setPadding(dp(12), dp(18), dp(12), dp(18));
+            browserBookmarksContainer.addView(empty, new LinearLayout.LayoutParams(-1, dp(64))); return;
+        }
         for (int start = 0; start < sites.length(); start += 3) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -8721,15 +8798,14 @@ public class MainActivity extends Activity {
     }
 
     private void removeBrowserBookmark(String url) {
-        org.json.JSONArray old = getBrowserBookmarks();
-        org.json.JSONArray updated = new org.json.JSONArray();
+        String target = normalizeBrowserBookmarkUrl(url);
+        org.json.JSONArray old = getBrowserBookmarks(), updated = new org.json.JSONArray();
         for (int i = 0; i < old.length(); i++) {
             JSONObject item = old.optJSONObject(i);
-            if (item != null && !url.equals(item.optString("url", ""))) updated.put(item);
+            if (item != null && !target.equals(normalizeBrowserBookmarkUrl(item.optString("url", "")))) updated.put(item);
         }
-        getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
-                .putString("browser_bookmarks", updated.toString()).apply();
-        refreshBrowserBookmarks();
+        getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("browser_bookmarks", updated.toString()).apply();
+        refreshBrowserBookmarks(); Toast.makeText(this, "تم حذف الموقع من المفضلة", Toast.LENGTH_SHORT).show();
     }
 
     // Browser essentials: lightweight tab sessions, history, preferences and privacy tools.
@@ -8888,26 +8964,28 @@ public class MainActivity extends Activity {
     }
 
     private void saveCurrentBrowserPage() {
-        if (fallbackWebView == null || !isHttpUrl(fallbackWebView.getUrl())) {
-            Toast.makeText(this, "افتح صفحة أولًا", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String url = fallbackWebView.getUrl();
+        String rawUrl = fallbackWebView == null ? null : fallbackWebView.getUrl();
+        String url = normalizeBrowserBookmarkUrl(rawUrl);
+        if (url.isEmpty()) { Toast.makeText(this, "افتح صفحة ويب صالحة أولاً", Toast.LENGTH_SHORT).show(); return; }
         org.json.JSONArray sites = getBrowserBookmarks();
         for (int i = 0; i < sites.length(); i++) {
             JSONObject existing = sites.optJSONObject(i);
-            if (existing != null && url.equalsIgnoreCase(existing.optString("url", ""))) {
+            if (existing != null && url.equals(normalizeBrowserBookmarkUrl(existing.optString("url", "")))) {
                 Toast.makeText(this, "الصفحة محفوظة بالفعل", Toast.LENGTH_SHORT).show();
                 return;
             }
         }
+        if (sites.length() >= 100) { Toast.makeText(this, "وصلت للحد الأقصى وهو 100 موقع محفوظ", Toast.LENGTH_LONG).show(); return; }
         JSONObject item = new JSONObject();
         try {
             String title = fallbackWebView.getTitle();
-            item.put("name", title == null || title.trim().isEmpty() ? Uri.parse(url).getHost() : title);
-            item.put("url", url);
-            item.put("domain", Uri.parse(url).getHost());
-            sites.put(item);
+            title = title == null ? "" : title.trim().replaceAll("\\s+", " ");
+            if (title.isEmpty()) title = Uri.parse(url).getHost();
+            if (title.length() > 80) title = title.substring(0, 80);
+            item.put("name", title); item.put("url", url);
+            item.put("domain", Uri.parse(url).getHost().toLowerCase(Locale.ROOT));
+            item.put("saved_at", System.currentTimeMillis()); item.put("source", "browser");
+            sites.put(0, item);
             getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                     .putString("browser_bookmarks", sites.toString()).apply();
             refreshBrowserBookmarks();
