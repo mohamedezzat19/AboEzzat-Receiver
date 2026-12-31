@@ -7128,7 +7128,7 @@ public class MainActivity extends Activity {
     private boolean isDirectStreamUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         if (isPhoneLocalMediaUrl(value)) return true;
-        if (isTikTokCdnVideoUrl(value)) return true;
+        if (isTikTokCdnVideoUrl(value) || isTikTokLiveCdnVideoUrl(value)) return true;
         try {
             Uri uri = Uri.parse(value.trim());
             String path = uri.getPath();
