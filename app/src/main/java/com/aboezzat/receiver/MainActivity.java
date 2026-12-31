@@ -7958,11 +7958,11 @@ public class MainActivity extends Activity {
 
     private void createTvBrowserChrome() {
         browserOverlay = new FrameLayout(this);
-        browserOverlay.setBackgroundColor(Color.rgb(3, 12, 32));
+        browserOverlay.setBackgroundColor(Color.rgb(8, 12, 39));
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.rgb(3, 12, 32));
-        page.setPadding(dp(18), dp(10), dp(18), dp(12));
+        page.setPadding(dp(14), dp(10), dp(14), dp(10));
         browserOverlay.addView(page, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -7971,14 +7971,14 @@ public class MainActivity extends Activity {
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         // Reserve the top-left corner for the always-visible circular brand portrait.
-        toolbar.setPadding(dp(68), dp(5), 0, dp(5));
+        toolbar.setPadding(dp(64), dp(5), 0, dp(5));
         TextView back = makeBrowserButton("‹", "رجوع");
         TextView forward = makeBrowserButton("›", "تقدم");
         TextView refresh = makeBrowserButton("⟳", "تحديث");
         TextView home = makeBrowserButton("⌂", "الرئيسية");
         TextView tabs = makeBrowserButton("▢", "علامات التبويب");
-        browserMediaButton = makeBrowserButton("♫ وسائط", "الوسائط الملتقطة");
-        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        browserMediaButton = makeBrowserButton("🎯 التقاط", "التقاط الوسائط المتاحة");
+        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
         tabs.setOnClickListener(v -> showBrowserTabs());
@@ -7988,13 +7988,13 @@ public class MainActivity extends Activity {
         browserAddress.setSingleLine(true);
         browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         browserAddress.setTextColor(Color.WHITE);
-        browserAddress.setHintTextColor(Color.rgb(165, 184, 210));
+        browserAddress.setHintTextColor(Color.rgb(169, 184, 213));
         browserAddress.setHint("ابحث أو اكتب عنوان الموقع");
         browserAddress.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         browserAddress.setPadding(dp(14), dp(8), dp(14), dp(8));
-        browserAddress.setBackground(roundedBackground(Color.rgb(18, 31, 54),
-                Color.rgb(184, 135, 44), 16));
+        browserAddress.setBackground(roundedBackground(Color.rgb(13, 23, 51),
+                Color.rgb(90, 139, 255), 16));
         browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         browserAddress.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO
@@ -8015,24 +8015,24 @@ public class MainActivity extends Activity {
         go.setOnClickListener(v -> navigateBrowserAddress());
 
         if (isTelevisionDevice()) {
-            toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(back, new LinearLayout.LayoutParams(dp(46), dp(46)));
             toolbar.addView(forward, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(home, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(tabs, new LinearLayout.LayoutParams(dp(48), dp(46)));
-            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(88), dp(46)));
+            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(92), dp(46)));
             toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(46)));
             LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
             addressParams.setMargins(dp(8), 0, dp(8), 0);
             toolbar.addView(browserAddress, addressParams);
             toolbar.addView(mic, new LinearLayout.LayoutParams(dp(48), dp(46)));
-            toolbar.addView(clear, new LinearLayout.LayoutParams(dp(42), dp(46)));
-            toolbar.addView(go, new LinearLayout.LayoutParams(dp(58), dp(46)));
-            TextView compactBrandIcon = makeText("📺", 19, Color.rgb(244, 198, 91), true);
+            toolbar.addView(clear, new LinearLayout.LayoutParams(dp(40), dp(46)));
+            toolbar.addView(go, new LinearLayout.LayoutParams(dp(54), dp(46)));
+            TextView compactBrandIcon = makeText("📺", 19, Color.rgb(120, 166, 255), true);
             compactBrandIcon.setGravity(Gravity.CENTER);
-            toolbar.addView(compactBrandIcon, new LinearLayout.LayoutParams(dp(34), dp(46)));
-            TextView compactBrand = makeText("ABO EZZAT RECEIVER", 12,
-                    Color.rgb(244, 198, 91), true);
+            toolbar.addView(compactBrandIcon, new LinearLayout.LayoutParams(dp(32), dp(46)));
+            TextView compactBrand = makeText("ABO EZZAT RECEIVER", 11,
+                    Color.rgb(120, 166, 255), true);
             compactBrand.setSingleLine(true);
             compactBrand.setLetterSpacing(0.015f);
             toolbar.addView(compactBrand, new LinearLayout.LayoutParams(dp(132), dp(46)));
@@ -8093,7 +8093,7 @@ public class MainActivity extends Activity {
         bodyParams.topMargin = dp(8);
         page.addView(body, bodyParams);
         browserHomePanel = new FrameLayout(this);
-        browserHomePanel.setBackgroundColor(Color.rgb(5, 15, 34));
+        browserHomePanel.setBackgroundColor(Color.rgb(13, 23, 51));
         body.addView(browserHomePanel, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         buildBrowserHomePanel();
@@ -8647,7 +8647,7 @@ public class MainActivity extends Activity {
         cookies.setChecked(prefs.getBoolean("cookies", true));
         android.widget.CheckBox desktop = new android.widget.CheckBox(this);
         desktop.setText("عرض نسخة سطح المكتب");
-        desktop.setChecked(prefs.getBoolean("desktop", true));
+        desktop.setChecked(prefs.getBoolean("desktop", false));
         android.widget.CheckBox ads = new android.widget.CheckBox(this);
         ads.setText("مانع الإعلانات");
         ads.setChecked(prefs.getBoolean("adblock_enabled", true));
@@ -8677,6 +8677,7 @@ public class MainActivity extends Activity {
                         manager.setAcceptCookie(cookies.isChecked());
                         if (android.os.Build.VERSION.SDK_INT >= 21)
                             manager.setAcceptThirdPartyCookies(fallbackWebView, cookies.isChecked());
+                        BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
                     }
                     Toast.makeText(this, "تم حفظ الإعدادات؛ أعد تحميل الصفحة لتطبيق كل التغييرات", Toast.LENGTH_LONG).show();
                 }).show();
