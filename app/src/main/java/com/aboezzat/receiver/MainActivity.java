@@ -8238,6 +8238,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "وصلت للحد الأقصى: " + MAX_BROWSER_TABS + " تبويب", Toast.LENGTH_SHORT).show();
             return;
         }
+        saveCurrentBrowserTabUrl();
         String home = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                 .getString("homepage", "https://www.google.com");
         if (!isHttpUrl(home)) home = "https://www.google.com";
@@ -8256,6 +8257,7 @@ public class MainActivity extends Activity {
             return;
         }
         boolean closingCurrentTab = index == browserTabIndex;
+        saveCurrentBrowserTabUrl();
         browserTabUrls.remove(index);
         if (index < browserTabIndex) browserTabIndex--;
         else if (closingCurrentTab) browserTabIndex = Math.min(index, browserTabUrls.size() - 1);
@@ -8653,11 +8655,13 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void saveCurrentBrowserTabUrl() {
+        if (fallbackWebView == null || browserTabIndex < 0 || browserTabIndex >= browserTabUrls.size()) return;
+        String liveUrl = fallbackWebView.getUrl();
+        if (isHttpUrl(liveUrl)) browserTabUrls.set(browserTabIndex, liveUrl);
+    }
+
     private void persistBrowserTabs() {
-        if (fallbackWebView != null && browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
-            String liveUrl = fallbackWebView.getUrl();
-            if (isHttpUrl(liveUrl)) browserTabUrls.set(browserTabIndex, liveUrl);
-        }
         browserTabIndex = Math.max(0, Math.min(browserTabIndex, Math.max(0, browserTabUrls.size() - 1)));
         org.json.JSONArray saved = new org.json.JSONArray();
         for (String url : browserTabUrls) if (isHttpUrl(url)) saved.put(url);
@@ -8688,6 +8692,7 @@ public class MainActivity extends Activity {
                             Toast.makeText(this, "وصلت للحد الأقصى: 20 تبويب", Toast.LENGTH_SHORT).show();
                             return;
                         }
+                        saveCurrentBrowserTabUrl();
                         browserTabUrls.add(home);
                         browserTabIndex = browserTabUrls.size() - 1;
                         persistBrowserTabs();
@@ -8697,6 +8702,7 @@ public class MainActivity extends Activity {
                         Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
                     } else if (which == browserTabUrls.size() + 1) {
                         if (browserTabUrls.size() > 1) {
+                            saveCurrentBrowserTabUrl();
                             browserTabUrls.remove(browserTabIndex);
                             browserTabIndex = Math.min(browserTabIndex, browserTabUrls.size() - 1);
                             persistBrowserTabs();
@@ -8714,6 +8720,7 @@ public class MainActivity extends Activity {
     private void openBrowserTab(int index) {
         if (index < 0 || index >= browserTabUrls.size()) return;
         boolean switchingTab = index != browserTabIndex;
+        if (switchingTab) saveCurrentBrowserTabUrl();
         browserTabIndex = index;
         persistBrowserTabs();
         String url = browserTabUrls.get(index);
