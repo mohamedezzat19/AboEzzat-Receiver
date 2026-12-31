@@ -6264,12 +6264,10 @@ public class MainActivity extends Activity {
         if (url == null) return;
         String cleanUrl = url.trim();
         if (cleanUrl.isEmpty() || cleanUrl.length() > 8192 || !isHttpUrl(cleanUrl)
-                || isImageUrl(cleanUrl)
-                || (!isDirectStreamUrl(cleanUrl)
-                    && !isCapturedBrowserAudioCandidate(cleanUrl, headers)
-                    && !isCapturedBrowserVideoCandidate(cleanUrl, headers))
-                || (!isCapturedBrowserAudioCandidate(cleanUrl, headers)
-                    && !isCapturedBrowserVideoCandidate(cleanUrl, headers))) return;
+                || isImageUrl(cleanUrl)) return;
+        boolean audioCandidate = isCapturedBrowserAudioCandidate(cleanUrl, headers);
+        boolean videoCandidate = isCapturedBrowserVideoCandidate(cleanUrl, headers);
+        if (!audioCandidate && !videoCandidate) return;
         java.util.LinkedHashMap<String, String> safeHeaders = new java.util.LinkedHashMap<>();
         if (headers != null) {
             for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
@@ -6307,8 +6305,60 @@ public class MainActivity extends Activity {
             }
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
         sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1800L);
+    }
+
+    private boolean isVerifiedBrowserAudioResponse(String mediaUrl,
+            java.util.Map<String, String> headers) {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(mediaUrl).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(4000);
+            connection.setReadTimeout(5000);
+            connection.setInstanceFollowRedirects(true);
+            connection.setRequestProperty("Range", "bytes=0-1023");
+            connection.setRequestProperty("Accept", "audio/*,*/*;q=0.5");
+            if (headers != null) for (java.util.Map.Entry<String, String> h : headers.entrySet()) {
+                String k = h.getKey(), v = h.getValue();
+                if (k == null || v == null || v.isEmpty() || v.length() > 8192
+                        || v.contains("\r") || v.contains("\n")) continue;
+                if ("user-agent".equalsIgnoreCase(k) || "referer".equalsIgnoreCase(k)
+                        || "origin".equalsIgnoreCase(k) || "cookie".equalsIgnoreCase(k)
+                        || "accept-language".equalsIgnoreCase(k)) connection.setRequestProperty(k, v);
+            }
+            int code = connection.getResponseCode();
+            if (code != 200 && code != 206) return false;
+            String type = connection.getContentType();
+            String mime = type == null ? "" : type.toLowerCase(Locale.ROOT);
+            if (mime.contains("text/html") || mime.contains("application/json")) return false;
+            byte[] data = new byte[1024];
+            int count = 0;
+            try (java.io.InputStream in = connection.getInputStream()) {
+                while (count < data.length) {
+                    int n = in.read(data, count, data.length - count);
+                    if (n < 0) break;
+                    count += n;
+                }
+            }
+            if (count < 4) return false;
+            boolean id3 = count >= 3 && data[0] == 'I' && data[1] == 'D' && data[2] == '3';
+            boolean mp4 = count >= 8 && data[4] == 'f' && data[5] == 't'
+                    && data[6] == 'y' && data[7] == 'p';
+            boolean ogg = data[0] == 'O' && data[1] == 'g' && data[2] == 'g' && data[3] == 'S';
+            boolean wave = count >= 12 && data[0] == 'R' && data[1] == 'I'
+                    && data[2] == 'F' && data[3] == 'F'
+                    && data[8] == 'W' && data[9] == 'A' && data[10] == 'V' && data[11] == 'E';
+            boolean flac = data[0] == 'f' && data[1] == 'L' && data[2] == 'a' && data[3] == 'C';
+            boolean adts = (data[0] & 255) == 0xff && ((data[1] & 0xf6) == 0xf0);
+            boolean mp3Frame = (data[0] & 255) == 0xff && ((data[1] & 0xe0) == 0xe0);
+            return mime.startsWith("audio/") || id3 || mp4 || ogg || wave || flac || adts || mp3Frame;
+        } catch (Exception e) {
+            Log.d(TAG, "Browser audio validation skipped: " + e.getClass().getSimpleName());
+            return false;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
     }
 
     // Confirm the server returns media bytes/playlist, not a login or checkpoint HTML page.
@@ -6318,8 +6368,8 @@ public class MainActivity extends Activity {
         try {
             connection = (HttpURLConnection) new URL(mediaUrl).openConnection();
             connection.setRequestMethod("GET");
-            connection.setConnectTimeout(7000);
-            connection.setReadTimeout(9000);
+            connection.setConnectTimeout(4000);
+            connection.setReadTimeout(5000);
             connection.setInstanceFollowRedirects(true);
             connection.setRequestProperty("Range", "bytes=0-2047");
             connection.setRequestProperty("Accept", "video/*,application/vnd.apple.mpegurl,application/dash+xml,*/*;q=0.5");
@@ -6335,8 +6385,7 @@ public class MainActivity extends Activity {
             if (code != 200 && code != 206) return false;
             String contentType = connection.getContentType();
             String mime = contentType == null ? "" : contentType.toLowerCase(Locale.ROOT);
-            if (mime.contains("text/html") || mime.contains("application/json")
-                    || mime.contains("text/plain")) return false;
+            if (mime.contains("text/html") || mime.contains("application/json")) return false;
             byte[] data = new byte[2048];
             int count = 0;
             try (java.io.InputStream in = connection.getInputStream()) {
@@ -6350,6 +6399,7 @@ public class MainActivity extends Activity {
                     .trim().toLowerCase(Locale.ROOT);
             boolean hls = prefix.startsWith("#extm3u");
             boolean dash = prefix.startsWith("<?xml") || prefix.startsWith("<mpd") || prefix.contains("<mpd ");
+            if (mime.contains("text/plain") && !hls && !dash) return false;
             boolean mp4 = count >= 8 && data[4] == 'f' && data[5] == 't' && data[6] == 'y' && data[7] == 'p';
             boolean webm = count >= 4 && (data[0] & 255) == 0x1a
                     && (data[1] & 255) == 0x45 && (data[2] & 255) == 0xdf && (data[3] & 255) == 0xa3;
@@ -6431,7 +6481,9 @@ public class MainActivity extends Activity {
         // Do not clear preloaded Instagram media requests until the intended
         // visible video is active; later playback can reuse the captured URL.
         if (strictInstagramTarget && selectedInstagramUrl.isEmpty()) {
-            Toast.makeText(this, "شغّل الفيديو المطلوب داخل منشور إنستجرام وانتظر حتى يبدأ، ثم أعد الالتقاط. لن نرسل فيديوًا آخر بالخطأ.", Toast.LENGTH_LONG).show();
+            if (browserMediaButton != null) browserMediaButton.setContentDescription(
+                    "إنستجرام: شغّل الفيديو المطلوب أولاً ثم أعد الالتقاط");
+            Log.d(TAG, "Instagram capture deferred until selected video is active");
             return;
         }
         final java.util.LinkedHashMap<String, java.util.Map<String, String>> captured;
@@ -6446,7 +6498,14 @@ public class MainActivity extends Activity {
             String audioUrl = null;
             java.util.Map<String, String> selectedHeaders = new java.util.LinkedHashMap<>();
             int index = 0;
-            for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : captured.entrySet()) {
+            long validationDeadline = android.os.SystemClock.elapsedRealtime() + 25000L;
+            java.util.List<java.util.Map.Entry<String, java.util.Map<String, String>>> orderedCandidates =
+                    new java.util.ArrayList<>(captured.entrySet());
+            java.util.Collections.reverse(orderedCandidates);
+            int checkedCandidates = 0;
+            for (java.util.Map.Entry<String, java.util.Map<String, String>> entry : orderedCandidates) {
+                if (checkedCandidates++ >= 12
+                        || android.os.SystemClock.elapsedRealtime() >= validationDeadline) break;
                 String url = entry.getKey();
                 java.util.Map<String, String> candidateHeaders = entry.getValue();
                 // Strictly bind Instagram video capture to the active visible video URL.
@@ -6455,8 +6514,9 @@ public class MainActivity extends Activity {
                 if (strictInstagramTarget && !isCapturedBrowserAudioCandidate(url, candidateHeaders)
                         && !url.equals(selectedInstagramUrl)) continue;
                 if (isCapturedBrowserAudioCandidate(url, candidateHeaders)) {
-                    if (audioUrl == null) audioUrl = url;
-                    if (selectedHeaders.isEmpty()) selectedHeaders.putAll(candidateHeaders);
+                    if (audioUrl == null && isVerifiedBrowserAudioResponse(url, candidateHeaders)) {
+                        audioUrl = url;
+                    }
                 } else if (isCapturedBrowserVideoCandidate(url, candidateHeaders)
                         && isVerifiedBrowserVideoResponse(url, candidateHeaders)) {
                     index++;
@@ -6474,9 +6534,9 @@ public class MainActivity extends Activity {
                     fallbackStreamCaptured = false;
                     sharedBrowserCaptureMode = true;
                     updateBrowserMediaButton();
-                    Toast.makeText(this,
-                            "لم يتم العثور على ملف فيديو صالح؛ قد تكون الصفحة أعادت تسجيل الدخول أو لم يبدأ الفيديو.",
-                            Toast.LENGTH_LONG).show();
+                    if (browserMediaButton != null) browserMediaButton.setContentDescription(
+                            "لم يتم العثور على فيديو صالح؛ شغّل الفيديو ثم أعد الالتقاط");
+                    Log.w(TAG, "Browser capture found no verified video candidate");
                     return;
                 }
                 java.util.List<YoutubeDirectExtractor.QualityOption> ready = verified;
@@ -6862,7 +6922,11 @@ public class MainActivity extends Activity {
                     headers.put("Cookie", cookie);
                 }
             } catch (Exception ignored) { }
-            if (responseMime != null && !responseMime.isEmpty()) headers.put("Content-Type", responseMime);
+            if (responseMime != null && !responseMime.isEmpty()
+                    && responseMime.length() <= 256
+                    && !responseMime.contains("\r") && !responseMime.contains("\n")) {
+                headers.put("Content-Type", responseMime);
+            }
             if (classifiedAudio) lastSharedBrowserAudioUrl = cleanUrl;
             queueSharedBrowserMediaCandidate(cleanUrl, headers);
         }
@@ -7003,16 +7067,16 @@ public class MainActivity extends Activity {
                 + "function visible(v){return area(v)>Math.max(6000,innerWidth*innerHeight*.015);}"
                 + "function audio(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=audio|audio\\//i.test(u)||/mime(?:_|%5f)?type%3daudio|response-content-type=audio|\\/audio\\/|\\.(aac|m4a|m4b|mp3|opus|ogg|oga|wav|flac|amr|weba|aiff?)(?:[?#]|$)/i.test(u);}"
                 + "function video(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=video|video\\//i.test(u)||/mime(?:_|%5f)?type%3dvideo|response-content-type=video/i.test(u)||/application\\/(?:vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml)/i.test(u)||/format=(?:m3u8|mpd|mp4)/i.test(u)||\\.(m3u8|mpd|mp4|m4v|webm|flv|mov|mpeg|mpg|avi|ogv|3gp|mkv|ism|ismc)(?:[?#]|$)/i.test(u);}"
-                + "var sent={},sentCount=0;function send(u,t,b,k,m){try{if(!u||!window.AboEzzatBridge)return;u=new URL(String(u).trim(),b||location.href).href;if(!/^https?:/i.test(u)||u.length>8192||sent[u])return;"
+                + "var sent={},sentCount=0;function send(u,t,b,k,m){try{if(!u||!window.AboEzzatBridge||sentCount>=700)return;u=new URL(String(u).trim(),b||location.href).href;if(!/^https?:/i.test(u)||u.length>8192||sent[u])return;"
                 + "if(/\\.(jpg|jpeg|png|webp|gif|bmp|svg|ts|m4s|cmfv|cmfa|js|css|woff2?)(?:[?#]|$)/i.test(u))return;"
                 + "m=String(m||'').toLowerCase().split(';')[0].trim();if(m&&(/^(audio|video)\\//.test(m)||/mpegurl|dash\\+xml/.test(m))){sent[u]=1;sentCount++;window.AboEzzatBridge.onCapturedMediaResponse(u,t||'',m,b||location.href);return;}"
                 + "if(k==='audio'||audio(u)){sent[u]=1;sentCount++;window.AboEzzatBridge.onCapturedAudioTrack(u,t||'','');}"
                 + "else if(k==='video'||video(u)){sent[u]=1;sentCount++;if(/\\.mp4(?:[?#]|$)/i.test(u))window.AboEzzatBridge.onCapturedCandidateTrack(u,t||'','');else window.AboEzzatBridge.onCapturedVideoTrack(u,t||'','');}"
-                + "if(sentCount>700){sent={};sentCount=0;}}catch(e){}}"
+                + "if(sentCount>700){return;}}catch(e){}}"
                 + "function hookNetwork(){try{if(window.__aboReceiverNetworkHookV1)return;window.__aboReceiverNetworkHookV1=true;"
-                + "var oldFetch=window.fetch;if(oldFetch)window.fetch=function(){return oldFetch.apply(this,arguments).then(function(r){try{var ct=r.headers&&r.headers.get?r.headers.get('content-type')||'':'';if(r.url&&r.url.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(r.url,document.title||'Media',location.href,'',ct);}catch(e){}return r;});};"
+                + "var oldFetch=window.fetch;if(oldFetch)window.fetch=function(){return oldFetch.apply(this,arguments).then(function(r){try{var ct=r.headers&&r.headers.get?r.headers.get('content-type')||'':'';if(r.ok&&r.url&&r.url.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(r.url,document.title||'Media',location.href,'',ct);}catch(e){}return r;});};"
                 + "var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__aboMediaUrl=String(u||'');return xo.apply(this,arguments);};"
-                + "XMLHttpRequest.prototype.send=function(){try{this.addEventListener('loadend',function(){try{var ct=this.getResponseHeader('content-type')||'',u=this.responseURL||this.__aboMediaUrl||'';if(u&&u.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(u,document.title||'Media',location.href,'',ct);}catch(e){}},{once:true});}catch(e){}return xs.apply(this,arguments);};"
+                + "XMLHttpRequest.prototype.send=function(){try{this.addEventListener('loadend',function(){try{var ct=this.getResponseHeader('content-type')||'',u=this.responseURL||this.__aboMediaUrl||'';if(this.status>=200&&this.status<400&&u&&u.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(u,document.title||'Media',location.href,'',ct);}catch(e){}},{once:true});}catch(e){}return xs.apply(this,arguments);};"
                 + "}catch(e){}}hookNetwork();"
                 + "function scan(w,seen){try{if(!w||seen.indexOf(w)!==-1)return false;seen.push(w);var d=w.document;if(!d)return false;"
                 + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v)&&!!(v.currentSrc||v.src||v.getAttribute('src'));});"
@@ -7394,13 +7458,16 @@ public class MainActivity extends Activity {
             sharedBrowserCaptureCandidates.clear();
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        instagramCaptureWaitAttempts = 0;
         updateBrowserMediaButton();
         if (fallbackWebView != null) {
             injectReceiverBrowserCapture(fallbackWebView);
             if (isXBrowserPage(current)) extractReceiverXViaSyndication(current);
             else startReceiverFastSocialBrowserFallback(current);
         }
-        Toast.makeText(this, "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة الآن", Toast.LENGTH_LONG).show();
+        if (browserMediaButton != null) browserMediaButton.setContentDescription(
+                "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة ثم افتح لوحة الالتقاط");
+        Log.i(TAG, "Browser media capture started");
     }
 
     private void stopBrowserCapture() {
@@ -7412,7 +7479,8 @@ public class MainActivity extends Activity {
             sharedBrowserCaptureCandidates.clear();
         }
         updateBrowserMediaButton();
-        Toast.makeText(this, "تم إيقاف التقاط الوسائط", Toast.LENGTH_SHORT).show();
+        if (browserMediaButton != null) browserMediaButton.setContentDescription("تم إيقاف التقاط الوسائط");
+        Log.i(TAG, "Browser media capture stopped");
     }
 
     private void clearBrowserCaptureResults() {
@@ -11919,11 +11987,15 @@ public class MainActivity extends Activity {
                         lastSharedBrowserAudioUrl = null;
                         lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
                         lastSharedBrowserTitle = "";
+                        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+                        instagramCaptureWaitAttempts = 0;
                         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
                     }
                     if (view == fallbackWebView) {
                         if (isHttpUrl(url)) {
+                            boolean changedPage = !url.equals(fallbackPageUrl);
                             fallbackPageUrl = url;
+                            if (changedPage && !sharedBrowserCaptureMode) fallbackStreamCaptured = false;
                             if (browserAddress != null && !browserAddress.hasFocus()) {
                                 browserAddress.setText(url);
                                 browserAddress.setError(null);
