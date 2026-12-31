@@ -6596,6 +6596,61 @@ public class MainActivity extends Activity {
         }
     }
 
+    // Match Cast browser behavior: skip only a visible, enabled native YouTube ad-skip control.
+    // This deliberately does not seek, mute, or change playback speed of the actual video.
+    private void injectReceiverYouTubeAdSkip(WebView view) {
+        if (view == null) return;
+        String js = "(function(){try{"
+                + "var h=(location.hostname||'').toLowerCase();"
+                + "if(!/(^|\\\\.)youtube\\\\.com$/.test(h)&&h!=='youtu.be'&&!/(^|\\\\.)youtube-nocookie\\\\.com$/.test(h))return;"
+                + "if(window.__aboReceiverYtSkipV1)return;window.__aboReceiverYtSkipV1=true;"
+                + "function visible(e){try{var s=getComputedStyle(e);return !!e.getClientRects().length&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>.05;}catch(x){return false;}}"
+                + "function scan(){try{var q='.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-skip-button-container button,.videoAdUiSkipButton,.ytm-skip-ad-button,.ytm-ad-skip-button';"
+                + "var a=document.querySelectorAll(q+',button[aria-label],[role=button][aria-label]');"
+                + "for(var i=0;i<a.length;i++){var b=a[i];if(!b||b.disabled||b.getAttribute('aria-disabled')==='true'||!visible(b))continue;"
+                + "var c=String(b.className||''),t=(b.getAttribute('aria-label')||'')+' '+(b.innerText||b.textContent||'');"
+                + "if(!/ytp-ad-skip-button|ytp-skip-ad-button|videoAdUiSkipButton|ytm-skip-ad-button|ytm-ad-skip-button/i.test(c)"
+                + "&&!/skip\\\\s*(?:ad|ads)|تخطي\\\\s*(?:الإعلان|الإعلانات)/i.test(t))continue;"
+                + "var target=b.matches('button')?b:(b.querySelector('button')||b);if(target&&!target.disabled)target.click();break;}"
+                + "}catch(x){}}"
+                + "scan();window.__aboReceiverYtSkipTimer=setInterval(scan,450);"
+                + "if(document.documentElement&&window.MutationObserver){window.__aboReceiverYtSkipObserver=new MutationObserver(scan);"
+                + "window.__aboReceiverYtSkipObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-label','disabled']});}"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
+    // TikTok LIVE often creates its player after the initial page load. Retry safely
+    // for a bounded period, matching the dedicated Cast browser's autoplay behavior.
+    private void injectReceiverTikTokLiveAutoplay(WebView view) {
+        if (view == null) return;
+        String js = "(function(){try{"
+                + "var h=(location.hostname||'').toLowerCase(),p=(location.pathname||'').toLowerCase();"
+                + "if(!(h==='tiktok.com'||h.endsWith('.tiktok.com'))||!/\\\\/live(?:\\\\/|$)/.test(p))return;"
+                + "if(window.__aboReceiverTikTokLiveAutoV1)return;window.__aboReceiverTikTokLiveAutoV1=true;"
+                + "var attempts=0;function start(){try{var vs=document.querySelectorAll('video');"
+                + "for(var i=0;i<vs.length;i++){var v=vs[i];try{v.autoplay=true;v.muted=true;v.playsInline=true;"
+                + "v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');"
+                + "if(v.paused&&!v.ended&&v.readyState>=1){var r=v.play();if(r&&r.catch)r.catch(function(){});}}catch(e){}}"
+                + "var bs=document.querySelectorAll('[data-e2e*=\\\\\"play\\\\\"],button[aria-label],[role=button][aria-label]');"
+                + "for(var j=0;j<bs.length;j++){var b=bs[j],t=((b.getAttribute('aria-label')||'')+' '+(b.innerText||b.textContent||'')).trim();"
+                + "if(/^(play|play video|تشغيل|استئناف)(\\\\s|$)/i.test(t)&&!b.disabled){try{b.click();}catch(e){}break;}}"
+                + "}catch(e){}}start();window.__aboReceiverTikTokLiveTimer=setInterval(function(){start();if(++attempts>=120){clearInterval(window.__aboReceiverTikTokLiveTimer);}},500);"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
+    private boolean isTikTokLiveBrowserPage(String value) {
+        if (value == null || !value.startsWith("http")) return false;
+        try {
+            Uri uri = Uri.parse(value);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            return (host.equals("tiktok.com") || host.endsWith(".tiktok.com"))
+                    && path.matches(".*/live(?:/.*)?$");
+        } catch (Exception ignored) { return false; }
+    }
+
     private void injectReceiverBrowserCapture(WebView view) {
         if (view == null || view != fallbackWebView || !sharedBrowserCaptureMode) return;
         String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
@@ -10654,6 +10709,10 @@ public class MainActivity extends Activity {
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
                     if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
+                    if (view == fallbackWebView && tvBrowserMode && url != null) {
+                        injectReceiverYouTubeAdSkip(view);
+                        if (isTikTokLiveBrowserPage(url)) injectReceiverTikTokLiveAutoplay(view);
+                    }
                     if (tvBrowserMode && browserAddress != null && url != null) {
                         if (browserTabUrls.isEmpty()) {
                             browserTabUrls.add(url);
