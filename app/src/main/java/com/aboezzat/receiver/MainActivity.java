@@ -339,6 +339,10 @@ public class MainActivity extends Activity {
     private final Object sharedBrowserCaptureLock = new Object();
     private final java.util.LinkedHashMap<String, java.util.Map<String, String>> sharedBrowserCaptureCandidates =
             new java.util.LinkedHashMap<>();
+    private final java.util.Set<String> receiverXSyndicationInFlight =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private final java.util.Set<String> receiverXSyndicationCompleted =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private volatile java.util.List<YoutubeDirectExtractor.QualityOption> lastSharedBrowserVideoOptions =
             new java.util.ArrayList<>();
     private volatile String lastSharedBrowserAudioUrl = null;
@@ -6924,6 +6928,145 @@ public class MainActivity extends Activity {
         view.evaluateJavascript(js, null);
     }
 
+    // X's public syndication endpoint can expose the original muxed MP4 (video + audio).
+    // Prefer this source over separate silent HLS renditions when the user has enabled capture.
+    private void extractReceiverXViaSyndication(String postUrl) {
+        if (!sharedBrowserCaptureMode || !isXBrowserPage(postUrl)
+                || postUrl == null || postUrl.trim().isEmpty()) return;
+        final String cleanPostUrl = postUrl.trim();
+        final String postId;
+        try {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("/status/(\\d+)")
+                    .matcher(Uri.parse(cleanPostUrl).getPath() == null ? "" : Uri.parse(cleanPostUrl).getPath());
+            if (!matcher.find()) return;
+            postId = matcher.group(1);
+        } catch (Exception ignored) {
+            return;
+        }
+        if (receiverXSyndicationCompleted.contains(postId)
+                || !receiverXSyndicationInFlight.add(postId)) return;
+        final String token;
+        try {
+            double value = (Double.parseDouble(postId) / 1.0e15d) * Math.PI;
+            java.math.BigDecimal number = java.math.BigDecimal.valueOf(value).stripTrailingZeros();
+            java.math.BigDecimal integerPart = number.setScale(0, java.math.RoundingMode.DOWN);
+            StringBuilder encoded = new StringBuilder(integerPart.toBigInteger().toString(36));
+            java.math.BigDecimal fraction = number.subtract(integerPart).abs();
+            if (fraction.signum() != 0) {
+                encoded.append('.');
+                for (int i = 0; i < 24 && fraction.signum() != 0; i++) {
+                    fraction = fraction.multiply(java.math.BigDecimal.valueOf(36));
+                    int digit = fraction.intValue();
+                    encoded.append(Character.forDigit(digit, 36));
+                    fraction = fraction.subtract(java.math.BigDecimal.valueOf(digit));
+                }
+            }
+            token = encoded.toString().replace("0", "").replace(".", "");
+        } catch (Exception error) {
+            receiverXSyndicationInFlight.remove(postId);
+            return;
+        }
+        final String endpoint = "https://cdn.syndication.twimg.com/tweet-result?id="
+                + postId + "&token=" + Uri.encode(token);
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            String selectedUrl = "";
+            try {
+                connection = (HttpURLConnection) new URL(endpoint).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(7000);
+                connection.setReadTimeout(9000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("User-Agent", "Googlebot");
+                connection.setRequestProperty("Accept", "application/json,text/plain,*/*");
+                connection.setRequestProperty("Referer", "https://platform.twitter.com/");
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300) throw new java.io.IOException("X syndication HTTP " + status);
+                int declaredLength = connection.getContentLength();
+                if (declaredLength > 2 * 1024 * 1024) throw new java.io.IOException("X syndication response too large");
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        if (output.size() + read > 2 * 1024 * 1024) {
+                            throw new java.io.IOException("X syndication response exceeded limit");
+                        }
+                        output.write(buffer, 0, read);
+                    }
+                }
+                org.json.JSONObject root = new org.json.JSONObject(
+                        new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+                org.json.JSONArray lists = new org.json.JSONArray();
+                org.json.JSONArray direct = root.optJSONArray("mediaDetails");
+                if (direct != null) lists.put(direct);
+                org.json.JSONObject quoted = root.optJSONObject("quoted_tweet");
+                if (quoted != null && quoted.optJSONArray("mediaDetails") != null) {
+                    lists.put(quoted.optJSONArray("mediaDetails"));
+                }
+                long bestBitrate = Long.MIN_VALUE;
+                for (int li = 0; li < lists.length(); li++) {
+                    org.json.JSONArray media = lists.optJSONArray(li);
+                    if (media == null) continue;
+                    for (int i = 0; i < media.length(); i++) {
+                        org.json.JSONObject item = media.optJSONObject(i);
+                        org.json.JSONObject info = item == null ? null : item.optJSONObject("video_info");
+                        org.json.JSONArray variants = info == null ? null : info.optJSONArray("variants");
+                        if (variants == null) continue;
+                        for (int j = 0; j < variants.length(); j++) {
+                            org.json.JSONObject variant = variants.optJSONObject(j);
+                            if (variant == null || !"video/mp4".equalsIgnoreCase(
+                                    variant.optString("content_type", ""))) continue;
+                            String candidate = variant.optString("url", "").trim()
+                                    .replace("\\/", "/").replace("&amp;", "&");
+                            Uri mediaUri = Uri.parse(candidate);
+                            String host = mediaUri.getHost() == null ? ""
+                                    : mediaUri.getHost().toLowerCase(Locale.ROOT);
+                            if (!"https".equalsIgnoreCase(mediaUri.getScheme())
+                                    || !(host.equals("video.twimg.com") || host.endsWith(".video.twimg.com"))
+                                    || !isXVideoCdnRequest(candidate)) continue;
+                            long bitrate = variant.optLong("bitrate", 0L);
+                            if (bitrate > bestBitrate) {
+                                bestBitrate = bitrate;
+                                selectedUrl = candidate;
+                            }
+                        }
+                    }
+                }
+                if (selectedUrl.isEmpty()) throw new java.io.IOException("No muxed X MP4 variant");
+                final String muxedUrl = selectedUrl;
+                runOnUiThread(() -> {
+                    receiverXSyndicationInFlight.remove(postId);
+                    if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode
+                            || fallbackWebView == null || !isXBrowserPage(fallbackWebView.getUrl())
+                            || !postId.equals(extractXPostId(fallbackWebView.getUrl()))) return;
+                    java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+                    headers.put("User-Agent", "Googlebot");
+                    headers.put("Referer", "https://platform.twitter.com/");
+                    headers.put("Accept", "*/*");
+                    receiverXSyndicationCompleted.add(postId);
+                    queueSharedBrowserMediaCandidate(muxedUrl, headers);
+                });
+            } catch (Exception error) {
+                Log.w(TAG, "X syndication extraction failed", error);
+                receiverXSyndicationInFlight.remove(postId);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "AboAdam-X-Syndication").start();
+    }
+
+    private String extractXPostId(String pageUrl) {
+        if (!isXBrowserPage(pageUrl)) return "";
+        try {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("/status/(\\d+)")
+                    .matcher(Uri.parse(pageUrl).getPath() == null ? "" : Uri.parse(pageUrl).getPath());
+            return matcher.find() ? matcher.group(1) : "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
     private void handleBrowserSpaRouteChange(String pageUrl, String title) {
         if (!isHttpUrl(pageUrl) || fallbackWebView == null) return;
         final String cleanUrl = pageUrl.trim();
@@ -6986,6 +7129,9 @@ public class MainActivity extends Activity {
             injectReceiverYouTubeAdSkip(fallbackWebView);
             injectReceiverPopupAndOverlayBlocker(fallbackWebView);
             injectReceiverXRouteTracker(fallbackWebView);
+            if (sharedBrowserCaptureMode && isXBrowserPage(cleanUrl)) {
+                extractReceiverXViaSyndication(cleanUrl);
+            }
             if (isTikTokLivePage) injectReceiverTikTokLiveAutoplay(fallbackWebView);
             if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
             updateBrowserMediaButton();
@@ -11186,6 +11332,9 @@ public class MainActivity extends Activity {
                         injectReceiverYouTubeAdSkip(view);
                         injectReceiverPopupAndOverlayBlocker(view);
                         injectReceiverXRouteTracker(view);
+                        if (sharedBrowserCaptureMode && isXBrowserPage(finishedUrl)) {
+                            extractReceiverXViaSyndication(finishedUrl);
+                        }
                     }
                     if (view == fallbackWebView) {
                         // A delayed onPageFinished callback may belong to an older
