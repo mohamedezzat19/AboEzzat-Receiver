@@ -8990,6 +8990,8 @@ public class MainActivity extends Activity {
             settings.setDisplayZoomControls(false);
             settings.setJavaScriptCanOpenWindowsAutomatically(false); // لا تسمح بفتح نافذة تلقائيًا دون نقرة المستخدم
             settings.setSupportMultipleWindows(true);
+            // Apply the shared Cast-compatible profile after the legacy defaults.
+            BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
             CookieManager.getInstance().setAcceptCookie(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                     .getBoolean("cookies", true));
             if (android.os.Build.VERSION.SDK_INT >= 21) {
