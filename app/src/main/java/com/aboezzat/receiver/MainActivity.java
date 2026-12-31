@@ -10816,7 +10816,7 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) { }
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("https?://[^\\\\s\\\\\\"'<>\\\\\\\\]+",
+                .compile("https?://[^\\s\\x22\\x27<>\\\\]+",
                         java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
         while (matcher.find() && output.size() < 48) {
             String candidate = matcher.group().replaceAll("[),;]+$", "");
@@ -10838,7 +10838,7 @@ public class MainActivity extends Activity {
                     ? endpointUrl : candidateUrl;
             String cookie = android.webkit.CookieManager.getInstance().getCookie(cookieUrl);
             if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
-                    && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                    && !cookie.contains("\r") && !cookie.contains("\n")) {
                 result.put("Cookie", cookie);
             }
         } catch (Exception ignored) { }
@@ -10933,7 +10933,7 @@ public class MainActivity extends Activity {
                     collectReceiverDramaMediaUrls(parsed, endpointUrl, candidates, 0);
                 } catch (Exception ignored) { }
                 java.util.regex.Matcher absolute = java.util.regex.Pattern
-                        .compile("https?://[^\\\\s\\\\\\"'<>\\\\\\\\]+",
+                .compile("https?://[^\\s\\x22\\x27<>\\\\]+",
                                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized);
                 while (absolute.find() && candidates.size() < 48) {
                     String candidate = absolute.group().replaceAll("[),;]+$", "");
@@ -10941,7 +10941,7 @@ public class MainActivity extends Activity {
                             || isBrowserCaptureAudioCandidate(candidate)) candidates.add(candidate);
                 }
                 java.util.regex.Matcher fields = java.util.regex.Pattern
-                        .compile("(?i)[\\"'](?:file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media)[\\"']\\\\s*:\\\\s*[\\"']([^\\"']{1,4096})[\\"']")
+                        .compile("(?i)[\\x22\\x27](?:file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media)[\\x22\\x27]\\s*:\\s*[\\x22\\x27]([^\\x22\\x27]{1,4096})[\\x22\\x27]")
                         .matcher(normalized);
                 while (fields.find() && candidates.size() < 48) {
                     try {
