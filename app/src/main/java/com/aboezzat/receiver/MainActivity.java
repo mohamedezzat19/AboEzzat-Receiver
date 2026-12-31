@@ -8153,6 +8153,42 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void applyCastPhoneNavigationStyle(TextView button, String icon,
+            String description, float textSize) {
+        button.setText(icon);
+        button.setTextColor("⋮".equals(icon) ? Color.rgb(255, 213, 74) : Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize);
+        button.setGravity(Gravity.CENTER);
+        button.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        button.setIncludeFontPadding(false);
+        button.setContentDescription(description);
+
+        android.graphics.drawable.GradientDrawable normal =
+                new android.graphics.drawable.GradientDrawable();
+        normal.setColor(Color.rgb(27, 28, 35));
+        normal.setCornerRadius(dp(13));
+        normal.setStroke(dp(1), Color.rgb(38, 40, 51));
+        button.setBackground(normal);
+        button.setFocusable(true);
+        button.setFocusableInTouchMode(true);
+        button.setClickable(true);
+        button.setOnFocusChangeListener((view, focused) -> {
+            android.graphics.drawable.GradientDrawable state =
+                    new android.graphics.drawable.GradientDrawable();
+            state.setColor(focused ? Color.rgb(38, 40, 51) : Color.rgb(27, 28, 35));
+            state.setCornerRadius(dp(13));
+            state.setStroke(dp(1), focused ? Color.rgb(0, 176, 255) : Color.rgb(38, 40, 51));
+            button.setBackground(state);
+            button.setTextColor(focused ? Color.rgb(255, 215, 0)
+                    : ("⋮".equals(icon) ? Color.rgb(255, 215, 0) : Color.WHITE));
+            button.setElevation(focused ? dp(3) : 0);
+        });
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(0, dp(40), 1f);
+        params.setMargins(dp(2), dp(2), dp(2), dp(2));
+        button.setLayoutParams(params);
+    }
+
     private void createTvBrowserChrome() {
         browserOverlay = new FrameLayout(this);
         browserOverlay.setBackgroundColor(Color.rgb(8, 12, 39));
@@ -8306,32 +8342,45 @@ public class MainActivity extends Activity {
         } else {
             // Phone mode mirrors Cast's browser chrome: top row = menu, address, capture;
             // bottom row = refresh, back, home, forward, tabs. TV keeps its own order above.
-            page.setPadding(dp(8), dp(8), dp(8), dp(6));
-            toolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
+            // Match Cast's native phone browser chrome: navy top/bottom bars,
+            // gold menu affordance, red capture key, and compact focused controls.
+            page.setPadding(0, 0, 0, 0);
+            toolbar.setPadding(dp(8), dp(8), dp(8), dp(8));
+            toolbar.setGravity(Gravity.CENTER_VERTICAL);
+            toolbar.setBackgroundColor(Color.rgb(13, 23, 51));
             toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             menu.setText("⋮");
-            menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
-            menu.setContentDescription("قائمة المتصفح");
+            menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+            menu.setTextColor(Color.rgb(255, 213, 74));
+            menu.setGravity(Gravity.CENTER);
+            menu.setContentDescription("المزيد من أدوات المتصفح");
+            menu.setBackgroundColor(Color.TRANSPARENT);
+            menu.setMinWidth(0);
+            menu.setMinimumWidth(0);
+            menu.setPadding(0, 0, 0, 0);
             browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             browserAddress.setSingleLine(true);
             browserAddress.setHint("اكتب الرابط أو ابحث...");
-            browserAddress.setPadding(dp(12), dp(8), dp(12), dp(8));
+            browserAddress.setPadding(dp(15), dp(10), dp(15), dp(10));
             browserAddress.setBackground(roundedBackground(Color.rgb(24, 36, 66),
-                    Color.rgb(60, 88, 140), 10));
+                    Color.rgb(24, 36, 66), 6));
             browserMediaButton.setText("🎯");
             browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            browserMediaButton.setTextColor(Color.WHITE);
+            browserMediaButton.setGravity(Gravity.CENTER);
             browserMediaButton.setBackground(roundedBackground(Color.rgb(211, 47, 47),
-                    Color.rgb(211, 47, 47), 8));
+                    Color.rgb(211, 47, 47), 6));
+            browserMediaButton.setContentDescription("التقاط الوسائط من الصفحة الحالية");
             toolbar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
             LinearLayout.LayoutParams phoneAddressParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
             phoneAddressParams.setMargins(dp(5), 0, dp(5), 0);
             toolbar.addView(browserAddress, phoneAddressParams);
             toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(46), dp(44)));
             page.addView(toolbar, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
             browserToolbarOriginalParent = page;
 
-            // Cast's five-button navigation row, in the same left-to-right order.
+            // Cast's five-button navigation row, in the exact refresh/back/home/forward/tabs order.
             LinearLayout phoneBottomBar = new LinearLayout(this);
             phoneBottomBar.setOrientation(LinearLayout.HORIZONTAL);
             phoneBottomBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
@@ -8339,19 +8388,13 @@ public class MainActivity extends Activity {
             phoneBottomBar.setPadding(dp(5), dp(5), dp(5), dp(5));
             phoneBottomBar.setBackgroundColor(Color.rgb(13, 23, 51));
             TextView[] castOrder = {refresh, back, home, forward, tabs};
-            String[] castLabels = {"تحديث الصفحة", "رجوع", "الرئيسية", "تقدم", "علامات التبويب"};
+            String[] castLabels = {"إعادة تحميل الصفحة", "رجوع للصفحة السابقة",
+                    "العودة للرئيسية", "تقدم للصفحة التالية", "عرض علامات التبويب"};
             String[] castIcons = {"↻", "‹", "⌂", "›", "▢"};
             for (int i = 0; i < castOrder.length; i++) {
                 TextView control = castOrder[i];
-                control.setText(castIcons[i]);
-                control.setTextSize(TypedValue.COMPLEX_UNIT_SP, i == 4 ? 21 : 23);
-                control.setContentDescription(castLabels[i]);
-                control.setGravity(Gravity.CENTER);
-                control.setBackground(roundedBackground(Color.rgb(20, 40, 77),
-                        Color.rgb(20, 40, 77), 9));
-                LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
-                controlParams.setMargins(dp(3), 0, dp(3), 0);
-                phoneBottomBar.addView(control, controlParams);
+                applyCastPhoneNavigationStyle(control, castIcons[i], castLabels[i], i == 4 ? 21 : 18);
+                phoneBottomBar.addView(control);
             }
             page.addView(phoneBottomBar, new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
