@@ -8386,7 +8386,7 @@ public class MainActivity extends Activity {
             browserToolbarOriginalParent = page;
 
             // Cast's five-button navigation row, in the exact refresh/back/home/forward/tabs order.
-            LinearLayout phoneBottomBar = new LinearLayout(this);
+            phoneBottomBar = new LinearLayout(this);
             phoneBottomBar.setOrientation(LinearLayout.HORIZONTAL);
             phoneBottomBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
             phoneBottomBar.setGravity(Gravity.CENTER);
