@@ -6854,6 +6854,7 @@ public class MainActivity extends Activity {
 
     private void stopBrowserCapture() {
         sharedBrowserCaptureMode = false;
+        receiverTikTokLiveAutoCaptureMode = false;
         lastSharedBrowserActiveFrameUrl = "";
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
         synchronized (sharedBrowserCaptureLock) {
