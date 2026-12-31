@@ -6613,7 +6613,7 @@ public class MainActivity extends Activity {
                 + "a.sort(function(x,y){return area(y)-area(x);});if(a.length){var v=a[0],u=v.currentSrc||v.src||v.getAttribute('src')||'',t=d.title||document.title||'Video';"
                 + "if(window.AboEzzatBridge)window.AboEzzatBridge.onMetaFound(t,v.poster||'');"
                 + "var key=(w.location.href||'')+'|'+u+'|'+vs.indexOf(v),st=w.__aboReceiverState;"
-                + "if(!st||st.key!==key){st={key:key,since:(w.performance&&w.performance.now?performance.now():0)-1800,seen:{}};w.__aboReceiverState=st;"
+                + "if(!st||st.key!==key){st={key:key,since:(w.performance&&w.performance.now?w.performance.now():0)-1800,seen:{}};w.__aboReceiverState=st;"
                 + "if(window.AboEzzatBridge)window.AboEzzatBridge.onActiveVideoChanged(key,t,v.poster||'');}"
                 + "send(u,t);"
                 + "var es=w.performance&&w.performance.getEntriesByType?w.performance.getEntriesByType('resource'):[],now=w.performance&&w.performance.now?w.performance.now():0;"
