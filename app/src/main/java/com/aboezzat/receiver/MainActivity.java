@@ -10145,6 +10145,25 @@ public class MainActivity extends Activity {
                         }
                     });
                     popup.setWebChromeClient(new WebChromeClient() {
+                        @Override public boolean onShowFileChooser(WebView view,
+                                android.webkit.ValueCallback<Uri[]> callback,
+                                WebChromeClient.FileChooserParams params) {
+                            if (pendingBrowserFileChooser != null) {
+                                pendingBrowserFileChooser.onReceiveValue(null);
+                                pendingBrowserFileChooser = null;
+                            }
+                            pendingBrowserFileChooser = callback;
+                            try {
+                                startActivityForResult(params.createIntent(), REQUEST_BROWSER_FILE_CHOOSER);
+                                return true;
+                            } catch (Exception error) {
+                                pendingBrowserFileChooser = null;
+                                callback.onReceiveValue(null);
+                                Toast.makeText(MainActivity.this,
+                                        "تعذر فتح اختيار الملفات", Toast.LENGTH_SHORT).show();
+                                return false;
+                            }
+                        }
                         @Override public void onCloseWindow(WebView window) {
                             if (window == pendingPopupWebView) {
                                 discardRequestedPopup(window);
@@ -10464,6 +10483,10 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) { }
         }
         if (pendingPopupWebView == popup) pendingPopupWebView = null;
+        if (pendingBrowserFileChooser != null) {
+            try { pendingBrowserFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingBrowserFileChooser = null;
+        }
         if (popupRequestDialog != null) {
             popupRequestDialog.setOnCancelListener(null);
             popupRequestDialog.dismiss();
