@@ -8761,7 +8761,13 @@ public class MainActivity extends Activity {
             org.json.JSONArray sites = getBrowserBookmarks();
             for (int i = 0; i < sites.length(); i++) {
                 JSONObject item = sites.optJSONObject(i);
-                if (item != null && url.equals(item.optString("url", ""))) { item.put("name", title); break; }
+                if (item != null && url.equals(item.optString("url", ""))) {
+                    try { item.put("name", title); } catch (org.json.JSONException error) {
+                        Log.w(TAG, "Could not rename browser bookmark", error);
+                        input.setError("تعذر حفظ الاسم، حاول مرة أخرى"); return;
+                    }
+                    break;
+                }
             }
             getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("browser_bookmarks", sites.toString()).apply();
             refreshBrowserBookmarks(); dialog.dismiss();
