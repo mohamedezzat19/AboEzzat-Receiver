@@ -8745,8 +8745,7 @@ public class MainActivity extends Activity {
         browserAddress.setContentDescription("اكتب عنوان الموقع أو عبارة البحث ثم اضغط انتقال");
         browserAddress.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-                | android.text.InputType.TYPE_TEXT_FLAG_NO_AUTO_CORRECT);
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         browserAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
         browserAddress.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
