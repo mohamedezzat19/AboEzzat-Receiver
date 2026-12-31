@@ -6740,7 +6740,7 @@ public class MainActivity extends Activity {
     }
 
     private void injectReceiverBrowserCapture(WebView view) {
-        if (view == null || view != fallbackWebView || !sharedBrowserCaptureMode) return;
+        if (!isReceiverBrowserCaptureOwner(view) || !sharedBrowserCaptureMode) return;
         String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
                 + "window.__aboReceiverCaptureV1=true;"
                 + "function area(v){try{var r=v.getBoundingClientRect();return Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left))*Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));}catch(e){return 0;}}"
