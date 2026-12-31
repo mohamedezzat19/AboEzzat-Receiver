@@ -7990,6 +7990,7 @@ public class MainActivity extends Activity {
         browserAddress.setTextColor(Color.WHITE);
         browserAddress.setHintTextColor(Color.rgb(169, 184, 213));
         browserAddress.setHint("ابحث أو اكتب عنوان الموقع");
+        browserAddress.setContentDescription("عنوان الموقع أو عبارة البحث");
         browserAddress.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         browserAddress.setPadding(dp(14), dp(8), dp(14), dp(8));
