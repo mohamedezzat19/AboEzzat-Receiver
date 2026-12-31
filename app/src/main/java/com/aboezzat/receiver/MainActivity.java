@@ -328,6 +328,7 @@ public class MainActivity extends Activity {
     private String pendingBrowserUrl = "";
     private volatile boolean fallbackStreamCaptured = false;
     private volatile String fallbackPageUrl = "";
+    private volatile String lastSharedBrowserActiveFrameUrl = "";
     // When page extraction fails, let the internal browser hand its first
     // public media request back to the shared-download flow.
     private volatile boolean sharedBrowserCaptureMode = false;
@@ -6314,6 +6315,7 @@ public class MainActivity extends Activity {
                 lastSharedBrowserPageUrl = pageUrl;
                 lastSharedBrowserHeaders = new java.util.LinkedHashMap<>(verifiedHeaders);
                 sharedBrowserCaptureMode = false;
+        lastSharedBrowserActiveFrameUrl = "";
                 updateBrowserMediaButton();
                 Log.i(TAG, "Verified " + ready.size() + " browser video rendition(s)");
                 showSharedBrowserCaptureOptionsDialog(ready, verifiedAudio,
@@ -6564,6 +6566,31 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void onActivePlayerFrameChanged(String frameUrl, String title, String posterUrl) {
+            if (owner != fallbackWebView || !sharedBrowserCaptureMode
+                    || !isDramaLiveBrowserPage(fallbackPageUrl)
+                    || !isHttpUrl(frameUrl) || frameUrl.trim().length() > 4096) return;
+            String cleanFrame = frameUrl.trim();
+            try {
+                Uri parsed = Uri.parse(cleanFrame);
+                if (parsed.getHost() == null || parsed.getHost().trim().isEmpty()) return;
+                cleanFrame = parsed.buildUpon().fragment(null).build().toString();
+            } catch (Exception ignored) { return; }
+            if (cleanFrame.equals(lastSharedBrowserActiveFrameUrl)) return;
+            lastSharedBrowserActiveFrameUrl = cleanFrame;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            lastSharedBrowserAudioUrl = null;
+            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        }
+
+        @android.webkit.JavascriptInterface
         public void onCapturedVideoTrack(String url, String title, String posterUrl) {
             acceptCapturedBrowserTrack(url, title, false);
         }
@@ -6590,7 +6617,9 @@ public class MainActivity extends Activity {
                 String ua = owner.getSettings().getUserAgentString();
                 if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
             } catch (Exception ignored) { }
-            String page = fallbackPageUrl;
+            String page = isDramaLiveBrowserPage(fallbackPageUrl)
+                    && isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                    ? lastSharedBrowserActiveFrameUrl : fallbackPageUrl;
             if (page != null && isHttpUrl(page)) headers.put("Referer", page);
             if (audio) lastSharedBrowserAudioUrl = url.trim();
             else queueSharedBrowserMediaCandidate(url.trim(), headers);
@@ -6664,6 +6693,18 @@ public class MainActivity extends Activity {
                 + "var es=w.performance&&w.performance.getEntriesByType?w.performance.getEntriesByType('resource'):[],now=w.performance&&w.performance.now?w.performance.now():0;"
                 + "for(var i=0;i<es.length;i++){var e=es[i],n=e.name||'',l=n.toLowerCase();if(st.seen[n]||e.startTime<st.since||now-e.startTime>12000||(!audio(l)&&!video(l)))continue;st.seen[n]=1;send(n,t);}return true;}"
                 + "var fs=d.querySelectorAll('iframe,frame');for(var k=0;k<fs.length;k++){try{if(scan(fs[k].contentWindow,seen))return true;}catch(e){}}return false;}catch(e){return false;}}"
+                + "var dramaFrameKey='';function reportDramaLiveFrame(){try{var h=(location.hostname||'').toLowerCase();"
+                + "if(h!=='dramalive.cc'&&!h.endsWith('.dramalive.cc'))return;var f=document.activeElement;"
+                + "if(!f||!f.tagName||String(f.tagName).toLowerCase()!=='iframe')return;"
+                + "var r=f.getBoundingClientRect(),w=Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left)),hh=Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));"
+                + "if(w*hh<12000)return;var u=f.src||f.getAttribute('src')||'';if(!/^https?:/i.test(u)||u==='about:blank'||u.length>4096)return;"
+                + "var k=u.split('#')[0];if(k!==dramaFrameKey){dramaFrameKey=k;var t=document.title||'Drama Live',p='';"
+                + "var m=document.querySelector('meta[property=\\\"og:image\\\"],meta[name=\\\"twitter:image\\\"]');if(m)p=m.content||'';"
+                + "if(window.AboEzzatBridge&&window.AboEzzatBridge.onActivePlayerFrameChanged)window.AboEzzatBridge.onActivePlayerFrameChanged(u,t,p);}}catch(e){}}"
+                + "if(/(^|\\\\.)dramalive\\\\.cc$/i.test(location.hostname||'')){"
+                + "document.addEventListener('focusin',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
+                + "document.addEventListener('pointerdown',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
+                + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);setInterval(reportDramaLiveFrame,500);}"
                 + "function tick(){scan(window,[]);}['playing','play','loadedmetadata','canplay'].forEach(function(n){document.addEventListener(n,tick,true);});"
                 + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);},true);window.addEventListener('load',tick,true);"
                 + "try{new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
@@ -6686,6 +6727,7 @@ public class MainActivity extends Activity {
             if (fallbackWebView == null || !tvBrowserMode || !cleanUrl.equals(fallbackWebView.getUrl())) return;
             if (cleanUrl.equals(fallbackPageUrl)) return;
             fallbackPageUrl = cleanUrl;
+            lastSharedBrowserActiveFrameUrl = "";
             synchronized (sharedBrowserCaptureLock) {
                 sharedBrowserCaptureCandidates.clear();
             }
@@ -6727,6 +6769,7 @@ public class MainActivity extends Activity {
         lastSharedBrowserTitle = "";
         lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
         fallbackPageUrl = current;
+        lastSharedBrowserActiveFrameUrl = "";
         synchronized (sharedBrowserCaptureLock) {
             sharedBrowserCaptureCandidates.clear();
         }
@@ -6747,6 +6790,7 @@ public class MainActivity extends Activity {
     }
 
     private void clearBrowserCaptureResults() {
+        lastSharedBrowserActiveFrameUrl = "";
         fallbackStreamCaptured = false;
         lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
         lastSharedBrowserAudioUrl = null;
@@ -10244,6 +10288,16 @@ public class MainActivity extends Activity {
     }
 
     // TikTok LIVE has an isolated identity: changing the general browser UA never overwrites it.
+    private boolean isDramaLiveBrowserPage(String value) {
+        if (!isHttpUrl(value)) return false;
+        try {
+            String host = Uri.parse(value).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            return host.equals("dramalive.cc") || host.endsWith(".dramalive.cc");
+        } catch (Exception ignored) { return false; }
+    }
+
     private boolean isTikTokLiveBrowserPage(String url) {
         if (url == null || url.trim().isEmpty()) return false;
         try {
@@ -10665,7 +10719,10 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) { }
                         if (!capturedHeaders.containsKey("Referer")
                                 && !capturedHeaders.containsKey("referer")) {
-                            capturedHeaders.put("Referer", fallbackPageUrl);
+                            String activeFrame = isDramaLiveBrowserPage(fallbackPageUrl)
+                                    && isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                                    ? lastSharedBrowserActiveFrameUrl : fallbackPageUrl;
+                            capturedHeaders.put("Referer", activeFrame);
                         }
                         if (forSharedDownload) {
                             queueSharedBrowserMediaCandidate(candidate, capturedHeaders);
@@ -10732,6 +10789,7 @@ public class MainActivity extends Activity {
                     super.onPageStarted(view, url, favicon);
                     if (view == fallbackWebView && sharedBrowserCaptureMode) {
                         fallbackPageUrl = url == null ? "" : url;
+                        lastSharedBrowserActiveFrameUrl = "";
                         synchronized (sharedBrowserCaptureLock) {
                             sharedBrowserCaptureCandidates.clear();
                         }
