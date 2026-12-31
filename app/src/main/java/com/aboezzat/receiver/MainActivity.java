@@ -343,6 +343,9 @@ public class MainActivity extends Activity {
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
     private final java.util.Set<String> receiverXSyndicationCompleted =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    // Bound Drama Live player-document probes so a noisy player cannot fan out requests.
+    private final java.util.Set<String> receiverDramaLiveProbeRequests =
+            java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     private volatile java.util.List<YoutubeDirectExtractor.QualityOption> lastSharedBrowserVideoOptions =
             new java.util.ArrayList<>();
     private volatile String lastSharedBrowserAudioUrl = null;
@@ -10704,6 +10707,183 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    // Probe only player configuration endpoints belonging to the currently focused Drama Live frame.
+    private boolean shouldProbeDramaLivePlayerEndpoint(String endpointUrl) {
+        if (!sharedBrowserCaptureMode || !isDramaLiveBrowserPage(fallbackPageUrl)
+                || !isHttpUrl(endpointUrl) || !isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                || endpointUrl.length() > 4096) return false;
+        try {
+            Uri endpoint = Uri.parse(endpointUrl);
+            Uri frame = Uri.parse(lastSharedBrowserActiveFrameUrl);
+            String endpointHost = endpoint.getHost();
+            String frameHost = frame.getHost();
+            if (endpointHost == null || frameHost == null
+                    || !endpointHost.equalsIgnoreCase(frameHost)) return false;
+            String path = ((endpoint.getPath() == null ? "" : endpoint.getPath())
+                    + "?" + (endpoint.getQuery() == null ? "" : endpoint.getQuery()))
+                    .toLowerCase(Locale.ROOT);
+            if (path.length() > 2048) return false;
+            return path.matches(".*(?:\\\\.json(?:[?#].*)?|/api/|/get\\\\.php(?:[?#].*)?|/player/|/embed/|/stream/|manifest|playlist|source=|file=).*");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // Reject local/private destinations before making any page-directed probe request.
+    private boolean isSafeReceiverProbeUrl(String value) {
+        if (!isHttpUrl(value) || value.length() > 4096) return false;
+        try {
+            URL parsed = new URL(value);
+            String protocol = parsed.getProtocol();
+            if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) return false;
+            if (parsed.getUserInfo() != null || parsed.getHost() == null
+                    || parsed.getHost().isEmpty()) return false;
+            int port = parsed.getPort();
+            if (port != -1 && port != 80 && port != 443 && port != 8080 && port != 8443) return false;
+            String host = parsed.getHost().toLowerCase(Locale.ROOT);
+            if (host.equals("localhost") || host.endsWith(".localhost")
+                    || host.endsWith(".local") || host.equals("metadata.google.internal")) return false;
+            java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(host);
+            if (addresses == null || addresses.length == 0) return false;
+            for (java.net.InetAddress address : addresses) {
+                if (address == null || address.isAnyLocalAddress() || address.isLoopbackAddress()
+                        || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                        || address.isMulticastAddress()) return false;
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean addBoundedReceiverDramaProbe(String key) {
+        if (key == null || key.isEmpty()) return false;
+        synchronized (receiverDramaLiveProbeRequests) {
+            if (receiverDramaLiveProbeRequests.contains(key)) return false;
+            if (receiverDramaLiveProbeRequests.size() >= 64) {
+                java.util.Iterator<String> iterator = receiverDramaLiveProbeRequests.iterator();
+                if (iterator.hasNext()) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+            receiverDramaLiveProbeRequests.add(key);
+            return true;
+        }
+    }
+
+    // Some Drama Live players hide the final stream URL inside a small JSON/player document.
+    private void probeReceiverDramaLivePlayerDocument(String endpointUrl,
+            java.util.Map<String, String> requestHeaders) {
+        if (!shouldProbeDramaLivePlayerEndpoint(endpointUrl)) return;
+        final String pageSnapshot = fallbackPageUrl;
+        final String frameSnapshot = lastSharedBrowserActiveFrameUrl;
+        final String captureKey = pageSnapshot + "|" + frameSnapshot;
+        final String requestKey = captureKey + "|" + endpointUrl;
+        if (!addBoundedReceiverDramaProbe(requestKey)) return;
+        final java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+        if (requestHeaders != null) {
+            for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                String name = entry.getKey(), value = entry.getValue();
+                if (name == null || value == null || value.length() > 8192
+                        || value.contains("\\r") || value.contains("\\n")) continue;
+                String lower = name.toLowerCase(Locale.ROOT);
+                if ("user-agent".equals(lower) || "accept".equals(lower)
+                        || "accept-language".equals(lower) || "origin".equals(lower)) {
+                    headers.put(name, value);
+                }
+            }
+        }
+        AsyncTask.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                if (!isSafeReceiverProbeUrl(endpointUrl)
+                        || !captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
+                        || !sharedBrowserCaptureMode) return;
+                connection = (HttpURLConnection) new URL(endpointUrl).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(6500);
+                connection.setReadTimeout(7500);
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("Accept",
+                        "application/vnd.apple.mpegurl,application/x-mpegURL,application/dash+xml,application/json,text/plain,*/*");
+                connection.setRequestProperty("User-Agent", WebSettings.getDefaultUserAgent(this));
+                connection.setRequestProperty("Referer", frameSnapshot);
+                String cookie = android.webkit.CookieManager.getInstance().getCookie(endpointUrl);
+                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                        && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                    connection.setRequestProperty("Cookie", cookie);
+                }
+                for (java.util.Map.Entry<String, String> header : headers.entrySet()) {
+                    String name = header.getKey(), value = header.getValue();
+                    if (name == null || value == null || "host".equalsIgnoreCase(name)
+                            || "content-length".equalsIgnoreCase(name)
+                            || "cookie".equalsIgnoreCase(name) || "referer".equalsIgnoreCase(name)
+                            || "user-agent".equalsIgnoreCase(name)
+                            || "accept-encoding".equalsIgnoreCase(name)
+                            || "connection".equalsIgnoreCase(name)) continue;
+                    connection.setRequestProperty(name, value);
+                }
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300
+                        || !captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
+                        || !sharedBrowserCaptureMode) return;
+                int declared = connection.getContentLength();
+                if (declared > 512 * 1024) return;
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int total = 0, count;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 512 * 1024) return;
+                        output.write(buffer, 0, count);
+                    }
+                }
+                String body = new String(output.toByteArray(), StandardCharsets.UTF_8);
+                String normalized = body.replace("\\\\/", "/").replace("\\\\u0026", "&")
+                        .replace("&amp;", "&").replace("\\\\u003a", ":");
+                java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
+                if (normalized.trim().startsWith("#EXTM3U")) candidates.add(endpointUrl);
+                java.util.regex.Matcher absolute = java.util.regex.Pattern
+                        .compile("https?://[^\\\\s\\\\\\"'<>\\\\\\\\]+",
+                                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized);
+                while (absolute.find() && candidates.size() < 32) {
+                    candidates.add(absolute.group().replaceAll("[),;]+$", ""));
+                }
+                java.util.regex.Matcher fields = java.util.regex.Pattern
+                        .compile("(?i)[\\\\\\"'](?:file|url|src|source|hls|m3u8|mp4|stream)[\\\\\\"']\\\\s*:\\\\s*[\\\\\\"']([^\\\\\\"']{1,4096})[\\\\\\"']")
+                        .matcher(normalized);
+                while (fields.find() && candidates.size() < 32) {
+                    try {
+                        candidates.add(new URL(new URL(endpointUrl), fields.group(1)).toString());
+                    } catch (Exception ignored) { }
+                }
+                java.util.LinkedHashMap<String, String> mediaHeaders = new java.util.LinkedHashMap<>();
+                mediaHeaders.put("Referer", frameSnapshot);
+                String ua = WebSettings.getDefaultUserAgent(this);
+                if (ua != null && !ua.trim().isEmpty()) mediaHeaders.put("User-Agent", ua);
+                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192) {
+                    mediaHeaders.put("Cookie", cookie);
+                }
+                for (String candidate : candidates) {
+                    if (!captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
+                            || !sharedBrowserCaptureMode || !isSafeReceiverProbeUrl(candidate)) break;
+                    if (isBrowserCaptureAudioCandidate(candidate)) {
+                        lastSharedBrowserAudioUrl = candidate;
+                    } else if (isBrowserCaptureVideoCandidate(candidate)) {
+                        queueSharedBrowserMediaCandidate(candidate, mediaHeaders);
+                    }
+                }
+            } catch (Exception error) {
+                Log.d(TAG, "Drama Live player endpoint probe skipped: " + error.getClass().getSimpleName());
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
     // TikTok LIVE has an isolated identity: changing the general browser UA never overwrites it.
     private boolean isDramaLiveBrowserPage(String value) {
         if (!isHttpUrl(value)) return false;
@@ -11101,6 +11281,11 @@ public class MainActivity extends Activity {
                         WebView view, android.webkit.WebResourceRequest request) {
                     String candidate = request == null || request.getUrl() == null
                             ? "" : request.getUrl().toString();
+                    if (request != null && "GET".equalsIgnoreCase(request.getMethod())
+                            && shouldProbeDramaLivePlayerEndpoint(candidate)) {
+                        java.util.Map<String, String> probeHeaders = request.getRequestHeaders();
+                        probeReceiverDramaLivePlayerDocument(candidate, probeHeaders);
+                    }
                     // A page can expose its real media only after JavaScript/player
                     // startup. Watch subresource requests as well as static page HTML.
                     // Never intercept or replay the page URL itself.
@@ -11533,6 +11718,10 @@ public class MainActivity extends Activity {
                                 WebView w, android.webkit.WebResourceRequest req) {
                             Uri uri = req == null ? null : req.getUrl();
                             String resource = uri == null ? "" : uri.toString();
+                            if (req != null && "GET".equalsIgnoreCase(req.getMethod())
+                                    && shouldProbeDramaLivePlayerEndpoint(resource)) {
+                                probeReceiverDramaLivePlayerDocument(resource, req.getRequestHeaders());
+                            }
                             if (!resource.isEmpty()
                                     && getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                                             .getBoolean("adblock_enabled", true)
