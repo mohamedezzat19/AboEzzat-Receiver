@@ -6551,6 +6551,18 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void onTikTokPageChanged(String pageUrl, String title, String posterUrl) {
+            if (owner != fallbackWebView || !isTikTokBrowserPage(pageUrl)) return;
+            handleBrowserSpaRouteChange(pageUrl, title);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onYouTubePageChanged(String pageUrl) {
+            if (owner != fallbackWebView || !isYouTubeUrl(pageUrl)) return;
+            handleBrowserSpaRouteChange(pageUrl, "");
+        }
+
+        @android.webkit.JavascriptInterface
         public void onCapturedVideoTrack(String url, String title, String posterUrl) {
             acceptCapturedBrowserTrack(url, title, false);
         }
@@ -6610,8 +6622,49 @@ public class MainActivity extends Activity {
                 + "function tick(){scan(window,[]);}['playing','play','loadedmetadata','canplay'].forEach(function(n){document.addEventListener(n,tick,true);});"
                 + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);},true);window.addEventListener('load',tick,true);"
                 + "try{new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
-                + "tick();setInterval(tick,900);}catch(e){}})();";
+                + "tick();setInterval(tick,900);"
+                + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;"
+                + "if(!window.AboEzzatBridge)return;var h=(location.hostname||'').toLowerCase();"
+                + "if(h==='tiktok.com'||h.endsWith('.tiktok.com'))window.AboEzzatBridge.onTikTokPageChanged(u,document.title||'','');"
+                + "else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')window.AboEzzatBridge.onYouTubePageChanged(u);"
+                + "}catch(e){}}"
+                + "['pushState','replaceState'].forEach(function(k){try{var original=history[k];history[k]=function(){var result=original.apply(this,arguments);setTimeout(routeChanged,0);return result;};}catch(e){}});"
+                + "window.addEventListener('popstate',routeChanged,true);setInterval(routeChanged,700);"
+                + "}catch(e){}})();";
         view.evaluateJavascript(js, null);
+    }
+
+    private void handleBrowserSpaRouteChange(String pageUrl, String title) {
+        if (!isHttpUrl(pageUrl) || fallbackWebView == null) return;
+        final String cleanUrl = pageUrl.trim();
+        runOnUiThread(() -> {
+            if (fallbackWebView == null || !tvBrowserMode || !cleanUrl.equals(fallbackWebView.getUrl())) return;
+            if (cleanUrl.equals(fallbackPageUrl)) return;
+            fallbackPageUrl = cleanUrl;
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+            lastSharedBrowserAudioUrl = null;
+            lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+            if (title != null && !title.trim().isEmpty()) {
+                String cleanTitle = title.trim();
+                lastSharedBrowserTitle = cleanTitle.length() > 160
+                        ? cleanTitle.substring(0, 160) : cleanTitle;
+            } else {
+                lastSharedBrowserTitle = "";
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            fallbackStreamCaptured = false;
+            applyBrowserUserAgentForUrl(fallbackWebView, cleanUrl);
+            if (browserAddress != null) browserAddress.setText(cleanUrl);
+            if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+                browserTabUrls.set(browserTabIndex, cleanUrl);
+                persistBrowserTabs();
+            }
+            updateBrowserMediaButton();
+            if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
+        });
     }
 
     private void startBrowserCaptureFromCurrentPage() {
