@@ -6781,6 +6781,7 @@ public class MainActivity extends Activity {
 
     private void stopBrowserCapture() {
         sharedBrowserCaptureMode = false;
+        lastSharedBrowserActiveFrameUrl = "";
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
         synchronized (sharedBrowserCaptureLock) {
             sharedBrowserCaptureCandidates.clear();
