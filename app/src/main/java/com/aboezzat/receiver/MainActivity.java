@@ -221,6 +221,12 @@ public class MainActivity extends Activity {
     private FrameLayout browserBody;
     private LinearLayout browserToolbar;
     private LinearLayout browserTabStrip;
+    private TextView browserBackButton;
+    private TextView browserForwardButton;
+    private TextView browserReloadButton;
+    private TextView browserStopButton;
+    private TextView browserSecurityIndicator;
+    private TextView browserClearAddressButton;
     private android.widget.HorizontalScrollView browserTabScroll;
     private int browserTabProgress = 100;
     private static final int MAX_BROWSER_TABS = 20;
@@ -7980,6 +7986,13 @@ public class MainActivity extends Activity {
         TextView back = makeBrowserButton("‹", "رجوع");
         TextView forward = makeBrowserButton("›", "تقدم");
         TextView refresh = makeBrowserButton("⟳", "تحديث");
+        browserBackButton = back;
+        browserForwardButton = forward;
+        browserReloadButton = refresh;
+        browserStopButton = makeBrowserButton("■", "إيقاف التحميل");
+        browserSecurityIndicator = makeText("🌐", 14, Color.rgb(169, 184, 213), true);
+        browserSecurityIndicator.setGravity(Gravity.CENTER);
+        browserSecurityIndicator.setContentDescription("حالة أمان الاتصال");
         TextView home = makeBrowserButton("⌂", "الرئيسية");
         TextView tabs = makeBrowserButton("▢", "علامات التبويب");
         browserMediaButton = makeBrowserButton("🎯 التقاط", "التقاط الوسائط المتاحة");
@@ -7987,7 +8000,10 @@ public class MainActivity extends Activity {
         browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
         tabs.setOnClickListener(v -> showBrowserTabs());
+        tabs.setOnLongClickListener(v -> { createBrowserTabFromStrip(); return true; });
         menu.setOnClickListener(v -> showBrowserMenu());
+        menu.setOnLongClickListener(v -> { showBrowserDownloads(); return true; });
+        browserMediaButton.setOnLongClickListener(v -> { sharedBrowserCaptureMode = true; showBrowserCapturePanel(); return true; });
 
         browserAddress = new EditText(this);
         browserAddress.setSingleLine(true);
@@ -8002,6 +8018,14 @@ public class MainActivity extends Activity {
         browserAddress.setBackground(roundedBackground(Color.rgb(13, 23, 51),
                 Color.rgb(90, 139, 255), 16));
         browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        browserAddress.setSelectAllOnFocus(true);
+        browserAddress.setLongClickable(true);
+        browserAddress.setOnFocusChangeListener((v, focused) -> updateBrowserAddressChrome());
+        browserAddress.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { updateBrowserAddressChrome(); }
+            @Override public void afterTextChanged(android.text.Editable text) { }
+        });
         browserAddress.setOnEditorActionListener((v, actionId, event) -> {
             if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO
                     || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
@@ -8011,13 +8035,31 @@ public class MainActivity extends Activity {
         });
         TextView mic = makeBrowserButton("🎙", "البحث بالصوت");
         TextView clear = makeBrowserButton("×", "مسح البحث");
+        browserClearAddressButton = clear;
+        clear.setVisibility(View.GONE);
+        browserSecurityIndicator.setOnClickListener(v -> showBrowserSecurityInfo());
+        browserStopButton.setOnClickListener(v -> {
+            if (fallbackWebView != null) fallbackWebView.stopLoading();
+            browserTabProgress = 100;
+            if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+            updateBrowserNavigationControls();
+            refreshBrowserTabStrip();
+        });
         TextView go = makeBrowserButton("OK", "بحث أو فتح");
         back.setOnClickListener(v -> { if (fallbackWebView != null && fallbackWebView.canGoBack()) fallbackWebView.goBack(); });
         forward.setOnClickListener(v -> { if (fallbackWebView != null && fallbackWebView.canGoForward()) fallbackWebView.goForward(); });
         refresh.setOnClickListener(v -> { if (fallbackWebView != null) fallbackWebView.reload(); });
+        refresh.setOnLongClickListener(v -> { reloadBrowserWithoutCache(); return true; });
+        back.setOnLongClickListener(v -> { showBrowserHistory(); return true; });
+        forward.setOnLongClickListener(v -> { showBrowserHistory(); return true; });
         home.setOnClickListener(v -> showBrowserStartPage());
         mic.setOnClickListener(v -> startBrowserVoiceSearch());
-        clear.setOnClickListener(v -> { browserAddress.setText(""); browserAddress.requestFocus(); });
+        clear.setOnClickListener(v -> {
+            browserAddress.setText("");
+            browserAddress.requestFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                    .showSoftInput(browserAddress, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
         go.setOnClickListener(v -> navigateBrowserAddress());
 
         if (isTelevisionDevice()) {
@@ -8054,7 +8096,9 @@ public class MainActivity extends Activity {
             addressRow.setGravity(Gravity.CENTER_VERTICAL);
             LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
             addressParams.setMargins(0, 0, dp(6), 0);
+            addressRow.addView(browserSecurityIndicator, new LinearLayout.LayoutParams(dp(30), dp(46)));
             addressRow.addView(browserAddress, addressParams);
+            addressRow.addView(clear, new LinearLayout.LayoutParams(dp(36), dp(46)));
             addressRow.addView(mic, new LinearLayout.LayoutParams(dp(42), dp(46)));
             addressRow.addView(go, new LinearLayout.LayoutParams(dp(48), dp(46)));
             page.addView(addressRow, new LinearLayout.LayoutParams(
@@ -8063,7 +8107,7 @@ public class MainActivity extends Activity {
             LinearLayout phoneActions = new LinearLayout(this);
             phoneActions.setOrientation(LinearLayout.HORIZONTAL);
             phoneActions.setGravity(Gravity.CENTER);
-            TextView[] actions = {back, forward, refresh, home, tabs, browserMediaButton, menu};
+            TextView[] actions = {back, forward, browserStopButton, refresh, home, tabs, browserMediaButton, menu};
             for (TextView action : actions) {
                 LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
                 actionParams.setMargins(dp(2), 0, dp(2), 0);
@@ -8128,7 +8172,56 @@ public class MainActivity extends Activity {
         browserOverlay.setVisibility(View.GONE);
         keepPersistentBrandBadgeOnTop();
         updateBrowserMediaButton();
+        updateBrowserAddressChrome();
+        updateBrowserNavigationControls();
         refreshBrowserTabStrip();
+    }
+
+    private void updateBrowserNavigationControls() {
+        boolean hasPage = fallbackWebView != null && fallbackWebView.getUrl() != null;
+        boolean canBack = hasPage && fallbackWebView.canGoBack();
+        boolean canForward = hasPage && fallbackWebView.canGoForward();
+        if (browserBackButton != null) {
+            browserBackButton.setEnabled(canBack);
+            browserBackButton.setAlpha(canBack ? 1f : 0.38f);
+        }
+        if (browserForwardButton != null) {
+            browserForwardButton.setEnabled(canForward);
+            browserForwardButton.setAlpha(canForward ? 1f : 0.38f);
+        }
+        boolean loading = browserTabProgress >= 0 && browserTabProgress < 100;
+        if (browserStopButton != null) {
+            browserStopButton.setEnabled(loading);
+            browserStopButton.setAlpha(loading ? 1f : 0.38f);
+        }
+        if (browserReloadButton != null) browserReloadButton.setContentDescription("تحديث الصفحة");
+    }
+
+    private void updateBrowserAddressChrome() {
+        if (browserAddress == null) return;
+        String text = browserAddress.getText() == null ? "" : browserAddress.getText().toString();
+        if (browserClearAddressButton != null) {
+            browserClearAddressButton.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+            browserClearAddressButton.setEnabled(!text.isEmpty());
+        }
+        if (browserSecurityIndicator != null) {
+            String url = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+            boolean secure = url != null && url.regionMatches(true, 0, "https://", 0, 8);
+            browserSecurityIndicator.setText(secure ? "🔒" : "🌐");
+            browserSecurityIndicator.setTextColor(secure ? Color.rgb(105, 220, 170) : Color.rgb(169, 184, 213));
+            browserSecurityIndicator.setContentDescription(secure
+                    ? "الاتصال يستخدم HTTPS" : "الاتصال غير مشفر أو لا توجد صفحة مفتوحة");
+        }
+    }
+
+    private void showBrowserSecurityInfo() {
+        String url = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        boolean secure = url != null && url.regionMatches(true, 0, "https://", 0, 8);
+        newReceiverDialogBuilder().setTitle("أمان الاتصال")
+                .setMessage(secure
+                        ? "الاتصال يستخدم HTTPS لتشفير البيانات أثناء النقل، لكنه لا يضمن أن الموقع موثوق."
+                        : "الموقع لا يستخدم HTTPS أو لا توجد صفحة مفتوحة. تجنب إدخال بيانات حساسة.")
+                .setPositiveButton("حسناً", null).show();
     }
 
     private String getBrowserTabChipLabel(int index) {
@@ -9058,6 +9151,9 @@ public class MainActivity extends Activity {
                 case 9:
                     if (fallbackWebView != null) fallbackWebView.stopLoading();
                     if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    refreshBrowserTabStrip();
                     Toast.makeText(this, "تم إيقاف التحميل", Toast.LENGTH_SHORT).show();
                     break;
                 case 10:
@@ -9425,6 +9521,8 @@ public class MainActivity extends Activity {
                     super.onPageStarted(view, url, favicon);
                     if (view == fallbackWebView) {
                         browserTabProgress = 0;
+                        updateBrowserNavigationControls();
+                        updateBrowserAddressChrome();
                         refreshBrowserTabStrip();
                     }
                 }
@@ -9443,6 +9541,8 @@ public class MainActivity extends Activity {
                         refreshBrowserTabStrip();
                         rememberBrowserVisit(url);
                         browserAddress.setText(url);
+                        updateBrowserAddressChrome();
+                        updateBrowserNavigationControls();
                         browserAddress.setSelection(browserAddress.getText().length());
                         if (browserProgress != null) browserProgress.setVisibility(View.GONE);
                         browserTabProgress = 100;
@@ -9611,6 +9711,7 @@ public class MainActivity extends Activity {
                     }
                     if (view == fallbackWebView && browserTabProgress != progress) {
                         browserTabProgress = progress;
+                        updateBrowserNavigationControls();
                         if (progress == 100 || progress % 20 == 0) refreshBrowserTabStrip();
                     }
                 }
