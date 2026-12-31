@@ -6195,20 +6195,6 @@ public class MainActivity extends Activity {
         return false;
     }
 
-    // Avoid handing audio tracks or individual HLS segments to the video player.
-    // The shared download flow can resolve qualities from the original page URL.
-    private boolean isCapturedBrowserAudioCandidate(String value, java.util.Map<String, String> headers) {
-        if (isBrowserCaptureAudioCandidate(value)) return true;
-        if (headers == null) return false;
-        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
-            if (entry.getKey() == null || entry.getValue() == null
-                    || !"content-type".equalsIgnoreCase(entry.getKey())) continue;
-            String mime = entry.getValue().toLowerCase(Locale.ROOT).trim();
-            return mime.startsWith("audio/");
-        }
-        return false;
-    }
-
     private boolean isCapturedBrowserVideoCandidate(String value, java.util.Map<String, String> headers) {
         if (headers != null) {
             for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
