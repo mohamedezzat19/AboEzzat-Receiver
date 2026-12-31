@@ -8981,56 +8981,203 @@ public class MainActivity extends Activity {
     private void rememberBrowserVisit(String url) {
         if (!isHttpUrl(url)) return;
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String normalized = url.trim();
+        try { normalized = Uri.parse(normalized).buildUpon().fragment(null).build().toString(); }
+        catch (Exception ignored) { }
         org.json.JSONArray old;
         try { old = new org.json.JSONArray(prefs.getString("history", "[]")); }
-        catch (Exception e) { old = new org.json.JSONArray(); }
+        catch (Exception error) { old = new org.json.JSONArray(); }
         if (old.length() > 0) {
             JSONObject first = old.optJSONObject(0);
-            if (first != null && url.equals(first.optString("url", ""))) return;
+            if (first != null && normalized.equals(first.optString("url", ""))) return;
         }
         org.json.JSONArray next = new org.json.JSONArray();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
         JSONObject item = new JSONObject();
         try {
-            item.put("url", url);
-            item.put("title", Uri.parse(url).getHost());
+            String title = fallbackWebView != null && normalized.equals(
+                    Uri.parse(fallbackWebView.getUrl() == null ? "" : fallbackWebView.getUrl())
+                            .buildUpon().fragment(null).build().toString())
+                    ? fallbackWebView.getTitle() : null;
+            if (title == null || title.trim().isEmpty()) title = Uri.parse(normalized).getHost();
+            item.put("url", normalized);
+            item.put("title", title == null ? "صفحة ويب" : title.trim());
             item.put("visited", System.currentTimeMillis());
             next.put(item);
-            for (int i = 0; i < Math.min(old.length(), 99); i++) {
+            seen.add(normalized);
+            for (int i = 0; i < old.length() && next.length() < 100; i++) {
                 JSONObject previous = old.optJSONObject(i);
-                if (previous != null) next.put(previous);
+                if (previous == null) continue;
+                String previousUrl = previous.optString("url", "").trim();
+                if (!isHttpUrl(previousUrl)) continue;
+                String key = previousUrl;
+                try { key = Uri.parse(previousUrl).buildUpon().fragment(null).build().toString(); }
+                catch (Exception ignored) { }
+                if (seen.add(key)) next.put(previous);
             }
             prefs.edit().putString("history", next.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            Log.w(TAG, "Could not update browser history", error);
+        }
     }
 
     private void showBrowserHistory() {
-        org.json.JSONArray history;
-        try { history = new org.json.JSONArray(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                .getString("history", "[]")); }
-        catch (Exception e) { history = new org.json.JSONArray(); }
-        if (history.length() == 0) {
-            newReceiverDialogBuilder().setTitle("سجل التصفح").setMessage("السجل فارغ")
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        org.json.JSONArray saved;
+        try { saved = new org.json.JSONArray(prefs.getString("history", "[]")); }
+        catch (Exception error) { saved = new org.json.JSONArray(); }
+
+        final java.util.ArrayList<JSONObject> entries = new java.util.ArrayList<>();
+        final java.util.HashSet<String> uniqueUrls = new java.util.HashSet<>();
+        for (int i = 0; i < saved.length(); i++) {
+            JSONObject item = saved.optJSONObject(i);
+            if (item == null) continue;
+            String url = item.optString("url", "").trim();
+            if (!isHttpUrl(url)) continue;
+            String key = url;
+            try { key = Uri.parse(url).buildUpon().fragment(null).build().toString(); }
+            catch (Exception ignored) { }
+            if (uniqueUrls.add(key)) entries.add(item);
+        }
+        java.util.Collections.sort(entries, (left, right) ->
+                Long.compare(right.optLong("visited", 0L), left.optLong("visited", 0L)));
+
+        if (entries.isEmpty()) {
+            newReceiverDialogBuilder().setTitle("سجل التصفح")
+                    .setMessage("السجل فارغ. المواقع التي تزورها ستظهر هنا.")
                     .setPositiveButton("إغلاق", null).show();
             return;
         }
-        String[] labels = new String[history.length()];
-        String[] urls = new String[history.length()];
-        for (int i = 0; i < history.length(); i++) {
-            JSONObject item = history.optJSONObject(i);
-            urls[i] = item == null ? "" : item.optString("url", "");
-            labels[i] = item == null ? urls[i] : item.optString("title", urls[i]) + "\n" + urls[i];
+
+        final java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+        final java.util.ArrayList<String> titles = new java.util.ArrayList<>();
+        final java.util.HashSet<String> selected = new java.util.HashSet<>();
+        for (JSONObject item : entries) {
+            String url = item.optString("url", "");
+            String title = item.optString("title", "").trim();
+            if (title.isEmpty() || title.equals(url) || title.startsWith("http://")
+                    || title.startsWith("https://")) {
+                try {
+                    String host = Uri.parse(url).getHost();
+                    title = host == null || host.isEmpty() ? "صفحة ويب" : host;
+                } catch (Exception ignored) { title = "صفحة ويب"; }
+            }
+            urls.add(url);
+            titles.add(title);
         }
-        newReceiverDialogBuilder().setTitle("سجل التصفح")
-                .setItems(labels, (d, which) -> {
-                    if (browserAddress != null) {
-                        browserAddress.setText(urls[which]);
-                        navigateBrowserAddress();
+
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setBackgroundColor(Color.rgb(12, 22, 39));
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(55, 75, 101)));
+        list.setDividerHeight(dp(1));
+        list.setChoiceMode(android.widget.ListView.CHOICE_MODE_MULTIPLE);
+        final boolean[] selectionMode = {false};
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
+                this, android.R.layout.simple_list_item_2, android.R.id.text1, titles) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                View row = super.getView(position, convertView, parent);
+                String url = urls.get(position);
+                boolean checked = selected.contains(url);
+                TextView titleView = row.findViewById(android.R.id.text1);
+                TextView addressView = row.findViewById(android.R.id.text2);
+                titleView.setText((checked ? "✓  " : "") + titles.get(position));
+                titleView.setTextColor(checked ? Color.rgb(100, 210, 160) : Color.WHITE);
+                titleView.setTextSize(15);
+                titleView.setSingleLine(true);
+                titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                String host;
+                try { host = Uri.parse(url).getHost(); }
+                catch (Exception ignored) { host = null; }
+                String time = formatBrowserVisitTime(entries.get(position).optLong("visited", 0L));
+                addressView.setText((host == null ? url : host) + (time.isEmpty() ? "" : " • " + time));
+                addressView.setTextColor(Color.LTGRAY);
+                addressView.setTextSize(11);
+                addressView.setSingleLine(true);
+                addressView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.setBackgroundColor(checked ? Color.rgb(31, 65, 70) : Color.rgb(23, 35, 54));
+                row.setPadding(dp(16), dp(9), dp(16), dp(9));
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("سجل التصفح • " + urls.size())
+                .setView(list)
+                .setPositiveButton("حذف المحدد", (d, w) -> {
+                    if (selected.isEmpty()) return;
+                    org.json.JSONArray remaining = new org.json.JSONArray();
+                    for (JSONObject item : entries) {
+                        if (!selected.contains(item.optString("url", ""))) remaining.put(item);
                     }
-                }).setNeutralButton("مسح السجل", (d, w) -> {
-                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
-                            .putString("history", "[]").apply();
-                    Toast.makeText(this, "تم مسح السجل", Toast.LENGTH_SHORT).show();
-                }).setNegativeButton("إغلاق", null).show();
+                    prefs.edit().putString("history", remaining.toString()).apply();
+                    Toast.makeText(this, "تم حذف " + selected.size() + " موقع", Toast.LENGTH_SHORT).show();
+                    if (dialogRef[0] != null) dialogRef[0].dismiss();
+                    showBrowserHistory();
+                })
+                .setNeutralButton("مسح السجل", (d, w) -> newReceiverDialogBuilder()
+                        .setTitle("مسح سجل التصفح")
+                        .setMessage("هل تريد حذف سجل التصفح بالكامل؟ لن يتم حذف الكوكيز أو تسجيلات الدخول.")
+                        .setPositiveButton("مسح السجل", (confirm, which) -> {
+                            prefs.edit().putString("history", "[]").apply();
+                            Toast.makeText(this, "تم مسح سجل التصفح", Toast.LENGTH_SHORT).show();
+                            if (dialogRef[0] != null) dialogRef[0].dismiss();
+                        })
+                        .setNegativeButton("إلغاء", null).show())
+                .setNegativeButton("إغلاق", null).create();
+
+        Runnable refreshSelection = () -> {
+            adapter.notifyDataSetChanged();
+            dialog.setTitle(selectionMode[0]
+                    ? "تم تحديد " + selected.size() + " من " + urls.size()
+                    : "سجل التصفح • " + urls.size());
+            if (dialog.isShowing()) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!selected.isEmpty());
+            }
+        };
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= urls.size()) return;
+            String url = urls.get(position);
+            if (selectionMode[0]) {
+                if (!selected.add(url)) selected.remove(url);
+                list.setItemChecked(position, selected.contains(url));
+                refreshSelection.run();
+            } else if (isHttpUrl(url)) {
+                if (browserAddress != null) {
+                    browserAddress.setText(url);
+                    navigateBrowserAddress();
+                } else {
+                    loadTargetUrl(url);
+                }
+                dialog.dismiss();
+            }
+        });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= urls.size()) return true;
+            selectionMode[0] = true;
+            String url = urls.get(position);
+            selected.add(url);
+            list.setItemChecked(position, true);
+            refreshSelection.run();
+            Toast.makeText(this, "اختار مواقع إضافية ثم اضغط حذف المحدد", Toast.LENGTH_LONG).show();
+            return true;
+        });
+        dialogRef[0] = dialog;
+        dialog.setOnShowListener(d -> refreshSelection.run());
+        dialog.show();
+        refreshSelection.run();
+    }
+
+    private String formatBrowserVisitTime(long timestamp) {
+        if (timestamp <= 0L) return "";
+        try {
+            java.text.DateFormat date = android.text.format.DateFormat.getDateFormat(this);
+            java.text.DateFormat time = android.text.format.DateFormat.getTimeFormat(this);
+            java.util.Date visited = new java.util.Date(timestamp);
+            return date.format(visited) + " " + time.format(visited);
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     private void saveCurrentBrowserPage() {
