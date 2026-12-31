@@ -107,6 +107,8 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "AboEzzatReceiver";
     private static final int REQUEST_INTERNAL_SHARE_TO_CAST = 8820;
+    private static final int REQUEST_BROWSER_FILE_CHOOSER = 8821;
+    private android.webkit.ValueCallback<Uri[]> pendingBrowserFileChooser;
     private String pendingCastShareClientId = "";
     private String pendingCastShareIp = "";
     private String pendingCastShareFingerprint = "";
@@ -8486,6 +8488,28 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_BROWSER_FILE_CHOOSER) {
+            android.webkit.ValueCallback<Uri[]> callback = pendingBrowserFileChooser;
+            pendingBrowserFileChooser = null;
+            if (callback != null) {
+                Uri[] results = null;
+                if (resultCode == RESULT_OK && data != null) {
+                    if (data.getClipData() != null) {
+                        android.content.ClipData clip = data.getClipData();
+                        java.util.ArrayList<Uri> selected = new java.util.ArrayList<>();
+                        for (int i = 0; i < clip.getItemCount(); i++) {
+                            Uri item = clip.getItemAt(i).getUri();
+                            if (item != null) selected.add(item);
+                        }
+                        if (!selected.isEmpty()) results = selected.toArray(new Uri[0]);
+                    } else if (data.getData() != null) {
+                        results = new Uri[]{data.getData()};
+                    }
+                }
+                callback.onReceiveValue(results);
+            }
+            return;
+        }
         if (requestCode == REQUEST_WELCOME_PORTRAIT || requestCode == REQUEST_BRAND_PORTRAIT) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
@@ -9932,15 +9956,26 @@ public class MainActivity extends Activity {
                 }
             });
             fallbackWebView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                if (!isHttpUrl(url) || isKnownBrowserAdRequest(url)) {
+                    Toast.makeText(MainActivity.this, "تم رفض رابط تنزيل غير آمن أو إعلاني", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 try {
                     android.app.DownloadManager.Request request =
                             new android.app.DownloadManager.Request(Uri.parse(url));
-                    request.setMimeType(mimeType);
-                    if (userAgent != null && !userAgent.isEmpty())
+                    if (mimeType != null && !mimeType.trim().isEmpty()) request.setMimeType(mimeType);
+                    if (userAgent != null && !userAgent.trim().isEmpty())
                         request.addRequestHeader("User-Agent", userAgent);
+                    String pageUrl = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+                    if (isHttpUrl(pageUrl)) request.addRequestHeader("Referer", pageUrl);
+                    String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+                    if (cookie != null && !cookie.trim().isEmpty()) request.addRequestHeader("Cookie", cookie);
                     String fileName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType);
+                    if (fileName == null || fileName.trim().isEmpty()) fileName = "browser-download";
+                    fileName = fileName.replaceAll("[\\\\/:*?\\\"<>|]", "_").trim();
+                    if (fileName.length() > 160) fileName = fileName.substring(0, 160);
                     request.setTitle(fileName);
-                    request.setDescription("تنزيل من متصفح أبو عزت");
+                    request.setDescription("تنزيل من متصفح أبو آدم");
                     request.setNotificationVisibility(
                             android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                     request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName);
@@ -9949,12 +9984,50 @@ public class MainActivity extends Activity {
                     if (manager != null) {
                         manager.enqueue(request);
                         Toast.makeText(MainActivity.this, "بدأ التنزيل — ستجد الملف في Downloads", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(MainActivity.this, "مدير التنزيلات غير متاح", Toast.LENGTH_LONG).show();
                     }
                 } catch (Exception e) {
+                    Log.w(TAG, "Browser download could not be queued", e);
                     Toast.makeText(MainActivity.this, "تعذّر بدء التنزيل", Toast.LENGTH_LONG).show();
                 }
             });
             fallbackWebView.setWebChromeClient(new WebChromeClient() {
+                @Override
+                public boolean onShowFileChooser(WebView view,
+                        android.webkit.ValueCallback<Uri[]> filePathCallback,
+                        WebChromeClient.FileChooserParams fileChooserParams) {
+                    if (pendingBrowserFileChooser != null) {
+                        pendingBrowserFileChooser.onReceiveValue(null);
+                        pendingBrowserFileChooser = null;
+                    }
+                    pendingBrowserFileChooser = filePathCallback;
+                    try {
+                        Intent chooser = fileChooserParams.createIntent();
+                        startActivityForResult(chooser, REQUEST_BROWSER_FILE_CHOOSER);
+                        return true;
+                    } catch (Exception error) {
+                        pendingBrowserFileChooser = null;
+                        filePathCallback.onReceiveValue(null);
+                        Toast.makeText(MainActivity.this,
+                                "تعذر فتح اختيار الملفات على هذا الجهاز", Toast.LENGTH_SHORT).show();
+                        return false;
+                    }
+                }
+
+                @Override
+                public void onGeolocationPermissionsShowPrompt(String origin,
+                        android.webkit.GeolocationPermissions.Callback callback) {
+                    callback.invoke(origin, false, false);
+                    Toast.makeText(MainActivity.this,
+                            "الوصول إلى موقع الجهاز غير مسموح به من المتصفح", Toast.LENGTH_SHORT).show();
+                }
+
+                @Override
+                public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                    if (request != null) request.deny();
+                }
+
                 @Override
                 public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
                         android.os.Message resultMsg) {
