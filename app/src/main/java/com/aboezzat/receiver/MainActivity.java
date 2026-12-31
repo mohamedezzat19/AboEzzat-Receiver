@@ -11085,7 +11085,7 @@ public class MainActivity extends Activity {
                                         for (java.util.Map.Entry<String, String> entry : source.entrySet()) {
                                             String key = entry.getKey(), value = entry.getValue();
                                             if (key == null || value == null || value.length() > 8192
-                                                    || value.contains("\\r") || value.contains("\\n")) continue;
+                                                    || value.contains("\r") || value.contains("\n")) continue;
                                             String lower = key.toLowerCase(Locale.ROOT);
                                             if ("user-agent".equals(lower) || "referer".equals(lower)
                                                     || "origin".equals(lower) || "accept".equals(lower)
