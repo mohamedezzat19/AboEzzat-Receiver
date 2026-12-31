@@ -6520,6 +6520,81 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private final class ReceiverBrowserCaptureBridge {
+        private final WebView owner;
+        ReceiverBrowserCaptureBridge(WebView owner) { this.owner = owner; }
+
+        @android.webkit.JavascriptInterface
+        public void onMetaFound(String title, String posterUrl) {
+            if (owner != fallbackWebView || !sharedBrowserCaptureMode) return;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onCapturedVideoTrack(String url, String title, String posterUrl) {
+            acceptCapturedBrowserTrack(url, title, false);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onCapturedCandidateTrack(String url, String title, String posterUrl) {
+            acceptCapturedBrowserTrack(url, title, false);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onCapturedAudioTrack(String url, String title, String posterUrl) {
+            acceptCapturedBrowserTrack(url, title, true);
+        }
+
+        private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
+            if (owner != fallbackWebView || !sharedBrowserCaptureMode
+                    || !isValidCapturedHttpUrl(url)) return;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+            java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+            try {
+                String ua = owner.getSettings().getUserAgentString();
+                if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
+            } catch (Exception ignored) { }
+            String page = fallbackPageUrl;
+            if (page != null && isHttpUrl(page)) headers.put("Referer", page);
+            if (audio) lastSharedBrowserAudioUrl = url.trim();
+            else queueSharedBrowserMediaCandidate(url.trim(), headers);
+        }
+    }
+
+    private void injectReceiverBrowserCapture(WebView view) {
+        if (view == null || view != fallbackWebView || !sharedBrowserCaptureMode) return;
+        String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
+                + "window.__aboReceiverCaptureV1=true;"
+                + "function area(v){try{var r=v.getBoundingClientRect();return Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left))*Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));}catch(e){return 0;}}"
+                + "function visible(v){return area(v)>Math.max(12000,innerWidth*innerHeight*.025);}"
+                + "function audio(u){return /\\/audio\\/|mime(?:_|-)?type=audio|\\.(aac|m4a|mp3|opus|ogg)(?:[?#]|$)/i.test(u);}"
+                + "function video(u){return /mime(?:_|-)?type=video|application\\/(?:vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml)|format=(?:m3u8|mpd)|video\\/|\\.(m3u8|mpd|mp4|m4v|webm|flv|mov)(?:[?#]|$)/i.test(u);}"
+                + "function send(u,t){try{if(!u||!/^https?:/i.test(u)||!window.AboEzzatBridge)return;"
+                + "if(/\\.(jpg|jpeg|png|webp|gif|bmp|svg|ts|m4s|js|css|woff2?)(?:[?#]|$)/i.test(u))return;"
+                + "if(audio(u))window.AboEzzatBridge.onCapturedAudioTrack(u,t||'','');"
+                + "else if(video(u)){if(/\\.mp4(?:[?#]|$)/i.test(u))window.AboEzzatBridge.onCapturedCandidateTrack(u,t||'','');else window.AboEzzatBridge.onCapturedVideoTrack(u,t||'','');}}catch(e){}}"
+                + "function scan(w,seen){try{if(!w||seen.indexOf(w)!==-1)return false;seen.push(w);var d=w.document;if(!d)return false;"
+                + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v);});"
+                + "a.sort(function(x,y){return area(y)-area(x);});if(a.length){var v=a[0],u=v.currentSrc||v.src||v.getAttribute('src')||'',t=d.title||document.title||'Video';"
+                + "if(window.AboEzzatBridge)window.AboEzzatBridge.onMetaFound(t,v.poster||'');send(u,t);"
+                + "var st=w.__aboReceiverState||(w.__aboReceiverState={since:(w.performance&&performance.now?performance.now():0)-1800,seen:{}});"
+                + "var es=w.performance&&performance.getEntriesByType?performance.getEntriesByType('resource'):[],now=w.performance&&w.performance.now?w.performance.now():0;"
+                + "for(var i=0;i<es.length;i++){var e=es[i],n=e.name||'',l=n.toLowerCase();if(st.seen[n]||e.startTime<st.since||now-e.startTime>12000||(!audio(l)&&!video(l)))continue;st.seen[n]=1;send(n,t);}return true;}"
+                + "var fs=d.querySelectorAll('iframe,frame');for(var k=0;k<fs.length;k++){try{if(scan(fs[k].contentWindow,seen))return true;}catch(e){}}return false;}catch(e){return false;}}"
+                + "function tick(){scan(window,[]);}['playing','play','loadedmetadata','canplay'].forEach(function(n){document.addEventListener(n,tick,true);});"
+                + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);},true);window.addEventListener('load',tick,true);"
+                + "try{new MutationObserver(tick).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
+                + "tick();setInterval(tick,900);}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
     private void startBrowserCaptureFromCurrentPage() {
         String current = getBrowserCapturePageUrl();
         if (current.isEmpty()) {
@@ -6538,6 +6613,7 @@ public class MainActivity extends Activity {
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
         updateBrowserMediaButton();
+        if (fallbackWebView != null) injectReceiverBrowserCapture(fallbackWebView);
         Toast.makeText(this, "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة الآن", Toast.LENGTH_LONG).show();
     }
 
@@ -10292,6 +10368,7 @@ public class MainActivity extends Activity {
                 return false;
             });
             WebSettings settings = fallbackWebView.getSettings();
+            fallbackWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 settings.setSafeBrowsingEnabled(true);
             }
@@ -10333,6 +10410,7 @@ public class MainActivity extends Activity {
             // Apply the shared Cast-compatible profile after the legacy defaults.
             BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
             applyBrowserUserAgent(fallbackWebView);
+            fallbackWebView.addJavascriptInterface(new ReceiverBrowserCaptureBridge(fallbackWebView), "AboEzzatBridge");
             CookieManager.getInstance().setAcceptCookie(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                     .getBoolean("cookies", true));
             if (android.os.Build.VERSION.SDK_INT >= 21) {
@@ -10493,6 +10571,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
+                    if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
                     if (tvBrowserMode && browserAddress != null && url != null) {
                         if (browserTabUrls.isEmpty()) {
                             browserTabUrls.add(url);
