@@ -10908,7 +10908,9 @@ public class MainActivity extends Activity {
                             && isTikTokLiveBrowserPage(url)) {
                         injectReceiverTikTokLiveAutoplay(view);
                     }
-                    if (view == fallbackWebView && tvBrowserMode && url != null) {
+                    // Match Cast browser protections in both phone and TV browser modes.
+                    // The injectors are page-aware and leave normal page content untouched.
+                    if (view == fallbackWebView && url != null) {
                         injectReceiverYouTubeAdSkip(view);
                         injectReceiverPopupAndOverlayBlocker(view);
                     }
