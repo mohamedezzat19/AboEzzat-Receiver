@@ -6334,34 +6334,217 @@ public class MainActivity extends Activity {
     }
 
     private void showBrowserCapturePanel() {
-        if (lastSharedBrowserVideoOptions != null && !lastSharedBrowserVideoOptions.isEmpty()) {
-            showSharedBrowserCaptureOptionsDialog(lastSharedBrowserVideoOptions,
-                    lastSharedBrowserAudioUrl, lastSharedBrowserTitle,
-                    lastSharedBrowserHeaders, lastSharedBrowserPageUrl);
+        if (isFinishing() || isDestroyed()) return;
+        final java.util.List<YoutubeDirectExtractor.QualityOption> captured =
+                lastSharedBrowserVideoOptions == null
+                        ? new java.util.ArrayList<>()
+                        : new java.util.ArrayList<>(lastSharedBrowserVideoOptions);
+        final boolean hasMedia = !captured.isEmpty();
+        final String capturePageUrl = getBrowserCapturePageUrl();
+        final String capturedMediaUrl = hasMedia ? captured.get(0).videoUrl : "";
+        final String captureTitle = lastSharedBrowserTitle == null
+                || lastSharedBrowserTitle.trim().isEmpty() ? "صفحة المتصفح الحالية"
+                : lastSharedBrowserTitle.trim();
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(10), dp(16), dp(8));
+
+        TextView status = new TextView(this);
+        status.setText(hasMedia
+                ? "✓ تم التقاط " + captured.size() + " مسار فيديو صالح"
+                    + (lastSharedBrowserAudioUrl == null ? " • الصوت قد يكون مضمّناً" : " • تم العثور على مسار صوت منفصل")
+                : (sharedBrowserCaptureMode
+                    ? "◌ الالتقاط نشط — شغّل الفيديو داخل الصفحة"
+                    : "لم يتم التقاط مسار فيديو بعد"));
+        status.setTextColor(hasMedia ? Color.rgb(120, 220, 170) : Color.WHITE);
+        status.setTextSize(15);
+        status.setGravity(Gravity.RIGHT);
+        status.setPadding(dp(6), dp(4), dp(6), dp(10));
+        content.addView(status);
+
+        TextView page = new TextView(this);
+        page.setText("الصفحة: " + captureTitle + "\n" + compactBrowserCaptureUrl(capturePageUrl));
+        page.setTextColor(Color.rgb(170, 195, 225));
+        page.setTextSize(12);
+        page.setMaxLines(3);
+        page.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        page.setTextDirection(View.TEXT_DIRECTION_LTR);
+        page.setPadding(dp(6), dp(4), dp(6), dp(12));
+        content.addView(page);
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("🎯 لوحة التقاط الوسائط")
+                .setView(content)
+                .setNegativeButton("إغلاق", null)
+                .create();
+
+        java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> actions = new java.util.ArrayList<>();
+        if (hasMedia) {
+            labels.add("▶  عرض خيارات التشغيل والتحميل");
+            actions.add(() -> showSharedBrowserCaptureOptionsDialog(captured,
+                    lastSharedBrowserAudioUrl, captureTitle,
+                    lastSharedBrowserHeaders, capturePageUrl));
+            labels.add("نسخ رابط الفيديو الملتقط");
+            actions.add(() -> copyBrowserCaptureText("رابط الفيديو", capturedMediaUrl));
+            labels.add("مشاركة رابط الفيديو الملتقط");
+            actions.add(() -> shareBrowserCaptureText("رابط الفيديو", capturedMediaUrl));
+        }
+        labels.add("نسخ رابط الصفحة الحالية");
+        actions.add(() -> copyBrowserCaptureText("رابط الصفحة", capturePageUrl));
+        labels.add("مشاركة رابط الصفحة الحالية");
+        actions.add(() -> shareBrowserCaptureText("رابط الصفحة", capturePageUrl));
+        labels.add(sharedBrowserCaptureMode ? "إعادة بدء الالتقاط من الصفر" : "بدء التقاط مسارات الفيديو");
+        actions.add(() -> startBrowserCaptureFromCurrentPage());
+        if (sharedBrowserCaptureMode) {
+            labels.add("إيقاف الالتقاط مؤقتاً");
+            actions.add(() -> stopBrowserCapture());
+        }
+        if (fallbackWebView != null && isHttpUrl(fallbackWebView.getUrl())) {
+            labels.add("إعادة تحميل الصفحة لبدء مشغل الفيديو");
+            actions.add(() -> {
+                String current = fallbackWebView.getUrl();
+                applyBrowserUserAgentForUrl(fallbackWebView, current);
+                fallbackWebView.reload();
+                Toast.makeText(this, "تم تحديث الصفحة؛ شغّل الفيديو لالتقاطه", Toast.LENGTH_LONG).show();
+            });
+        }
+        if (hasMedia || sharedBrowserCaptureMode) {
+            labels.add("مسح نتائج الالتقاط");
+            actions.add(() -> clearBrowserCaptureResults());
+        }
+
+        for (int i = 0; i < labels.size(); i++) {
+            final int index = i;
+            TextView action = new TextView(this);
+            action.setText(labels.get(i));
+            action.setTextColor(Color.WHITE);
+            action.setTextSize(14);
+            action.setGravity(Gravity.CENTER);
+            action.setMinHeight(dp(48));
+            action.setPadding(dp(12), dp(10), dp(12), dp(10));
+            action.setFocusable(true);
+            action.setClickable(true);
+            android.graphics.drawable.GradientDrawable background =
+                    new android.graphics.drawable.GradientDrawable();
+            background.setColor(Color.rgb(20, 43, 69));
+            background.setCornerRadius(dp(12));
+            background.setStroke(dp(1), Color.rgb(65, 91, 118));
+            action.setBackground(background);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(7);
+            content.addView(action, params);
+            action.setOnClickListener(v -> {
+                if (!dialog.isShowing()) return;
+                dialog.dismiss();
+                actions.get(index).run();
+            });
+        }
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(Color.rgb(10, 24, 44)));
+                dialog.getWindow().setLayout(
+                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(560)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            if (content.getChildCount() > 2) content.getChildAt(2).requestFocus();
+        });
+        dialog.show();
+    }
+
+    private String getBrowserCapturePageUrl() {
+        String value = lastSharedBrowserPageUrl;
+        if (value == null || !isHttpUrl(value)) {
+            value = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        }
+        return value != null && isHttpUrl(value) ? value : "";
+    }
+
+    private String compactBrowserCaptureUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return "لا يوجد رابط صفحة متاح";
+        String clean = value.trim();
+        return clean.length() > 180 ? clean.substring(0, 90) + "…" + clean.substring(clean.length() - 70) : clean;
+    }
+
+    private void copyBrowserCaptureText(String label, String value) {
+        if (value == null || value.trim().isEmpty()) {
+            Toast.makeText(this, "لا يوجد رابط صالح لنسخه", Toast.LENGTH_SHORT).show();
             return;
         }
-        newReceiverDialogBuilder()
-                .setTitle("التقاط الوسائط")
-                .setMessage(sharedBrowserCaptureMode
-                        ? "الالتقاط نشط. شغّل الفيديو داخل الصفحة وانتظر ظهور مساراته، ثم افتح هذه اللوحة مرة أخرى."
-                        : "لم تُلتقط مسارات فيديو صالحة بعد. يمكنك تفعيل الالتقاط ثم تشغيل الفيديو داخل الصفحة.")
-                .setPositiveButton("إعادة الالتقاط", (dialog, which) -> {
-                    sharedBrowserCaptureMode = true;
-                    fallbackStreamCaptured = false;
-                    lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
-                    lastSharedBrowserAudioUrl = null;
-                    synchronized (sharedBrowserCaptureLock) {
-                        sharedBrowserCaptureCandidates.clear();
-                    }
-                    sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-                    fallbackPageUrl = lastSharedBrowserPageUrl == null || lastSharedBrowserPageUrl.isEmpty()
-                            ? (fallbackWebView == null ? "" : fallbackWebView.getUrl())
-                            : lastSharedBrowserPageUrl;
-                    updateBrowserMediaButton();
-                    Toast.makeText(this, "شغّل الفيديو الآن لالتقاط مساراته.", Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton("إغلاق", null)
-                .show();
+        try {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
+            clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
+            Toast.makeText(this, "تم نسخ " + label, Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to copy browser capture text", error);
+            Toast.makeText(this, "تعذر نسخ الرابط", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void shareBrowserCaptureText(String label, String value) {
+        if (value == null || value.trim().isEmpty()) {
+            Toast.makeText(this, "لا يوجد رابط صالح لمشاركته", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, value);
+            startActivity(Intent.createChooser(send, "مشاركة " + label));
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to share browser capture text", error);
+            Toast.makeText(this, "تعذرت مشاركة الرابط", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void startBrowserCaptureFromCurrentPage() {
+        String current = getBrowserCapturePageUrl();
+        if (current.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة فيديو أولاً ثم ابدأ الالتقاط", Toast.LENGTH_LONG).show();
+            return;
+        }
+        sharedBrowserCaptureMode = true;
+        fallbackStreamCaptured = false;
+        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+        lastSharedBrowserAudioUrl = null;
+        lastSharedBrowserTitle = "";
+        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+        fallbackPageUrl = current;
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        updateBrowserMediaButton();
+        Toast.makeText(this, "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة الآن", Toast.LENGTH_LONG).show();
+    }
+
+    private void stopBrowserCapture() {
+        sharedBrowserCaptureMode = false;
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        updateBrowserMediaButton();
+        Toast.makeText(this, "تم إيقاف التقاط الوسائط", Toast.LENGTH_SHORT).show();
+    }
+
+    private void clearBrowserCaptureResults() {
+        fallbackStreamCaptured = false;
+        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+        lastSharedBrowserAudioUrl = null;
+        lastSharedBrowserTitle = "";
+        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        updateBrowserMediaButton();
+        Toast.makeText(this, "تم مسح نتائج الالتقاط فقط", Toast.LENGTH_SHORT).show();
     }
 
     private void showSharedBrowserCaptureOptionsDialog(
