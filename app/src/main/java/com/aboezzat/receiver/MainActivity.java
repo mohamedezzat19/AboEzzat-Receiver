@@ -10845,6 +10845,9 @@ public class MainActivity extends Activity {
             if (port != -1 && port != 80 && port != 443 && port != 8080 && port != 8443) return false;
 
             String host = parsed.getHost().toLowerCase(Locale.ROOT);
+            if (host.startsWith("[") && host.endsWith("]")) {
+                host = host.substring(1, host.length() - 1);
+            }
             while (host.endsWith(".")) host = host.substring(0, host.length() - 1);
             if (host.isEmpty() || host.length() > 253) return false;
             if (host.equals("localhost") || host.endsWith(".localhost")
@@ -10856,9 +10859,9 @@ public class MainActivity extends Activity {
             if (host.contains("%") || host.contains("/") || host.contains("\\")
                     || host.contains("@") || host.contains(" ")) return false;
 
-            String asciiHost = java.net.IDN.toASCII(host,
-                    java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
-            if (!asciiHost.equals(host) && !host.matches("[0-9a-f:.]+")) return false;
+            String asciiHost = host.matches("[0-9a-f:.]+") ? host
+                    : java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES)
+                            .toLowerCase(Locale.ROOT);
             java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(asciiHost);
             if (addresses == null || addresses.length == 0 || addresses.length > 16) return false;
             for (java.net.InetAddress address : addresses) {
@@ -10874,8 +10877,12 @@ public class MainActivity extends Activity {
                             || (a == 169 && b == 254)
                             || (a == 172 && b >= 16 && b <= 31)
                             || (a == 192 && b == 168)
-                            || (a == 192 && b == 0)
-                            || (a == 198 && (b == 18 || b == 19))) return false;
+                            || (a == 192 && (b == 0 || b == 88 || b == 168))
+                            || (a == 198 && (b == 18 || b == 19 || b == 51))
+                            || (a == 203 && b == 0)) return false;
+                } else if (raw.length == 16) {
+                    int first = raw[0] & 255;
+                    if ((first & 0xfe) == 0xfc) return false; // IPv6 unique-local space.
                 }
             }
             return true;
@@ -10955,11 +10962,11 @@ public class MainActivity extends Activity {
                     || isBrowserCaptureAudioCandidate(resolved)) output.add(resolved);
         } catch (Exception ignored) { }
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("https?://[^\\\\s\\\\x22\\\\x27<>\\\\\\\\]+",
+                .compile("https?://[^\\s\\x22\\x27<>\\\\]+",
                         java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
         while (matcher.find() && output.size() < 48) {
             String candidate = matcher.group().replaceAll("[),;]+$", "")
-                    .replace("\\\\/", "/").replace("&amp;", "&");
+                    .replace("\\/", "/").replace("&amp;", "&");
             if (isBrowserCaptureVideoCandidate(candidate)
                     || isBrowserCaptureAudioCandidate(candidate)) output.add(candidate);
         }
