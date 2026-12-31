@@ -6197,6 +6197,19 @@ public class MainActivity extends Activity {
 
     // Avoid handing audio tracks or individual HLS segments to the video player.
     // The shared download flow can resolve qualities from the original page URL.
+    private boolean isCapturedBrowserVideoCandidate(String value, java.util.Map<String, String> headers) {
+        if (isBrowserCaptureVideoCandidate(value)) return true;
+        if (headers == null) return false;
+        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null
+                    || !"content-type".equalsIgnoreCase(entry.getKey())) continue;
+            String mime = entry.getValue().toLowerCase(Locale.ROOT).trim();
+            if (mime.startsWith("audio/")) return false;
+            return mime.startsWith("video/") || mime.contains("mpegurl") || mime.contains("dash+xml");
+        }
+        return false;
+    }
+
     private boolean isBrowserCaptureVideoCandidate(String value) {
         if (!isHttpUrl(value) || !isDirectStreamUrl(value)) return false;
         try {
@@ -6234,7 +6247,7 @@ public class MainActivity extends Activity {
         if (cleanUrl.isEmpty() || cleanUrl.length() > 8192 || !isHttpUrl(cleanUrl)
                 || !isDirectStreamUrl(cleanUrl) || isImageUrl(cleanUrl)
                 || (!isBrowserCaptureAudioCandidate(cleanUrl)
-                    && !isBrowserCaptureVideoCandidate(cleanUrl))) return;
+                    && !isCapturedBrowserVideoCandidate(cleanUrl, headers))) return;
         java.util.LinkedHashMap<String, String> safeHeaders = new java.util.LinkedHashMap<>();
         if (headers != null) {
             for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
@@ -6271,7 +6284,8 @@ public class MainActivity extends Activity {
             }
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1100L);
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1800L);
     }
 
     // Confirm the server returns media bytes/playlist, not a login or checkpoint HTML page.
@@ -6403,7 +6417,7 @@ public class MainActivity extends Activity {
             sharedBrowserCaptureCandidates.clear();
         }
         if (captured.isEmpty()) return;
-        Toast.makeText(this, "جاري التحقق من مسارات الوسائط…", Toast.LENGTH_SHORT).show();
+        Log.d(TAG, "Validating " + captured.size() + " browser media candidate(s)");
         new Thread(() -> {
             java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
             String audioUrl = null;
@@ -6420,7 +6434,7 @@ public class MainActivity extends Activity {
                 if (isCapturedBrowserAudioCandidate(url, candidateHeaders)) {
                     if (audioUrl == null) audioUrl = url;
                     if (selectedHeaders.isEmpty()) selectedHeaders.putAll(candidateHeaders);
-                } else if (isBrowserCaptureVideoCandidate(url)
+                } else if (isCapturedBrowserVideoCandidate(url, candidateHeaders)
                         && isVerifiedBrowserVideoResponse(url, candidateHeaders)) {
                     index++;
                     if (selectedHeaders.isEmpty()) selectedHeaders.putAll(candidateHeaders);
@@ -6760,12 +6774,31 @@ public class MainActivity extends Activity {
             acceptCapturedBrowserTrack(url, title, true);
         }
 
+        @android.webkit.JavascriptInterface
+        public void onCapturedMediaResponse(String url, String title, String mimeType, String pageUrl) {
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
+                    || !isHttpUrl(url) || url.trim().length() > 8192) return;
+            String mime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT).trim();
+            if (mime.startsWith("audio/")) {
+                acceptCapturedBrowserTrack(url, title, true);
+            } else if (mime.startsWith("video/") || mime.contains("mpegurl") || mime.contains("dash+xml")) {
+                acceptCapturedBrowserTrack(url, title, false, mime);
+            }
+        }
+
         private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
+            acceptCapturedBrowserTrack(url, title, audio, "");
+        }
+
+        private void acceptCapturedBrowserTrack(String url, String title, boolean audio, String responseMime) {
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
                     || !isHttpUrl(url) || url.trim().length() > 4096) return;
             String cleanUrl = url.trim();
             boolean classifiedAudio = isBrowserCaptureAudioCandidate(cleanUrl);
-            boolean classifiedVideo = isBrowserCaptureVideoCandidate(cleanUrl);
+            boolean classifiedVideo = isCapturedBrowserVideoCandidate(cleanUrl,
+                    responseMime == null || responseMime.isEmpty()
+                            ? java.util.Collections.emptyMap()
+                            : java.util.Collections.singletonMap("Content-Type", responseMime));
             if (audio && !classifiedAudio && classifiedVideo) return;
             if (!audio && !classifiedVideo && classifiedAudio) return;
             if (!classifiedAudio && !classifiedVideo) return;
@@ -6802,6 +6835,7 @@ public class MainActivity extends Activity {
                     headers.put("Cookie", cookie);
                 }
             } catch (Exception ignored) { }
+            if (responseMime != null && !responseMime.isEmpty()) headers.put("Content-Type", responseMime);
             if (classifiedAudio) lastSharedBrowserAudioUrl = cleanUrl;
             queueSharedBrowserMediaCandidate(cleanUrl, headers);
         }
@@ -6942,10 +6976,17 @@ public class MainActivity extends Activity {
                 + "function visible(v){return area(v)>Math.max(12000,innerWidth*innerHeight*.025);}"
                 + "function audio(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=audio|audio\\//i.test(u)||/\\/audio\\/|\\.(aac|m4a|mp3|opus|ogg|oga|wav|flac|amr|weba|aiff?)(?:[?#]|$)/i.test(u);}"
                 + "function video(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=video|video\\//i.test(u)||/application\\/(?:vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml)/i.test(u)||/format=(?:m3u8|mpd)/i.test(u)||\\.(m3u8|mpd|mp4|m4v|webm|flv|mov|mpeg|mpg|avi|ogv|3gp|mkv)(?:[?#]|$)/i.test(u);}"
-                + "var sent={};function send(u,t,b,k){try{if(!u||!window.AboEzzatBridge)return;u=new URL(String(u).trim(),b||location.href).href;if(!/^https?:/i.test(u)||u.length>8192||sent[u])return;"
-                + "if(/\\.(jpg|jpeg|png|webp|gif|bmp|svg|ts|m4s|js|css|woff2?)(?:[?#]|$)/i.test(u))return;"
-                + "if(k==='audio'||audio(u)){sent[u]=1;window.AboEzzatBridge.onCapturedAudioTrack(u,t||'','');}"
-                + "else if(k==='video'||video(u)){sent[u]=1;if(/\\.mp4(?:[?#]|$)/i.test(u))window.AboEzzatBridge.onCapturedCandidateTrack(u,t||'','');else window.AboEzzatBridge.onCapturedVideoTrack(u,t||'','');}}catch(e){}}"
+                + "var sent={},sentCount=0;function send(u,t,b,k,m){try{if(!u||!window.AboEzzatBridge)return;u=new URL(String(u).trim(),b||location.href).href;if(!/^https?:/i.test(u)||u.length>8192||sent[u])return;"
+                + "if(/\\.(jpg|jpeg|png|webp|gif|bmp|svg|ts|m4s|cmfv|cmfa|js|css|woff2?)(?:[?#]|$)/i.test(u))return;"
+                + "m=String(m||'').toLowerCase().split(';')[0].trim();if(m&&(/^(audio|video)\\//.test(m)||/mpegurl|dash\\+xml/.test(m))){sent[u]=1;sentCount++;window.AboEzzatBridge.onCapturedMediaResponse(u,t||'',m,b||location.href);return;}"
+                + "if(k==='audio'||audio(u)){sent[u]=1;sentCount++;window.AboEzzatBridge.onCapturedAudioTrack(u,t||'','');}"
+                + "else if(k==='video'||video(u)){sent[u]=1;sentCount++;if(/\\.mp4(?:[?#]|$)/i.test(u))window.AboEzzatBridge.onCapturedCandidateTrack(u,t||'','');else window.AboEzzatBridge.onCapturedVideoTrack(u,t||'','');}"
+                + "if(sentCount>700){sent={};sentCount=0;}}catch(e){}}"
+                + "function hookNetwork(){try{if(window.__aboReceiverNetworkHookV1)return;window.__aboReceiverNetworkHookV1=true;"
+                + "var oldFetch=window.fetch;if(oldFetch)window.fetch=function(){return oldFetch.apply(this,arguments).then(function(r){try{var ct=r.headers&&r.headers.get?r.headers.get('content-type')||'':'';if(r.url&&r.url.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(r.url,document.title||'Media',location.href,'',ct);}catch(e){}return r;});};"
+                + "var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__aboMediaUrl=String(u||'');return xo.apply(this,arguments);};"
+                + "XMLHttpRequest.prototype.send=function(){try{this.addEventListener('loadend',function(){try{var ct=this.getResponseHeader('content-type')||'',u=this.responseURL||this.__aboMediaUrl||'';if(u&&u.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(u,document.title||'Media',location.href,'',ct);}catch(e){}},{once:true});}catch(e){}return xs.apply(this,arguments);};"
+                + "}catch(e){}}hookNetwork();"
                 + "function scan(w,seen){try{if(!w||seen.indexOf(w)!==-1)return false;seen.push(w);var d=w.document;if(!d)return false;"
                 + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v)&&!!(v.currentSrc||v.src||v.getAttribute('src'));});"
                 + "a.sort(function(x,y){return area(y)-area(x);});var found=false;if(a.length){var v=a[0],u=v.currentSrc||v.src||v.getAttribute('src')||'',t=d.title||document.title||'Video';"
