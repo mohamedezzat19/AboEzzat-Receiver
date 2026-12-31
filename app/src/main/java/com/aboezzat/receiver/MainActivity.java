@@ -10724,7 +10724,7 @@ public class MainActivity extends Activity {
                     + "?" + (endpoint.getQuery() == null ? "" : endpoint.getQuery()))
                     .toLowerCase(Locale.ROOT);
             if (path.length() > 2048) return false;
-            return path.matches(".*(?:\\\\.json(?:[?#].*)?|/api/|/get\\\\.php(?:[?#].*)?|/player/|/embed/|/stream/|manifest|playlist|source=|file=).*");
+            return path.matches(".*(?:\\.json(?:[?#].*)?|/api/|/get\\.php(?:[?#].*)?|/player/|/embed/|/stream/|manifest|playlist|source=|file=).*");
         } catch (Exception ignored) {
             return false;
         }
