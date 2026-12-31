@@ -7141,6 +7141,94 @@ public class MainActivity extends Activity {
         });
     }
 
+    private boolean supportsReceiverFastSocialFallback(String pageUrl) {
+        if (!isHttpUrl(pageUrl)) return false;
+        try {
+            String host = Uri.parse(pageUrl).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            return host.equals("facebook.com") || host.endsWith(".facebook.com")
+                    || host.equals("fb.watch")
+                    || host.equals("instagram.com") || host.endsWith(".instagram.com")
+                    || host.equals("threads.net") || host.endsWith(".threads.net")
+                    || host.equals("threads.com") || host.endsWith(".threads.com")
+                    || host.equals("tiktok.com") || host.endsWith(".tiktok.com");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // Use the same direct social extractor as Cast as a secondary route when the
+    // browser's request scanner cannot see a cross-origin player/CDN URL.
+    private void startReceiverFastSocialBrowserFallback(final String pageUrl) {
+        if (!sharedBrowserCaptureMode || !supportsReceiverFastSocialFallback(pageUrl)) return;
+        final String pageSnapshot = pageUrl;
+        String pageCookies = android.webkit.CookieManager.getInstance().getCookie(pageSnapshot);
+        FastMediaExtractor.extractDirectMedia(pageSnapshot, pageCookies,
+                new FastMediaExtractor.ExtractorCallback() {
+            @Override public void onSuccess(String mediaUrl, String audioUrl, String platform) {
+                if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode
+                        || !pageSnapshot.equals(fallbackPageUrl)) return;
+                final String video = mediaUrl == null ? "" : mediaUrl.trim();
+                final String audio = audioUrl == null ? "" : audioUrl.trim();
+                java.util.LinkedHashMap<String, String> baseHeaders = new java.util.LinkedHashMap<>();
+                WebView current = fallbackWebView;
+                try {
+                    String ua = current == null ? "" : current.getSettings().getUserAgentString();
+                    if (ua != null && !ua.trim().isEmpty() && ua.length() <= 1024
+                            && !ua.contains("\\r") && !ua.contains("\\n")) {
+                        baseHeaders.put("User-Agent", ua);
+                    }
+                } catch (Exception ignored) { }
+                baseHeaders.put("Referer", pageSnapshot);
+                baseHeaders.put("Accept-Language", "ar-EG,ar;q=0.9,en-US;q=0.8");
+                try {
+                    Uri page = Uri.parse(pageSnapshot);
+                    if (page.getScheme() != null && page.getHost() != null) {
+                        String origin = page.getScheme() + "://" + page.getHost()
+                                + (page.getPort() > 0 ? ":" + page.getPort() : "");
+                        baseHeaders.put("Origin", origin);
+                    }
+                } catch (Exception ignored) { }
+                if (isSafeReceiverProbeUrl(video) && isBrowserCaptureVideoCandidate(video)) {
+                    java.util.LinkedHashMap<String, String> videoHeaders =
+                            new java.util.LinkedHashMap<>(baseHeaders);
+                    try {
+                        String cookie = android.webkit.CookieManager.getInstance().getCookie(video);
+                        if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                                && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                            videoHeaders.put("Cookie", cookie);
+                        }
+                    } catch (Exception ignored) { }
+                    queueSharedBrowserMediaCandidate(video, videoHeaders);
+                }
+                if (isSafeReceiverProbeUrl(audio) && isBrowserCaptureAudioCandidate(audio)) {
+                    java.util.LinkedHashMap<String, String> audioHeaders =
+                            new java.util.LinkedHashMap<>(baseHeaders);
+                    try {
+                        String cookie = android.webkit.CookieManager.getInstance().getCookie(audio);
+                        if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                                && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                            audioHeaders.put("Cookie", cookie);
+                        }
+                    } catch (Exception ignored) { }
+                    lastSharedBrowserAudioUrl = audio;
+                }
+                if (platform != null && !platform.trim().isEmpty()) {
+                    Log.i(TAG, "Fast social browser fallback returned a candidate for "
+                            + platform.trim().substring(0, Math.min(48, platform.trim().length())));
+                }
+            }
+
+            @Override public void onError(String reason) {
+                if (!isFinishing() && !isDestroyed() && sharedBrowserCaptureMode
+                        && pageSnapshot.equals(fallbackPageUrl)) {
+                    Log.d(TAG, "Fast social browser fallback unavailable");
+                }
+            }
+        });
+    }
+
     private void startBrowserCaptureFromCurrentPage() {
         String current = getBrowserCapturePageUrl();
         if (current.isEmpty()) {
@@ -7165,6 +7253,7 @@ public class MainActivity extends Activity {
         if (fallbackWebView != null) {
             injectReceiverBrowserCapture(fallbackWebView);
             if (isXBrowserPage(current)) extractReceiverXViaSyndication(current);
+            else startReceiverFastSocialBrowserFallback(current);
         }
         Toast.makeText(this, "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة الآن", Toast.LENGTH_LONG).show();
     }
