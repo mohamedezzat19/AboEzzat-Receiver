@@ -10113,8 +10113,8 @@ public class MainActivity extends Activity {
                     if (mimeType != null && !mimeType.trim().isEmpty()) request.setMimeType(mimeType);
                     if (userAgent != null && !userAgent.trim().isEmpty())
                         request.addRequestHeader("User-Agent", userAgent);
-                    String pageUrl = fallbackWebView == null ? "" : fallbackWebView.getUrl();
-                    if (isHttpUrl(pageUrl)) request.addRequestHeader("Referer", pageUrl);
+                    String downloadReferer = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+                    if (isHttpUrl(downloadReferer)) request.addRequestHeader("Referer", downloadReferer);
                     String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
                     if (cookie != null && !cookie.trim().isEmpty()) request.addRequestHeader("Cookie", cookie);
                     String fileName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType);
