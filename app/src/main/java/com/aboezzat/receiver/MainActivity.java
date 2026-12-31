@@ -6322,7 +6322,9 @@ public class MainActivity extends Activity {
     private void updateBrowserMediaButton() {
         if (browserMediaButton == null) return;
         int count = lastSharedBrowserVideoOptions == null ? 0 : lastSharedBrowserVideoOptions.size();
-        browserMediaButton.setText(count > 0 ? "♫ " + count : "♫ وسائط");
+        browserMediaButton.setText(isTelevisionDevice()
+                ? (count > 0 ? "♫ " + count : "♫ وسائط")
+                : (count > 0 ? "🎯 " + count : "🎯"));
         browserMediaButton.setContentDescription(count > 0
                 ? "الوسائط الملتقطة، عدد المسارات " + count
                 : "فتح لوحة التقاط الوسائط");
@@ -7996,31 +7998,50 @@ public class MainActivity extends Activity {
         TextView home = makeBrowserButton("⌂", "الرئيسية");
         TextView tabs = makeBrowserButton("▢", "علامات التبويب");
         browserMediaButton = makeBrowserButton("🎯 التقاط", "التقاط الوسائط المتاحة");
-        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
+        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTelevisionDevice() ? 12 : 17);
+        browserMediaButton.setOnClickListener(v -> {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            showBrowserCapturePanel();
+        });
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
         tabs.setOnClickListener(v -> showBrowserTabs());
+        tabs.setContentDescription("عرض علامات التبويب المفتوحة وإضافة تبويب جديد");
         tabs.setOnLongClickListener(v -> { createBrowserTabFromStrip(); return true; });
         menu.setOnClickListener(v -> showBrowserMenu());
-        menu.setOnLongClickListener(v -> { showBrowserDownloads(); return true; });
-        browserMediaButton.setOnLongClickListener(v -> { sharedBrowserCaptureMode = true; showBrowserCapturePanel(); return true; });
+        menu.setOnLongClickListener(v -> {
+            showBrowserDownloads();
+            return true;
+        });
+        browserMediaButton.setOnLongClickListener(v -> {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            showBrowserCapturePanel();
+            return true;
+        });
 
         browserAddress = new EditText(this);
         browserAddress.setSingleLine(true);
-        browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTelevisionDevice() ? 17 : 13);
         browserAddress.setTextColor(Color.WHITE);
         browserAddress.setHintTextColor(Color.rgb(169, 184, 213));
-        browserAddress.setHint("ابحث أو اكتب عنوان الموقع");
-        browserAddress.setContentDescription("عنوان الموقع أو عبارة البحث");
+        browserAddress.setHint(isTelevisionDevice() ? "ابحث أو اكتب عنوان الموقع" : "اكتب الرابط أو ابحث...");
+        browserAddress.setContentDescription("اكتب عنوان الموقع أو عبارة البحث ثم اضغط انتقال");
         browserAddress.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        browserAddress.setPadding(dp(14), dp(8), dp(14), dp(8));
+        browserAddress.setPadding(dp(isTelevisionDevice() ? 14 : 11), dp(8),
+                dp(isTelevisionDevice() ? 14 : 11), dp(8));
         browserAddress.setBackground(roundedBackground(Color.rgb(13, 23, 51),
-                Color.rgb(90, 139, 255), 16));
+                Color.rgb(90, 139, 255), isTelevisionDevice() ? 16 : 10));
         browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
         browserAddress.setSelectAllOnFocus(true);
+        browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         browserAddress.setLongClickable(true);
-        browserAddress.setOnFocusChangeListener((v, focused) -> updateBrowserAddressChrome());
+        browserAddress.setOnFocusChangeListener((v, focused) -> {
+            updateBrowserAddressChrome();
+            if (focused && !isTelevisionDevice()) browserAddress.setSelectAllOnFocus(true);
+        });
         browserAddress.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { updateBrowserAddressChrome(); }
@@ -8038,6 +8059,7 @@ public class MainActivity extends Activity {
         browserClearAddressButton = clear;
         clear.setVisibility(View.GONE);
         browserSecurityIndicator.setOnClickListener(v -> showBrowserSecurityInfo());
+        browserSecurityIndicator.setFocusable(true);
         browserStopButton.setOnClickListener(v -> {
             if (fallbackWebView != null) fallbackWebView.stopLoading();
             browserTabProgress = 100;
@@ -8046,13 +8068,23 @@ public class MainActivity extends Activity {
             refreshBrowserTabStrip();
         });
         TextView go = makeBrowserButton("OK", "بحث أو فتح");
-        back.setOnClickListener(v -> { if (fallbackWebView != null && fallbackWebView.canGoBack()) fallbackWebView.goBack(); });
-        forward.setOnClickListener(v -> { if (fallbackWebView != null && fallbackWebView.canGoForward()) fallbackWebView.goForward(); });
-        refresh.setOnClickListener(v -> { if (fallbackWebView != null) fallbackWebView.reload(); });
+        back.setOnClickListener(v -> {
+            if (fallbackWebView != null && fallbackWebView.canGoBack()) fallbackWebView.goBack();
+            else Toast.makeText(this, "مفيش صفحة سابقة", Toast.LENGTH_SHORT).show();
+        });
+        forward.setOnClickListener(v -> {
+            if (fallbackWebView != null && fallbackWebView.canGoForward()) fallbackWebView.goForward();
+            else Toast.makeText(this, "مفيش صفحة تالية", Toast.LENGTH_SHORT).show();
+        });
+        refresh.setOnClickListener(v -> {
+            if (fallbackWebView != null) fallbackWebView.reload();
+            else showBrowserStartPage();
+        });
         refresh.setOnLongClickListener(v -> { reloadBrowserWithoutCache(); return true; });
         back.setOnLongClickListener(v -> { showBrowserHistory(); return true; });
         forward.setOnLongClickListener(v -> { showBrowserHistory(); return true; });
         home.setOnClickListener(v -> showBrowserStartPage());
+        home.setContentDescription("العودة إلى الصفحة الرئيسية للمتصفح");
         mic.setOnClickListener(v -> startBrowserVoiceSearch());
         clear.setOnClickListener(v -> {
             browserAddress.setText("");
@@ -8088,56 +8120,60 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
             browserToolbarOriginalParent = page;
         } else {
-            // Phone layout: keep the address field visible and put navigation actions
-            // on a separate compact row instead of squeezing everything into one line.
-            toolbar.setPadding(0, dp(3), 0, dp(3));
-            LinearLayout addressRow = new LinearLayout(this);
-            addressRow.setOrientation(LinearLayout.HORIZONTAL);
-            addressRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
-            addressParams.setMargins(0, 0, dp(6), 0);
-            addressRow.addView(browserSecurityIndicator, new LinearLayout.LayoutParams(dp(30), dp(46)));
-            addressRow.addView(browserAddress, addressParams);
-            addressRow.addView(clear, new LinearLayout.LayoutParams(dp(36), dp(46)));
-            addressRow.addView(mic, new LinearLayout.LayoutParams(dp(42), dp(46)));
-            addressRow.addView(go, new LinearLayout.LayoutParams(dp(48), dp(46)));
-            page.addView(addressRow, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
-
-            LinearLayout phoneActions = new LinearLayout(this);
-            phoneActions.setOrientation(LinearLayout.HORIZONTAL);
-            phoneActions.setGravity(Gravity.CENTER);
-            TextView[] actions = {back, forward, browserStopButton, refresh, home, tabs, browserMediaButton, menu};
-            for (TextView action : actions) {
-                LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
-                actionParams.setMargins(dp(2), 0, dp(2), 0);
-                phoneActions.addView(action, actionParams);
-            }
-            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-            actionsParams.topMargin = dp(3);
-            page.addView(phoneActions, actionsParams);
-
-            // Cast-style tab strip is phone-only. TV keeps its existing toolbar
-            // order and remote-control layout unchanged.
-            browserTabScroll = new android.widget.HorizontalScrollView(this);
-            browserTabScroll.setHorizontalScrollBarEnabled(false);
-            browserTabScroll.setHorizontalFadingEdgeEnabled(true);
-            browserTabScroll.setFadingEdgeLength(dp(18));
-            browserTabScroll.setFillViewport(false);
-            browserTabScroll.setClipToPadding(false);
-            browserTabScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-            browserTabStrip = new LinearLayout(this);
-            browserTabStrip.setOrientation(LinearLayout.HORIZONTAL);
-            browserTabStrip.setGravity(Gravity.CENTER_VERTICAL);
-            browserTabStrip.setPadding(dp(2), dp(3), dp(2), dp(3));
-            browserTabScroll.addView(browserTabStrip, new android.widget.HorizontalScrollView.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            LinearLayout.LayoutParams tabScrollParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-            tabScrollParams.topMargin = dp(2);
-            page.addView(browserTabScroll, tabScrollParams);
+            // Phone mode mirrors Cast's browser chrome: top row = menu, address, capture;
+            // bottom row = refresh, back, home, forward, tabs. TV keeps its own order above.
+            page.setPadding(dp(8), dp(8), dp(8), dp(6));
+            toolbar.setPadding(dp(2), dp(2), dp(2), dp(2));
+            toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            menu.setText("⋮");
+            menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 23);
+            menu.setContentDescription("قائمة المتصفح");
+            browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            browserAddress.setSingleLine(true);
+            browserAddress.setHint("اكتب الرابط أو ابحث...");
+            browserAddress.setPadding(dp(12), dp(8), dp(12), dp(8));
+            browserAddress.setBackground(roundedBackground(Color.rgb(24, 36, 66),
+                    Color.rgb(60, 88, 140), 10));
+            browserMediaButton.setText("🎯");
+            browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            browserMediaButton.setBackground(roundedBackground(Color.rgb(211, 47, 47),
+                    Color.rgb(211, 47, 47), 8));
+            toolbar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            LinearLayout.LayoutParams phoneAddressParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            phoneAddressParams.setMargins(dp(5), 0, dp(5), 0);
+            toolbar.addView(browserAddress, phoneAddressParams);
+            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(46), dp(44)));
+            page.addView(toolbar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(52)));
             browserToolbarOriginalParent = page;
+
+            // Cast's five-button navigation row, in the same left-to-right order.
+            LinearLayout phoneBottomBar = new LinearLayout(this);
+            phoneBottomBar.setOrientation(LinearLayout.HORIZONTAL);
+            phoneBottomBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            phoneBottomBar.setGravity(Gravity.CENTER);
+            phoneBottomBar.setPadding(dp(5), dp(5), dp(5), dp(5));
+            phoneBottomBar.setBackgroundColor(Color.rgb(13, 23, 51));
+            TextView[] castOrder = {refresh, back, home, forward, tabs};
+            String[] castLabels = {"تحديث الصفحة", "رجوع", "الرئيسية", "تقدم", "علامات التبويب"};
+            String[] castIcons = {"↻", "‹", "⌂", "›", "▢"};
+            for (int i = 0; i < castOrder.length; i++) {
+                TextView control = castOrder[i];
+                control.setText(castIcons[i]);
+                control.setTextSize(TypedValue.COMPLEX_UNIT_SP, i == 4 ? 21 : 23);
+                control.setContentDescription(castLabels[i]);
+                control.setGravity(Gravity.CENTER);
+                control.setBackground(roundedBackground(Color.rgb(20, 40, 77),
+                        Color.rgb(20, 40, 77), 9));
+                LinearLayout.LayoutParams controlParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+                controlParams.setMargins(dp(3), 0, dp(3), 0);
+                phoneBottomBar.addView(control, controlParams);
+            }
+            page.addView(phoneBottomBar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
+            browserTabScroll = null;
+            browserTabStrip = null;
+        }
         }
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
@@ -8421,8 +8457,13 @@ public class MainActivity extends Activity {
         browserHomePanel.setVisibility(View.VISIBLE);
         browserHomePanel.bringToFront();
         browserAddress.setText("");
+        updateBrowserAddressChrome();
+        updateBrowserNavigationControls();
         browserAddress.clearFocus();
         if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+        browserTabProgress = 100;
+        if (browserReloadButton != null) browserReloadButton.setEnabled(true);
+        refreshBrowserTabStrip();
         // D-pad starts on the search field, then moves down to the social shortcuts.
         browserAddress.requestFocus();
     }
@@ -9215,26 +9256,31 @@ public class MainActivity extends Activity {
     private void showBrowserMenu() {
         // Browser actions are shared by phone and TV; the toolbar order remains platform-specific.
         String[] options = {
-                "🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
-                "🕘 سجل التصفح", "⬇ التنزيلات", "🔗 مشاركة رابط الصفحة",
-                "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي", "⟳ تحديث بدون كاش",
-                "■ إيقاف تحميل الصفحة", "＋ تكبير الصفحة", "－ تصغير الصفحة",
-                "🖥 التبديل بين الهاتف وسطح المكتب", "🧹 مسح كاش المتصفح فقط",
-                "🗑 مسح سجل التصفح", "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
-                "🧭 اختيار User-Agent للمتصفح"
+                "⬇ مدير التنزيلات", "⟳ تحديث الصفحة", "🕘 سجل التصفح",
+                "⭐ المواقع المحفوظة", "⭐ حفظ الصفحة الحالية",
+                "🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح",
+                "🔗 مشاركة رابط الصفحة", "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي",
+                "⟳ تحديث بدون كاش", "■ إيقاف تحميل الصفحة",
+                "＋ تكبير الصفحة", "－ تصغير الصفحة",
+                "🖥 التبديل بين الهاتف وسطح المكتب",
+                "🧹 مسح كاش المتصفح فقط", "🗑 مسح سجل التصفح",
+                "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
+                "🧭 اختيار User-Agent للمتصفح", "🎯 لوحة التقاط الوسائط"
         };
         newReceiverDialogBuilder().setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
-                case 0: showBrowserFindInPage(); break;
-                case 1: showBrowserSettings(); break;
-                case 2: saveCurrentBrowserPage(); break;
-                case 3: showBrowserHistory(); break;
-                case 4: showBrowserDownloads(); break;
-                case 5: shareCurrentBrowserPage(); break;
-                case 6: copyCurrentBrowserPage(); break;
-                case 7: openCurrentBrowserPageExternally(); break;
-                case 8: reloadBrowserWithoutCache(); break;
-                case 9:
+                case 0: showBrowserDownloads(); break;
+                case 1: if (fallbackWebView != null) fallbackWebView.reload(); break;
+                case 2: showBrowserHistory(); break;
+                case 3: showBrowserStartPage(); refreshBrowserBookmarks(); break;
+                case 4: saveCurrentBrowserPage(); break;
+                case 5: showBrowserFindInPage(); break;
+                case 6: showBrowserSettings(); break;
+                case 7: shareCurrentBrowserPage(); break;
+                case 8: copyCurrentBrowserPage(); break;
+                case 9: openCurrentBrowserPageExternally(); break;
+                case 10: reloadBrowserWithoutCache(); break;
+                case 11:
                     if (fallbackWebView != null) fallbackWebView.stopLoading();
                     if (browserProgress != null) browserProgress.setVisibility(View.GONE);
                     browserTabProgress = 100;
@@ -9242,21 +9288,18 @@ public class MainActivity extends Activity {
                     refreshBrowserTabStrip();
                     Toast.makeText(this, "تم إيقاف التحميل", Toast.LENGTH_SHORT).show();
                     break;
-                case 10:
-                    if (fallbackWebView != null) fallbackWebView.zoomIn();
-                    break;
-                case 11:
-                    if (fallbackWebView != null) fallbackWebView.zoomOut();
-                    break;
-                case 12: toggleBrowserDesktopMode(); break;
-                case 13: clearBrowserMemoryCache(); break;
-                case 14:
+                case 12: if (fallbackWebView != null) fallbackWebView.zoomIn(); break;
+                case 13: if (fallbackWebView != null) fallbackWebView.zoomOut(); break;
+                case 14: toggleBrowserDesktopMode(); break;
+                case 15: clearBrowserMemoryCache(); break;
+                case 16:
                     getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                             .putString("history", "[]").apply();
                     Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
                     break;
-                case 15: confirmClearAllBrowserData(); break;
-                case 16: showBrowserUserAgentDialog(); break;
+                case 17: confirmClearAllBrowserData(); break;
+                case 18: showBrowserUserAgentDialog(); break;
+                case 19: showBrowserCapturePanel(); break;
             }
         }).show();
     }
@@ -9431,6 +9474,10 @@ public class MainActivity extends Activity {
     private void navigateBrowserAddress() {
         if (browserAddress == null || fallbackWebView == null) return;
         String target = browserAddress.getText().toString().trim();
+        if (target.length() > 4096) {
+            browserAddress.setError("الرابط طويل جداً");
+            return;
+        }
         if (target.isEmpty()) return;
         if (!target.matches("(?i)^https?://.*")) {
             target = (target.contains(" ") || !target.contains("."))
@@ -9441,6 +9488,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "اكتب عنوان موقع صحيح", Toast.LENGTH_SHORT).show(); return;
         }
         pendingBrowserUrl = target;
+        browserAddress.setError(null);
         if (browserTabUrls.isEmpty()) {
             browserTabUrls.add(target);
             browserTabIndex = 0;
@@ -9450,6 +9498,7 @@ public class MainActivity extends Activity {
         persistBrowserTabs();
         refreshBrowserTabStrip();
         browserAddress.setText(target);
+        updateBrowserAddressChrome();
         fallbackWebView.loadUrl(target);
         browserAddress.clearFocus();
         if (browserHomePanel != null) browserHomePanel.setVisibility(View.GONE);
