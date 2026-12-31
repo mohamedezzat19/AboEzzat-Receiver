@@ -5852,6 +5852,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isXBrowserPage(String value) {
+        if (value == null || value.trim().isEmpty() || value.length() > 8192) return false;
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            if (!("http".equals(scheme) || "https".equals(scheme))) return false;
+            return host.equals("x.com") || host.endsWith(".x.com")
+                    || host.equals("twitter.com") || host.endsWith(".twitter.com");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // X is a single-page app: pushState and replaceState do not trigger WebView page callbacks.
+    private void injectReceiverXRouteTracker(WebView view) {
+        if (view == null) return;
+        String js = "(function(){try{"
+                + "var h=(location.hostname||'').toLowerCase();"
+                + "if(!(h==='x.com'||h.endsWith('.x.com')||h==='twitter.com'||h.endsWith('.twitter.com')))return;"
+                + "if(window.__aboReceiverXRouteV1)return;window.__aboReceiverXRouteV1=true;"
+                + "var last='';"
+                + "function report(){try{var u=String(location.href||'');"
+                + "if(!/^https?:\\/\\//i.test(u)||u.length>8192||u===last)return;"
+                + "last=u;var t=String(document.title||'').slice(0,160);"
+                + "if(window.AboEzzatBridge&&window.AboEzzatBridge.onXPageChanged)"
+                + "window.AboEzzatBridge.onXPageChanged(u,t);"
+                + "}catch(e){}}"
+                + "function wrap(k){try{var original=history[k];if(typeof original!=='function'||original.__aboXWrapped)return;"
+                + "var wrapped=function(){var result=original.apply(this,arguments);setTimeout(report,0);return result;};"
+                + "wrapped.__aboXWrapped=true;history[k]=wrapped;}catch(e){}}"
+                + "wrap('pushState');wrap('replaceState');"
+                + "window.addEventListener('popstate',report,true);"
+                + "window.addEventListener('hashchange',report,true);"
+                + "window.addEventListener('pageshow',report,true);"
+                + "report();"
+                + "if(!window.__aboReceiverXRouteTimer)window.__aboReceiverXRouteTimer=setInterval(report,900);"
+                + "if(window.MutationObserver&&document.documentElement&&!window.__aboReceiverXTitleObserver){"
+                + "window.__aboReceiverXTitleObserver=new MutationObserver(function(){if(String(document.title||'').length)report();});"
+                + "try{window.__aboReceiverXTitleObserver.observe(document.querySelector('title')||document.documentElement,{childList:true,subtree:true,characterData:true});}catch(e){}}"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
     private boolean isYouTubeUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         try {
@@ -6609,6 +6653,12 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void onXPageChanged(String pageUrl, String title) {
+            if (owner != fallbackWebView || !isXBrowserPage(pageUrl)) return;
+            handleBrowserSpaRouteChange(pageUrl, title);
+        }
+
+        @android.webkit.JavascriptInterface
         public void onActivePlayerFrameChanged(String frameUrl, String title, String posterUrl) {
             String ownerPageUrl = owner == null ? "" : owner.getUrl();
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
@@ -6935,6 +6985,7 @@ public class MainActivity extends Activity {
             // same-document route transition, just as on a full page load.
             injectReceiverYouTubeAdSkip(fallbackWebView);
             injectReceiverPopupAndOverlayBlocker(fallbackWebView);
+            injectReceiverXRouteTracker(fallbackWebView);
             if (isTikTokLivePage) injectReceiverTikTokLiveAutoplay(fallbackWebView);
             if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
             updateBrowserMediaButton();
@@ -11134,6 +11185,7 @@ public class MainActivity extends Activity {
                     if (view == fallbackWebView && isHttpUrl(finishedUrl)) {
                         injectReceiverYouTubeAdSkip(view);
                         injectReceiverPopupAndOverlayBlocker(view);
+                        injectReceiverXRouteTracker(view);
                     }
                     if (view == fallbackWebView) {
                         // A delayed onPageFinished callback may belong to an older
