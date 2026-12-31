@@ -11075,8 +11075,9 @@ public class MainActivity extends Activity {
                 @Override
                 public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
                         android.os.Message resultMsg) {
-                    // Keep popups blocked until the user explicitly chooses Open.
-                    if (!tvBrowserMode || !isUserGesture) return false;
+                    // Match Cast on phones and TVs: only user-initiated popups
+                    // are surfaced, and the user must explicitly approve opening them.
+                    if (!isUserGesture || view != fallbackWebView) return false;
                     if (pendingPopupWebView != null) {
                         discardRequestedPopup(pendingPopupWebView);
                     }
@@ -11195,7 +11196,9 @@ public class MainActivity extends Activity {
                             if ((w == pendingPopupWebView || w == activePopupWebView)
                                     && isHttpUrl(url)) {
                                 applyBrowserUserAgentForUrl(w, url);
+                                injectReceiverYouTubeAdSkip(w);
                                 injectReceiverPopupAndOverlayBlocker(w);
+                                if (isTikTokLiveBrowserPage(url)) injectReceiverTikTokLiveAutoplay(w);
                                 if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(w);
                                 Log.d(TAG, "Popup page loaded: " + Uri.parse(url).getHost());
                             }
