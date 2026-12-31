@@ -9264,7 +9264,7 @@ public class MainActivity extends Activity {
                 "🖥 التبديل بين الهاتف وسطح المكتب",
                 "🧹 مسح كاش المتصفح فقط", "🗑 مسح سجل التصفح",
                 "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
-                "🧭 اختيار User-Agent للمتصفح", "🎯 لوحة التقاط الوسائط"
+                "🧭 اختيار User-Agent للمتصفح", "🎯 لوحة التقاط الوسائط", "🎥 User-Agent مخصص لـ TikTok LIVE"
         };
         newReceiverDialogBuilder().setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
@@ -9299,6 +9299,7 @@ public class MainActivity extends Activity {
                 case 17: confirmClearAllBrowserData(); break;
                 case 18: showBrowserUserAgentDialog(); break;
                 case 19: showBrowserCapturePanel(); break;
+                case 20: showTikTokLiveBrowserUserAgentDialog(); break;
             }
         }).show();
     }
@@ -9378,6 +9379,122 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             Log.w(TAG, "Could not apply browser User-Agent", e);
         }
+    }
+
+    // TikTok LIVE has an isolated identity: changing the general browser UA never overwrites it.
+    private boolean isTikTokLiveBrowserPage(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            String host = uri.getHost();
+            String path = uri.getPath();
+            if (host == null || path == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            path = path.toLowerCase(Locale.ROOT);
+            return (host.equals("tiktok.com") || host.endsWith(".tiktok.com"))
+                    && path.matches(".*/live(?:/.*)?$");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String getTikTokLiveBrowserUserAgent() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String saved = prefs.getString("tiktok_live_user_agent", "").trim();
+        if (saved.length() >= 20 && saved.length() <= 1024
+                && saved.indexOf('\\r') < 0 && saved.indexOf('\\n') < 0) return saved;
+        String system = WebSettings.getDefaultUserAgent(this);
+        if (system == null || system.trim().isEmpty()) {
+            return "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+        }
+        return system.replaceAll(";\\\\s*wv", "").replace("Version/4.0 ", "").trim();
+    }
+
+    private void applyBrowserUserAgentForUrl(WebView target, String url) {
+        if (target == null) return;
+        try {
+            String value = isTikTokLiveBrowserPage(url)
+                    ? getTikTokLiveBrowserUserAgent() : getConfiguredBrowserUserAgent();
+            target.getSettings().setUserAgentString(value);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not apply page-specific browser User-Agent", e);
+        }
+    }
+
+    private void showTikTokLiveBrowserUserAgentDialog() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String system = WebSettings.getDefaultUserAgent(this);
+        if (system == null || system.trim().isEmpty()) system = getConfiguredBrowserUserAgent();
+        system = system.replaceAll(";\\\\s*wv", "").replace("Version/4.0 ", "").trim();
+        final String[] labels = {
+                "تلقائي (WebView بدون علامة التطبيق)",
+                "Chrome Android",
+                "Chrome Windows",
+                "Chrome macOS",
+                "Safari iPhone",
+                "User-Agent مخصص",
+                "إعادة ضبط إلى التلقائي"
+        };
+        final String[] values = {
+                system,
+                "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                "",
+                ""
+        };
+        String current = prefs.getString("tiktok_live_user_agent", "").trim();
+        int selected = 0;
+        for (int i = 0; i < values.length - 1; i++) {
+            if (!values[i].isEmpty() && values[i].equals(current)) selected = i;
+        }
+        if (!current.isEmpty() && selected == 0 && !current.equals(values[0])) selected = 5;
+        newReceiverDialogBuilder().setTitle("User-Agent الخاص بـ TikTok LIVE")
+                .setMessage("إعداد مستقل لصفحات البث المباشر فقط. لن يغيّر هوية المواقع الأخرى أو يمسح تسجيلات الدخول.")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which == 5) {
+                        EditText input = new EditText(this);
+                        input.setSingleLine(false);
+                        input.setMinLines(2);
+                        input.setText(current);
+                        input.setHint("الصق User-Agent الخاص بالبث المباشر");
+                        newReceiverDialogBuilder().setTitle("User-Agent مخصص لـ TikTok LIVE")
+                                .setView(input).setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حفظ", (d, w) -> {
+                                    String value = input.getText().toString().trim();
+                                    if (value.length() < 20 || value.length() > 1024
+                                            || value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0) {
+                                        Toast.makeText(this, "User-Agent غير صالح؛ استخدم 20 إلى 1024 حرفاً في سطر واحد", Toast.LENGTH_LONG).show();
+                                        return;
+                                    }
+                                    prefs.edit().putString("tiktok_live_user_agent", value).apply();
+                                    reloadTikTokLivePageIfActive();
+                                    Toast.makeText(this, "تم حفظ User-Agent الخاص بـ TikTok LIVE", Toast.LENGTH_SHORT).show();
+                                }).show();
+                    } else if (which == 6) {
+                        prefs.edit().remove("tiktok_live_user_agent").apply();
+                        dialog.dismiss();
+                        reloadTikTokLivePageIfActive();
+                        Toast.makeText(this, "عاد TikTok LIVE إلى User-Agent التلقائي", Toast.LENGTH_SHORT).show();
+                    } else {
+                        prefs.edit().putString("tiktok_live_user_agent", values[which]).apply();
+                        dialog.dismiss();
+                        reloadTikTokLivePageIfActive();
+                        Toast.makeText(this, "تم تطبيق: " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void reloadTikTokLivePageIfActive() {
+        if (fallbackWebView == null) return;
+        String url = fallbackWebView.getUrl();
+        if (!isTikTokLiveBrowserPage(url)) {
+            Toast.makeText(this, "سيُستخدم الإعداد عند فتح صفحة TikTok LIVE التالية", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        applyBrowserUserAgentForUrl(fallbackWebView, url);
+        fallbackWebView.reload();
     }
 
     private void showBrowserUserAgentDialog() {
@@ -9498,6 +9615,7 @@ public class MainActivity extends Activity {
         refreshBrowserTabStrip();
         browserAddress.setText(target);
         updateBrowserAddressChrome();
+        applyBrowserUserAgentForUrl(fallbackWebView, target);
         fallbackWebView.loadUrl(target);
         browserAddress.clearFocus();
         if (browserHomePanel != null) browserHomePanel.setVisibility(View.GONE);
@@ -9610,14 +9728,17 @@ public class MainActivity extends Activity {
                 public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
                     Uri uri = request == null ? null : request.getUrl();
                     if (uri == null || !isHttpUrl(uri.toString())) return true;
+                    String destination = uri.toString();
+                    applyBrowserUserAgentForUrl(view, destination);
                     return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(uri.toString());
+                            .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(destination);
                 }
 
                 @Override
                 @SuppressWarnings("deprecation")
                 public boolean shouldOverrideUrlLoading(WebView view, String url) {
                     if (!isHttpUrl(url)) return true;
+                    applyBrowserUserAgentForUrl(view, url);
                     return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                             .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(url);
                 }
