@@ -10847,13 +10847,13 @@ public class MainActivity extends Activity {
                 java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
                 if (normalized.trim().startsWith("#EXTM3U")) candidates.add(endpointUrl);
                 java.util.regex.Matcher absolute = java.util.regex.Pattern
-                        .compile("https?://[^\\s\\"'<>\\\\]+",
+                        .compile("https?://[^\\s\"'<>\\\\]+",
                                 java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized);
                 while (absolute.find() && candidates.size() < 32) {
                     candidates.add(absolute.group().replaceAll("[),;]+$", ""));
                 }
                 java.util.regex.Matcher fields = java.util.regex.Pattern
-                        .compile("(?i)[\\"'](?:file|url|src|source|hls|m3u8|mp4|stream)[\\"']\\s*:\\s*[\\"']([^\\"']{1,4096})[\\"']")
+                        .compile("(?i)[\"'](?:file|url|src|source|hls|m3u8|mp4|stream)[\"']\\s*:\\s*[\"']([^\"']{1,4096})[\"']")
                         .matcher(normalized);
                 while (fields.find() && candidates.size() < 32) {
                     try {
