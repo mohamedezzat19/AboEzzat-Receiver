@@ -5869,6 +5869,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    // X/Twitter uses a shared video CDN for MP4, HLS and separate audio renditions.
+    // Keep the checks host- and scheme-scoped so ordinary twimg images are never captured.
+    private boolean isXVideoCdnRequest(String value) {
+        if (value == null || value.length() > 8192) return false;
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            boolean xCdn = host.equals("video.twimg.com")
+                    || (host.endsWith(".twimg.com") && host.startsWith("video."));
+            return "https".equalsIgnoreCase(uri.getScheme()) && xCdn
+                    && (path.endsWith(".mp4") || path.endsWith(".m3u8")
+                    || path.contains("/ext_tw_video/") || path.contains("/amplify_video/")
+                    || path.contains("/tweet_video/") || path.contains("/audio/")
+                    || path.contains("/aud/"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isXAudioCdnRequest(String value) {
+        if (!isXVideoCdnRequest(value)) return false;
+        try {
+            String path = Uri.parse(value.trim()).getPath();
+            if (path == null) return false;
+            path = path.toLowerCase(Locale.ROOT);
+            return path.contains("/audio/") || path.contains("/aud/");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private boolean isSocialVideoUrl(String value) {
         if (value == null || value.trim().isEmpty() || isYouTubeUrl(value)) return false;
         try {
@@ -5881,7 +5913,9 @@ public class MainActivity extends Activity {
                     || host.equals("threads.com") || host.endsWith(".threads.com")
                     || host.equals("facebook.com") || host.endsWith(".facebook.com")
                     || host.equals("fb.watch") || host.endsWith(".fb.watch")
-                    || host.equals("fb.me") || host.endsWith(".fb.me");
+                    || host.equals("fb.me") || host.endsWith(".fb.me")
+                    || host.equals("x.com") || host.endsWith(".x.com")
+                    || host.equals("twitter.com") || host.endsWith(".twitter.com");
         } catch (Exception ignored) {
             return false;
         }
@@ -6072,7 +6106,8 @@ public class MainActivity extends Activity {
                     || lower.contains("mime=audio") || lower.contains("mime%3daudio")
                     || lower.contains("type=audio") || lower.contains("content_type=audio")
                     || lower.contains("audio_playback") || lower.contains("/audioplayback")
-                    || path.contains("/audio/") || path.contains("/aud/");
+                    || path.contains("/audio/") || path.contains("/aud/")
+                    || isXAudioCdnRequest(value);
         } catch (Exception ignored) {
             return false;
         }
@@ -6106,12 +6141,13 @@ public class MainActivity extends Activity {
                     || lower.contains("mime=audio") || lower.contains("type=audio")
                     || lower.contains("audio_playback") || lower.contains("/audioplayback")) return false;
             if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
+            if (isXAudioCdnRequest(value)) return false;
             return mediaPath.matches(".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|m3u8|mpd|ism|ismc)$")
                     || lower.contains("mime=video") || lower.contains("type=video")
                     || lower.contains("mime_type=video_mp4") || lower.contains("video_playback")
                     || lower.contains("/videoplayback") || lower.contains("contenttype=video")
                     || isTikTokCdnVideoUrl(value)
-                    || "video.twimg.com".equalsIgnoreCase(uri.getHost())
+                    || isXVideoCdnRequest(value)
                     || (uri.getHost() != null && (uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbcdn.net")
                         || uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbsbx.com")
                         || uri.getHost().toLowerCase(Locale.ROOT).endsWith("cdninstagram.com")));
@@ -7209,7 +7245,8 @@ public class MainActivity extends Activity {
     private boolean isDirectStreamUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         if (isPhoneLocalMediaUrl(value)) return true;
-        if (isTikTokCdnVideoUrl(value) || isTikTokLiveCdnVideoUrl(value)) return true;
+        if (isTikTokCdnVideoUrl(value) || isTikTokLiveCdnVideoUrl(value)
+                || isXVideoCdnRequest(value)) return true;
         try {
             Uri uri = Uri.parse(value.trim());
             String path = uri.getPath();
@@ -7228,7 +7265,7 @@ public class MainActivity extends Activity {
             // Social CDNs frequently return signed, extensionless video URLs. Treat
             // only recognizable video endpoints as direct streams; do not re-run
             // page extraction for a valid Facebook/Instagram/Threads/TikTok/X stream.
-            boolean knownSocialCdnVideo = host.equals("video.twimg.com")
+            boolean knownSocialCdnVideo = isXVideoCdnRequest(value)
                     || lowerPath.contains("/ext_tw_video/")
                     || lowerPath.contains("/amplify_video/")
                     || lowerPath.contains("/tweet_video/")
