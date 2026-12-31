@@ -10025,9 +10025,9 @@ public class MainActivity extends Activity {
                         }
                         @Override public void onPageFinished(WebView w, String url) {
                             super.onPageFinished(w, url);
-                            if (w == pendingPopupWebView || w == activePopupWebView) {
-                                injectPopupAndOverlayBlocker(w);
-                                injectAdKiller(w);
+                            if ((w == pendingPopupWebView || w == activePopupWebView)
+                                    && isHttpUrl(url)) {
+                                Log.d(TAG, "Popup page loaded: " + Uri.parse(url).getHost());
                             }
                         }
                         @Override public void onReceivedSslError(WebView w, android.webkit.SslErrorHandler handler,
@@ -10088,7 +10088,7 @@ public class MainActivity extends Activity {
                             return false;
                         }
                     });
-                    popup.setDownloadListener((url, userAgent, contentDisposition, mimeType) -> {
+                    popup.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
                         if (!isHttpUrl(url)) return;
                         try {
                             android.app.DownloadManager.Request download =
