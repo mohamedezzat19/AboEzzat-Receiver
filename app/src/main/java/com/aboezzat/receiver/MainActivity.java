@@ -46,6 +46,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.EditText;
 import android.widget.Button;
 import org.json.JSONObject;
@@ -107,6 +108,8 @@ public class MainActivity extends Activity {
 
     private static final String TAG = "AboEzzatReceiver";
     private static final int REQUEST_INTERNAL_SHARE_TO_CAST = 8820;
+    private static final int REQUEST_BROWSER_FILE_CHOOSER = 8821;
+    private android.webkit.ValueCallback<Uri[]> pendingBrowserFileChooser;
     private String pendingCastShareClientId = "";
     private String pendingCastShareIp = "";
     private String pendingCastShareFingerprint = "";
@@ -220,6 +223,16 @@ public class MainActivity extends Activity {
     private FrameLayout browserOverlay;
     private FrameLayout browserBody;
     private LinearLayout browserToolbar;
+    private LinearLayout browserTabStrip;
+    private TextView browserBackButton;
+    private TextView browserForwardButton;
+    private TextView browserReloadButton;
+    private TextView browserStopButton;
+    private TextView browserSecurityIndicator;
+    private TextView browserClearAddressButton;
+    private android.widget.HorizontalScrollView browserTabScroll;
+    private int browserTabProgress = 100;
+    private static final int MAX_BROWSER_TABS = 20;
     private ViewGroup browserToolbarOriginalParent;
     private boolean browserToolbarInFullscreen = false;
     private final Handler browserChromeHandler = new Handler(Looper.getMainLooper());
@@ -315,14 +328,24 @@ public class MainActivity extends Activity {
     private String pendingBrowserUrl = "";
     private volatile boolean fallbackStreamCaptured = false;
     private volatile String fallbackPageUrl = "";
+    private volatile String lastSharedBrowserActiveFrameUrl = "";
     // When page extraction fails, let the internal browser hand its first
     // public media request back to the shared-download flow.
     private volatile boolean sharedBrowserCaptureMode = false;
+    // TikTok LIVE pages get a bounded, page-scoped capture session like the Cast browser.
+    private volatile boolean receiverTikTokLiveAutoCaptureMode = false;
     // Keep early Instagram preload requests until the requested post actually starts playing.
     private volatile int instagramCaptureWaitAttempts = 0;
     private final Object sharedBrowserCaptureLock = new Object();
     private final java.util.LinkedHashMap<String, java.util.Map<String, String>> sharedBrowserCaptureCandidates =
             new java.util.LinkedHashMap<>();
+    private final java.util.Set<String> receiverXSyndicationInFlight =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private final java.util.Set<String> receiverXSyndicationCompleted =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    // Bound Drama Live player-document probes so a noisy player cannot fan out requests.
+    private final java.util.Set<String> receiverDramaLiveProbeRequests =
+            java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<>());
     private volatile java.util.List<YoutubeDirectExtractor.QualityOption> lastSharedBrowserVideoOptions =
             new java.util.ArrayList<>();
     private volatile String lastSharedBrowserAudioUrl = null;
@@ -330,6 +353,7 @@ public class MainActivity extends Activity {
     private volatile String lastSharedBrowserPageUrl = "";
     private volatile java.util.Map<String, String> lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
     private TextView browserMediaButton;
+    private TextView browserMenuButton;
     private final Handler sharedBrowserCaptureHandler = new Handler(Looper.getMainLooper());
     private final Runnable flushSharedBrowserCapture = this::finishSharedBrowserCapture;
     private final Handler backPressHandler = new Handler(Looper.getMainLooper());
@@ -5835,6 +5859,50 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isXBrowserPage(String value) {
+        if (value == null || value.trim().isEmpty() || value.length() > 8192) return false;
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            if (!("http".equals(scheme) || "https".equals(scheme))) return false;
+            return host.equals("x.com") || host.endsWith(".x.com")
+                    || host.equals("twitter.com") || host.endsWith(".twitter.com");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // X is a single-page app: pushState and replaceState do not trigger WebView page callbacks.
+    private void injectReceiverXRouteTracker(WebView view) {
+        if (view == null) return;
+        String js = "(function(){try{"
+                + "var h=(location.hostname||'').toLowerCase();"
+                + "if(!(h==='x.com'||h.endsWith('.x.com')||h==='twitter.com'||h.endsWith('.twitter.com')))return;"
+                + "if(window.__aboReceiverXRouteV1)return;window.__aboReceiverXRouteV1=true;"
+                + "var last='';"
+                + "function report(){try{var u=String(location.href||'');"
+                + "if(!/^https?:\\/\\//i.test(u)||u.length>8192||u===last)return;"
+                + "last=u;var t=String(document.title||'').slice(0,160);"
+                + "if(window.AboEzzatBridge&&window.AboEzzatBridge.onXPageChanged)"
+                + "window.AboEzzatBridge.onXPageChanged(u,t);"
+                + "}catch(e){}}"
+                + "function wrap(k){try{var original=history[k];if(typeof original!=='function'||original.__aboXWrapped)return;"
+                + "var wrapped=function(){var result=original.apply(this,arguments);setTimeout(report,0);return result;};"
+                + "wrapped.__aboXWrapped=true;history[k]=wrapped;}catch(e){}}"
+                + "wrap('pushState');wrap('replaceState');"
+                + "window.addEventListener('popstate',report,true);"
+                + "window.addEventListener('hashchange',report,true);"
+                + "window.addEventListener('pageshow',report,true);"
+                + "report();"
+                + "if(!window.__aboReceiverXRouteTimer)window.__aboReceiverXRouteTimer=setInterval(report,900);"
+                + "if(window.MutationObserver&&document.documentElement&&!window.__aboReceiverXTitleObserver){"
+                + "window.__aboReceiverXTitleObserver=new MutationObserver(function(){if(String(document.title||'').length)report();});"
+                + "try{window.__aboReceiverXTitleObserver.observe(document.querySelector('title')||document.documentElement,{childList:true,subtree:true,characterData:true});}catch(e){}}"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
     private boolean isYouTubeUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         try {
@@ -5852,6 +5920,38 @@ public class MainActivity extends Activity {
         }
     }
 
+    // X/Twitter uses a shared video CDN for MP4, HLS and separate audio renditions.
+    // Keep the checks host- and scheme-scoped so ordinary twimg images are never captured.
+    private boolean isXVideoCdnRequest(String value) {
+        if (value == null || value.length() > 8192) return false;
+        try {
+            Uri uri = Uri.parse(value.trim());
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
+            boolean xCdn = host.equals("video.twimg.com")
+                    || (host.endsWith(".twimg.com") && host.startsWith("video."));
+            return "https".equalsIgnoreCase(uri.getScheme()) && xCdn
+                    && (path.endsWith(".mp4") || path.endsWith(".m3u8")
+                    || path.contains("/ext_tw_video/") || path.contains("/amplify_video/")
+                    || path.contains("/tweet_video/") || path.contains("/audio/")
+                    || path.contains("/aud/"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isXAudioCdnRequest(String value) {
+        if (!isXVideoCdnRequest(value)) return false;
+        try {
+            String path = Uri.parse(value.trim()).getPath();
+            if (path == null) return false;
+            path = path.toLowerCase(Locale.ROOT);
+            return path.contains("/audio/") || path.contains("/aud/");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     private boolean isSocialVideoUrl(String value) {
         if (value == null || value.trim().isEmpty() || isYouTubeUrl(value)) return false;
         try {
@@ -5864,7 +5964,9 @@ public class MainActivity extends Activity {
                     || host.equals("threads.com") || host.endsWith(".threads.com")
                     || host.equals("facebook.com") || host.endsWith(".facebook.com")
                     || host.equals("fb.watch") || host.endsWith(".fb.watch")
-                    || host.equals("fb.me") || host.endsWith(".fb.me");
+                    || host.equals("fb.me") || host.endsWith(".fb.me")
+                    || host.equals("x.com") || host.endsWith(".x.com")
+                    || host.equals("twitter.com") || host.endsWith(".twitter.com");
         } catch (Exception ignored) {
             return false;
         }
@@ -6050,12 +6152,19 @@ public class MainActivity extends Activity {
             String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
             String mediaPath = filename.isEmpty() ? path : filename;
             String lower = value.toLowerCase(Locale.ROOT);
-            if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
-            return mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac)$")
+            // A shared audio rendition must never be inferred from a generic social CDN URL.
+            if (mediaPath.matches(".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|m3u8|mpd|ts|m2ts)$")
+                    || lower.contains("mime=video") || lower.contains("mime%3dvideo")
+                    || lower.contains("type=video") || lower.contains("video_playback")
+                    || lower.contains("/videoplayback")) return false;
+            return mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|amr|weba|aiff?)$")
                     || lower.contains("mime=audio") || lower.contains("mime%3daudio")
+                    || lower.contains("mime_type=audio") || lower.contains("mime%5ftype=audio")
                     || lower.contains("type=audio") || lower.contains("content_type=audio")
                     || lower.contains("audio_playback") || lower.contains("/audioplayback")
-                    || path.contains("/audio/") || path.contains("/aud/");
+                    || lower.contains("track=audio") || lower.contains("media_type=audio")
+                    || path.contains("/audio/") || path.contains("/aud/")
+                    || isXAudioCdnRequest(value);
         } catch (Exception ignored) {
             return false;
         }
@@ -6066,11 +6175,22 @@ public class MainActivity extends Activity {
         if (isBrowserCaptureAudioCandidate(value)) return true;
         if (headers == null) return false;
         for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
-            if (entry.getKey() == null || entry.getValue() == null
-                    || !"accept".equalsIgnoreCase(entry.getKey())) continue;
-            String accept = entry.getValue().toLowerCase(Locale.ROOT).trim();
-            if ((accept.startsWith("audio/") || accept.contains("audio/mpeg"))
-                    && !accept.contains("video/") && !accept.contains("*/*")) return true;
+            if (entry.getKey() == null || entry.getValue() == null) continue;
+            String key = entry.getKey().toLowerCase(Locale.ROOT);
+            String headerValue = entry.getValue().toLowerCase(Locale.ROOT).trim();
+            if ("content-type".equals(key)) {
+                if (headerValue.startsWith("audio/") || headerValue.contains("audio/mpeg")
+                        || headerValue.contains("audio/mp4") || headerValue.contains("audio/aac")) return true;
+                if (headerValue.startsWith("video/") || headerValue.contains("mpegurl")
+                        || headerValue.contains("dash+xml")) return false;
+            }
+            if ("accept".equals(key)) {
+                boolean asksAudio = headerValue.startsWith("audio/")
+                        || headerValue.contains("audio/mpeg") || headerValue.contains("audio/mp4");
+                boolean asksVideo = headerValue.contains("video/") || headerValue.contains("mpegurl")
+                        || headerValue.contains("dash+xml");
+                if (asksAudio && !asksVideo && !headerValue.contains("*/*")) return true;
+            }
         }
         return false;
     }
@@ -6085,16 +6205,20 @@ public class MainActivity extends Activity {
             String lower = value.toLowerCase(Locale.ROOT);
             String filename = getUrlDeclaredFilename(value).toLowerCase(Locale.ROOT);
             String mediaPath = filename.isEmpty() ? path : filename;
-            if (mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|mid|midi)$")
-                    || lower.contains("mime=audio") || lower.contains("type=audio")
-                    || lower.contains("audio_playback") || lower.contains("/audioplayback")) return false;
+            // Audio wins classification even when a CDN host is shared by both track types.
+            if (isBrowserCaptureAudioCandidate(value)
+                    || mediaPath.matches(".*\\.(mp3|m4a|m4b|aac|ogg|oga|opus|wav|flac|amr|weba|aiff?|mid|midi)$")
+                    || lower.contains("mime=audio") || lower.contains("mime%3daudio")
+                    || lower.contains("type=audio") || lower.contains("audio_playback")
+                    || lower.contains("/audioplayback") || isXAudioCdnRequest(value)) return false;
             if (mediaPath.endsWith(".ts") || mediaPath.endsWith(".m2ts")) return false;
             return mediaPath.matches(".*\\.(mp4|m4v|mkv|webm|mov|flv|avi|mpg|mpeg|3gp|ogv|wmv|vob|m3u8|mpd|ism|ismc)$")
-                    || lower.contains("mime=video") || lower.contains("type=video")
-                    || lower.contains("mime_type=video_mp4") || lower.contains("video_playback")
-                    || lower.contains("/videoplayback") || lower.contains("contenttype=video")
+                    || lower.contains("mime=video") || lower.contains("mime%3dvideo")
+                    || lower.contains("type=video") || lower.contains("mime_type=video_mp4")
+                    || lower.contains("video_playback") || lower.contains("/videoplayback")
+                    || lower.contains("contenttype=video") || lower.contains("media_type=video")
                     || isTikTokCdnVideoUrl(value)
-                    || "video.twimg.com".equalsIgnoreCase(uri.getHost())
+                    || isXVideoCdnRequest(value)
                     || (uri.getHost() != null && (uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbcdn.net")
                         || uri.getHost().toLowerCase(Locale.ROOT).endsWith("fbsbx.com")
                         || uri.getHost().toLowerCase(Locale.ROOT).endsWith("cdninstagram.com")));
@@ -6105,16 +6229,49 @@ public class MainActivity extends Activity {
 
     private void queueSharedBrowserMediaCandidate(String url,
             java.util.Map<String, String> headers) {
+        if (url == null) return;
+        String cleanUrl = url.trim();
+        if (cleanUrl.isEmpty() || cleanUrl.length() > 8192 || !isHttpUrl(cleanUrl)
+                || !isDirectStreamUrl(cleanUrl) || isImageUrl(cleanUrl)
+                || (!isBrowserCaptureAudioCandidate(cleanUrl)
+                    && !isBrowserCaptureVideoCandidate(cleanUrl))) return;
+        java.util.LinkedHashMap<String, String> safeHeaders = new java.util.LinkedHashMap<>();
+        if (headers != null) {
+            for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                String key = entry.getKey(), value = entry.getValue();
+                if (key == null || value == null || value.isEmpty() || value.length() > 8192
+                        || key.length() > 128 || key.contains("\r") || key.contains("\n")
+                        || value.contains("\r") || value.contains("\n")) continue;
+                String lower = key.toLowerCase(Locale.ROOT);
+                if ("user-agent".equals(lower) || "referer".equals(lower) || "origin".equals(lower)
+                        || "cookie".equals(lower) || "accept".equals(lower)
+                        || "accept-language".equals(lower) || "range".equals(lower)) {
+                    safeHeaders.put(key, value);
+                }
+            }
+        }
         synchronized (sharedBrowserCaptureLock) {
-            if (!sharedBrowserCaptureMode || sharedBrowserCaptureCandidates.size() >= 20) return;
-            if (!sharedBrowserCaptureCandidates.containsKey(url)) {
-                sharedBrowserCaptureCandidates.put(url,
-                        new java.util.LinkedHashMap<>(headers == null
-                                ? java.util.Collections.emptyMap() : headers));
+            if (!sharedBrowserCaptureMode) return;
+            java.util.Map<String, String> previous = sharedBrowserCaptureCandidates.get(cleanUrl);
+            if (previous != null) {
+                for (java.util.Map.Entry<String, String> entry : safeHeaders.entrySet()) {
+                    boolean present = false;
+                    for (String existing : previous.keySet()) {
+                        if (existing.equalsIgnoreCase(entry.getKey())) { present = true; break; }
+                    }
+                    if (!present) previous.put(entry.getKey(), entry.getValue());
+                }
+            } else {
+                // Evict the oldest observation instead of dropping the currently playing stream.
+                while (sharedBrowserCaptureCandidates.size() >= 20) {
+                    String oldest = sharedBrowserCaptureCandidates.keySet().iterator().next();
+                    sharedBrowserCaptureCandidates.remove(oldest);
+                }
+                sharedBrowserCaptureCandidates.put(cleanUrl, safeHeaders);
             }
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1400L);
+        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1100L);
     }
 
     // Confirm the server returns media bytes/playlist, not a login or checkpoint HTML page.
@@ -6300,6 +6457,7 @@ public class MainActivity extends Activity {
                 lastSharedBrowserPageUrl = pageUrl;
                 lastSharedBrowserHeaders = new java.util.LinkedHashMap<>(verifiedHeaders);
                 sharedBrowserCaptureMode = false;
+        lastSharedBrowserActiveFrameUrl = "";
                 updateBrowserMediaButton();
                 Log.i(TAG, "Verified " + ready.size() + " browser video rendition(s)");
                 showSharedBrowserCaptureOptionsDialog(ready, verifiedAudio,
@@ -6312,42 +6470,896 @@ public class MainActivity extends Activity {
     private void updateBrowserMediaButton() {
         if (browserMediaButton == null) return;
         int count = lastSharedBrowserVideoOptions == null ? 0 : lastSharedBrowserVideoOptions.size();
-        browserMediaButton.setText(count > 0 ? "♫ " + count : "♫ وسائط");
-        browserMediaButton.setContentDescription(count > 0
-                ? "الوسائط الملتقطة، عدد المسارات " + count
-                : "فتح لوحة التقاط الوسائط");
-        browserMediaButton.setAlpha(count > 0 ? 1f : 0.88f);
+        browserMediaButton.setText(isTelevisionDevice()
+                ? (count > 0 ? "♫ " + count : "♫ وسائط")
+                : (count > 0 ? "🎯 " + count : "🎯"));
+        String description = sharedBrowserCaptureMode
+                ? "التقاط الوسائط نشط؛ شغّل الفيديو داخل الصفحة"
+                : (count > 0 ? "تم التقاط " + count + " مسار فيديو؛ افتح لوحة الالتقاط"
+                        : "فتح لوحة التقاط الوسائط وبدء التقاط فيديو من الصفحة");
+        browserMediaButton.setContentDescription(description);
+        browserMediaButton.setAlpha(sharedBrowserCaptureMode ? 1f : (count > 0 ? 1f : 0.9f));
+        applyBrowserCaptureButtonBackground(browserMediaButton.isFocused());
+    }
+
+    private void applyBrowserCaptureButtonBackground(boolean focused) {
+        if (browserMediaButton == null) return;
+        int fill = sharedBrowserCaptureMode ? Color.rgb(230, 81, 0)
+                : (lastSharedBrowserVideoOptions != null && !lastSharedBrowserVideoOptions.isEmpty()
+                    ? Color.rgb(183, 28, 28) : Color.rgb(211, 47, 47));
+        android.graphics.drawable.GradientDrawable background =
+                new android.graphics.drawable.GradientDrawable();
+        background.setColor(fill);
+        background.setCornerRadius(dp(8));
+        background.setStroke(dp(1), focused ? Color.rgb(0, 176, 255) : fill);
+        browserMediaButton.setBackground(background);
+        browserMediaButton.setTextColor(Color.WHITE);
+        browserMediaButton.setElevation(focused ? dp(3) : 0);
     }
 
     private void showBrowserCapturePanel() {
-        if (lastSharedBrowserVideoOptions != null && !lastSharedBrowserVideoOptions.isEmpty()) {
-            showSharedBrowserCaptureOptionsDialog(lastSharedBrowserVideoOptions,
-                    lastSharedBrowserAudioUrl, lastSharedBrowserTitle,
-                    lastSharedBrowserHeaders, lastSharedBrowserPageUrl);
+        if (isFinishing() || isDestroyed()) return;
+        final java.util.List<YoutubeDirectExtractor.QualityOption> captured =
+                lastSharedBrowserVideoOptions == null
+                        ? new java.util.ArrayList<>()
+                        : new java.util.ArrayList<>(lastSharedBrowserVideoOptions);
+        final boolean hasMedia = !captured.isEmpty();
+        final String capturePageUrl = getBrowserCapturePageUrl();
+        final String capturedMediaUrl = hasMedia ? captured.get(0).videoUrl : "";
+        final String captureTitle = lastSharedBrowserTitle == null
+                || lastSharedBrowserTitle.trim().isEmpty() ? "صفحة المتصفح الحالية"
+                : lastSharedBrowserTitle.trim();
+
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(16), dp(10), dp(16), dp(8));
+
+        TextView status = new TextView(this);
+        status.setText(hasMedia
+                ? "✓ تم التقاط " + captured.size() + " مسار فيديو صالح"
+                    + (lastSharedBrowserAudioUrl == null ? " • الصوت قد يكون مضمّناً" : " • تم العثور على مسار صوت منفصل")
+                : (sharedBrowserCaptureMode
+                    ? "◌ الالتقاط نشط — شغّل الفيديو داخل الصفحة"
+                    : "لم يتم التقاط مسار فيديو بعد"));
+        status.setTextColor(hasMedia ? Color.rgb(120, 220, 170) : Color.WHITE);
+        status.setTextSize(15);
+        status.setGravity(Gravity.RIGHT);
+        status.setPadding(dp(6), dp(4), dp(6), dp(10));
+        content.addView(status);
+
+        TextView page = new TextView(this);
+        page.setText("الصفحة: " + captureTitle + "\n" + compactBrowserCaptureUrl(capturePageUrl));
+        page.setTextColor(Color.rgb(170, 195, 225));
+        page.setTextSize(12);
+        page.setMaxLines(3);
+        page.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        page.setTextDirection(View.TEXT_DIRECTION_LTR);
+        page.setPadding(dp(6), dp(4), dp(6), dp(12));
+        content.addView(page);
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("🎯 لوحة التقاط الوسائط")
+                .setView(content)
+                .setNegativeButton("إغلاق", null)
+                .create();
+
+        java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        java.util.ArrayList<Runnable> actions = new java.util.ArrayList<>();
+        if (hasMedia) {
+            labels.add("▶  عرض خيارات التشغيل والتحميل");
+            actions.add(() -> showSharedBrowserCaptureOptionsDialog(captured,
+                    lastSharedBrowserAudioUrl, captureTitle,
+                    lastSharedBrowserHeaders, capturePageUrl));
+            labels.add("نسخ رابط الفيديو الملتقط");
+            actions.add(() -> copyBrowserCaptureText("رابط الفيديو", capturedMediaUrl));
+            labels.add("مشاركة رابط الفيديو الملتقط");
+            actions.add(() -> shareBrowserCaptureText("رابط الفيديو", capturedMediaUrl));
+        }
+        labels.add("نسخ رابط الصفحة الحالية");
+        actions.add(() -> copyBrowserCaptureText("رابط الصفحة", capturePageUrl));
+        labels.add("مشاركة رابط الصفحة الحالية");
+        actions.add(() -> shareBrowserCaptureText("رابط الصفحة", capturePageUrl));
+        labels.add(sharedBrowserCaptureMode ? "إعادة بدء الالتقاط من الصفر" : "بدء التقاط مسارات الفيديو");
+        actions.add(() -> startBrowserCaptureFromCurrentPage());
+        if (sharedBrowserCaptureMode) {
+            labels.add("إيقاف الالتقاط مؤقتاً");
+            actions.add(() -> stopBrowserCapture());
+        }
+        if (fallbackWebView != null && isHttpUrl(fallbackWebView.getUrl())) {
+            labels.add("إعادة تحميل الصفحة لبدء مشغل الفيديو");
+            actions.add(() -> {
+                String current = fallbackWebView.getUrl();
+                applyBrowserUserAgentForUrl(fallbackWebView, current);
+                fallbackWebView.reload();
+                Toast.makeText(this, "تم تحديث الصفحة؛ شغّل الفيديو لالتقاطه", Toast.LENGTH_LONG).show();
+            });
+        }
+        if (hasMedia || sharedBrowserCaptureMode) {
+            labels.add("مسح نتائج الالتقاط");
+            actions.add(() -> clearBrowserCaptureResults());
+        }
+
+        for (int i = 0; i < labels.size(); i++) {
+            final int index = i;
+            TextView action = new TextView(this);
+            action.setText(labels.get(i));
+            action.setTextColor(Color.WHITE);
+            action.setTextSize(14);
+            action.setGravity(Gravity.CENTER);
+            action.setMinHeight(dp(48));
+            action.setPadding(dp(12), dp(10), dp(12), dp(10));
+            action.setFocusable(true);
+            action.setClickable(true);
+            android.graphics.drawable.GradientDrawable background =
+                    new android.graphics.drawable.GradientDrawable();
+            background.setColor(Color.rgb(20, 43, 69));
+            background.setCornerRadius(dp(12));
+            background.setStroke(dp(1), Color.rgb(65, 91, 118));
+            action.setBackground(background);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            params.bottomMargin = dp(7);
+            content.addView(action, params);
+            action.setOnClickListener(v -> {
+                if (!dialog.isShowing()) return;
+                dialog.dismiss();
+                actions.get(index).run();
+            });
+        }
+        dialog.setOnShowListener(ignored -> {
+            if (dialog.getWindow() != null) {
+                dialog.getWindow().setBackgroundDrawable(
+                        new android.graphics.drawable.ColorDrawable(Color.rgb(10, 24, 44)));
+                dialog.getWindow().setLayout(
+                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(560)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            if (content.getChildCount() > 2) content.getChildAt(2).requestFocus();
+        });
+        dialog.show();
+    }
+
+    private String getBrowserCapturePageUrl() {
+        String value = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        if (value == null || !isHttpUrl(value)) value = lastSharedBrowserPageUrl;
+        return value != null && isHttpUrl(value) ? value : "";
+    }
+
+    private String compactBrowserCaptureUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return "لا يوجد رابط صفحة متاح";
+        String clean = value.trim();
+        if (!isHttpUrl(clean)) return "رابط الصفحة غير متاح";
+        return clean.length() > 180 ? clean.substring(0, 90) + "…" + clean.substring(clean.length() - 70) : clean;
+    }
+
+    private void copyBrowserCaptureText(String label, String value) {
+        if (value == null || value.trim().isEmpty()) {
+            Toast.makeText(this, "لا يوجد رابط صالح لنسخه", Toast.LENGTH_SHORT).show();
             return;
         }
-        newReceiverDialogBuilder()
-                .setTitle("التقاط الوسائط")
-                .setMessage(sharedBrowserCaptureMode
-                        ? "الالتقاط نشط. شغّل الفيديو داخل الصفحة وانتظر ظهور مساراته، ثم افتح هذه اللوحة مرة أخرى."
-                        : "لم تُلتقط مسارات فيديو صالحة بعد. يمكنك تفعيل الالتقاط ثم تشغيل الفيديو داخل الصفحة.")
-                .setPositiveButton("إعادة الالتقاط", (dialog, which) -> {
-                    sharedBrowserCaptureMode = true;
-                    fallbackStreamCaptured = false;
-                    lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
-                    lastSharedBrowserAudioUrl = null;
-                    synchronized (sharedBrowserCaptureLock) {
-                        sharedBrowserCaptureCandidates.clear();
+        try {
+            android.content.ClipboardManager clipboard =
+                    (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, value));
+            Toast.makeText(this, "تم نسخ " + label, Toast.LENGTH_SHORT).show();
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to copy browser capture text", error);
+            Toast.makeText(this, "تعذر نسخ الرابط", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void shareBrowserCaptureText(String label, String value) {
+        if (value == null || value.trim().isEmpty()) {
+            Toast.makeText(this, "لا يوجد رابط صالح لمشاركته", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_TEXT, value);
+            startActivity(Intent.createChooser(send, "مشاركة " + label));
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to share browser capture text", error);
+            Toast.makeText(this, "تعذرت مشاركة الرابط", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+
+    private boolean isReceiverBrowserCaptureOwner(WebView owner) {
+        return owner != null && (owner == fallbackWebView
+                || owner == pendingPopupWebView || owner == activePopupWebView);
+    }
+
+    private final class ReceiverBrowserCaptureBridge {
+        private final WebView owner;
+        ReceiverBrowserCaptureBridge(WebView owner) { this.owner = owner; }
+
+        @android.webkit.JavascriptInterface
+        public void onMetaFound(String title, String posterUrl) {
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode) return;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onActiveVideoChanged(String key, String title, String posterUrl) {
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
+                    || key == null || key.isEmpty() || key.length() > 512) return;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            lastSharedBrowserAudioUrl = null;
+            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onTikTokPageChanged(String pageUrl, String title, String posterUrl) {
+            if (owner != fallbackWebView || !isTikTokBrowserPage(pageUrl)) return;
+            handleBrowserSpaRouteChange(pageUrl, title);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onYouTubePageChanged(String pageUrl) {
+            if (owner != fallbackWebView || !isYouTubeUrl(pageUrl)) return;
+            handleBrowserSpaRouteChange(pageUrl, "");
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onXPageChanged(String pageUrl, String title) {
+            if (owner != fallbackWebView || !isXBrowserPage(pageUrl)) return;
+            handleBrowserSpaRouteChange(pageUrl, title);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onActivePlayerFrameChanged(String frameUrl, String title, String posterUrl) {
+            String ownerPageUrl = owner == null ? "" : owner.getUrl();
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
+                    || !(isDramaLiveBrowserPage(ownerPageUrl)
+                        || isDramaLiveBrowserPage(fallbackPageUrl))
+                    || !isHttpUrl(frameUrl) || frameUrl.trim().length() > 4096) return;
+            String cleanFrame = frameUrl.trim();
+            try {
+                Uri parsed = Uri.parse(cleanFrame);
+                if (parsed.getHost() == null || parsed.getHost().trim().isEmpty()) return;
+                cleanFrame = parsed.buildUpon().fragment(null).build().toString();
+            } catch (Exception ignored) { return; }
+            if (cleanFrame.equals(lastSharedBrowserActiveFrameUrl)) return;
+            lastSharedBrowserActiveFrameUrl = cleanFrame;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            lastSharedBrowserAudioUrl = null;
+            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onCapturedVideoTrack(String url, String title, String posterUrl) {
+            acceptCapturedBrowserTrack(url, title, false);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onCapturedCandidateTrack(String url, String title, String posterUrl) {
+            acceptCapturedBrowserTrack(url, title, false);
+        }
+
+        @android.webkit.JavascriptInterface
+        public void onCapturedAudioTrack(String url, String title, String posterUrl) {
+            acceptCapturedBrowserTrack(url, title, true);
+        }
+
+        private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
+            if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
+                    || !isHttpUrl(url) || url.trim().length() > 4096) return;
+            String cleanUrl = url.trim();
+            boolean classifiedAudio = isBrowserCaptureAudioCandidate(cleanUrl);
+            boolean classifiedVideo = isBrowserCaptureVideoCandidate(cleanUrl);
+            if (audio && !classifiedAudio && classifiedVideo) return;
+            if (!audio && !classifiedVideo && classifiedAudio) return;
+            if (!classifiedAudio && !classifiedVideo) return;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+            java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+            try {
+                String ua = owner.getSettings().getUserAgentString();
+                if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
+            } catch (Exception ignored) { }
+            String ownerPageUrl = owner == null ? "" : owner.getUrl();
+            String page = (isDramaLiveBrowserPage(ownerPageUrl)
+                    || isDramaLiveBrowserPage(fallbackPageUrl))
+                    && isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                    ? lastSharedBrowserActiveFrameUrl
+                    : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl);
+            if (page != null && isHttpUrl(page)) {
+                headers.put("Referer", page);
+                try {
+                    Uri pageUri = Uri.parse(page);
+                    String scheme = pageUri.getScheme(), host = pageUri.getHost();
+                    if (scheme != null && host != null) headers.put("Origin", scheme + "://" + host
+                            + (pageUri.getPort() < 0 ? "" : ":" + pageUri.getPort()));
+                } catch (Exception ignored) { }
+            }
+            try {
+                String cookie = android.webkit.CookieManager.getInstance().getCookie(cleanUrl);
+                if ((cookie == null || cookie.isEmpty()) && page != null) {
+                    cookie = android.webkit.CookieManager.getInstance().getCookie(page);
+                }
+                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192) {
+                    headers.put("Cookie", cookie);
+                }
+            } catch (Exception ignored) { }
+            if (classifiedAudio) lastSharedBrowserAudioUrl = cleanUrl;
+            queueSharedBrowserMediaCandidate(cleanUrl, headers);
+        }
+    }
+
+    // Match Cast browser behavior: skip only a visible, enabled native YouTube ad-skip control.
+    // This deliberately does not seek, mute, or change playback speed of the actual video.
+    private void injectReceiverYouTubeAdSkip(WebView view) {
+        if (view == null) return;
+        String js = "(function(){try{"
+                + "var h=(location.hostname||'').toLowerCase();"
+                + "if(!/(^|\\.)youtube\\.com$/.test(h)&&h!=='youtu.be'&&!/(^|\\.)youtube-nocookie\\.com$/.test(h))return;"
+                + "if(window.__aboReceiverYtSkipV1)return;window.__aboReceiverYtSkipV1=true;"
+                + "function visible(e){try{var s=getComputedStyle(e);return !!e.getClientRects().length&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>.05;}catch(x){return false;}}"
+                + "function scan(){try{var q='.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-skip-button-container button,.videoAdUiSkipButton,.ytm-skip-ad-button,.ytm-ad-skip-button';"
+                + "var a=document.querySelectorAll(q+',button[aria-label],[role=button][aria-label]');"
+                + "for(var i=0;i<a.length;i++){var b=a[i];if(!b||b.disabled||b.getAttribute('aria-disabled')==='true'||!visible(b))continue;"
+                + "var c=String(b.className||''),t=(b.getAttribute('aria-label')||'')+' '+(b.innerText||b.textContent||'');"
+                + "if(!/ytp-ad-skip-button|ytp-skip-ad-button|videoAdUiSkipButton|ytm-skip-ad-button|ytm-ad-skip-button/i.test(c)"
+                + "&&!/skip\\s*(?:ad|ads)|تخطي\\s*(?:الإعلان|الإعلانات)/i.test(t))continue;"
+                + "var target=b.matches('button')?b:(b.querySelector('button')||b);if(target&&!target.disabled)target.click();break;}"
+                + "}catch(x){}}"
+                + "scan();window.__aboReceiverYtSkipTimer=setInterval(scan,450);"
+                + "if(document.documentElement&&window.MutationObserver){window.__aboReceiverYtSkipObserver=new MutationObserver(scan);"
+                + "window.__aboReceiverYtSkipObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-label','disabled']});}"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
+    // TikTok LIVE often creates its player after the initial page load. Retry safely
+    // for a bounded period, matching the dedicated Cast browser's autoplay behavior.
+    private void injectReceiverTikTokLiveAutoplay(WebView view) {
+        if (view == null) return;
+        String js = "(function(){try{"
+                + "var h=(location.hostname||'').toLowerCase(),p=(location.pathname||'').toLowerCase();"
+                + "if(!(h==='tiktok.com'||h.endsWith('.tiktok.com'))||!/\\/live(?:\\/|$)/.test(p))return;"
+                + "if(window.__aboReceiverTikTokLiveAutoV1)return;window.__aboReceiverTikTokLiveAutoV1=true;"
+                + "var attempts=0;function start(){try{var vs=document.querySelectorAll('video');"
+                + "for(var i=0;i<vs.length;i++){var v=vs[i];try{v.autoplay=true;v.muted=true;v.playsInline=true;"
+                + "v.setAttribute('playsinline','');v.setAttribute('webkit-playsinline','');"
+                + "if(v.paused&&!v.ended&&v.readyState>=1){var r=v.play();if(r&&r.catch)r.catch(function(){});}}catch(e){}}"
+                + "var bs=document.querySelectorAll('[data-e2e*=\\\"play\\\"],button[aria-label],[role=button][aria-label]');"
+                + "for(var j=0;j<bs.length;j++){var b=bs[j],t=((b.getAttribute('aria-label')||'')+' '+(b.innerText||b.textContent||'')).trim();"
+                + "if(/^(play|play video|تشغيل|استئناف)(\\s|$)/i.test(t)&&!b.disabled){try{b.click();}catch(e){}break;}}"
+                + "}catch(e){}}start();window.__aboReceiverTikTokLiveTimer=setInterval(function(){start();if(++attempts>=120){clearInterval(window.__aboReceiverTikTokLiveTimer);}},500);"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
+    // Conservative ad-host list mirrored from the Cast browser. Player CDNs and analytics
+    // used for player initialization are intentionally not included.
+    private final java.util.List<String> receiverBrowserAdDomains = java.util.Arrays.asList(
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adservice.google.com", "pagead2.googlesyndication.com",
+            "adcolony.com", "criteo.com", "adnxs.com", "outbrain.com",
+            "taboola.com", "popads.net", "popcash.net", "propellerads.com",
+            "adsterra.com", "exoclick.com", "smartadserver.com",
+            "zedo.com", "adroll.com", "pubmatic.com", "rubiconproject.com",
+            "trafficjunky.net", "juicyads.com", "hilltopads.net",
+            "onclickads.net", "ero-advertising.com"
+    );
+
+    private boolean isReceiverYouTubePage(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        try {
+            android.net.Uri uri = android.net.Uri.parse(value);
+            String scheme = uri.getScheme();
+            String host = uri.getHost();
+            if (host == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) return false;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            return host.equals("youtube.com") || host.endsWith(".youtube.com")
+                    || host.equals("youtu.be") || host.equals("youtube-nocookie.com")
+                    || host.endsWith(".youtube-nocookie.com");
+        } catch (Exception ignored) { return false; }
+    }
+
+    private boolean isReceiverBrowserAdUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("/ddm/trackimp/") || lower.contains("/ddm/trackclk/")
+                || lower.contains("/pagead/") || lower.contains("/gampad/ads")) return true;
+        try {
+            String host = android.net.Uri.parse(value).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            if (host.startsWith("www.")) host = host.substring(4);
+            for (String domain : receiverBrowserAdDomains) {
+                if (host.equals(domain) || host.endsWith("." + domain)) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    // Port of Cast's conservative popup/overlay guard. YouTube is deliberately
+    // excluded because its own player DOM contains similarly named ad controls.
+    private void injectReceiverPopupAndOverlayBlocker(WebView view) {
+        if (view == null) return;
+        String pageUrl = view.getUrl();
+        if (isYouTubeUrl(pageUrl)) return;
+        String js = "(function(){try{"
+                + "if(window.__aboReceiverPopupGuardV1)return;window.__aboReceiverPopupGuardV1=true;"
+                + "var adHosts=" + new org.json.JSONArray(receiverBrowserAdDomains).toString() + ";"
+                + "function isAd(u){try{var h=new URL(u,location.href).hostname.toLowerCase().replace(/^www\\./,'');"
+                + "for(var i=0;i<adHosts.length;i++)if(h===adHosts[i]||h.endsWith('.'+adHosts[i]))return true;"
+                + "return /(^|[.-])(popunder|popads|popcash|onclickads|trafficjunky)([.-]|$)/i.test(h);"
+                + "}catch(e){return false;}}"
+                + "var nativeOpen=window.open;window.open=function(u,n,f){if(!u||isAd(String(u)))return null;"
+                + "try{var d=new URL(String(u),location.href);if(d.protocol==='http:'||d.protocol==='https:'){location.href=d.href;return window;}}catch(e){}return null;};"
+                + "document.addEventListener('click',function(e){if(e.defaultPrevented||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;"
+                + "var a=e.target&&e.target.closest?e.target.closest('a[target],a[download]'):null;if(!a)return;"
+                + "if(a.hasAttribute('download'))return;var target=(a.getAttribute('target')||'').toLowerCase();if(target&&target!=='_blank')return;"
+                + "var h=a.href||a.getAttribute('href')||'';if(!/^https?:/i.test(h))return;if(isAd(h)){e.preventDefault();e.stopImmediatePropagation();return;}"
+                + "if(target==='_blank'){e.preventDefault();e.stopImmediatePropagation();location.href=h;}},true);"
+                + "document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.getAttribute||e.defaultPrevented)return;"
+                + "if((f.getAttribute('target')||'').toLowerCase()!=='_blank'||(f.method||'get').toLowerCase()!=='get')return;"
+                + "var d;try{d=new URL(f.getAttribute('action')||location.href,location.href);}catch(x){return;}"
+                + "if(d.protocol!=='http:'&&d.protocol!=='https:')return;try{new FormData(f).forEach(function(v,k){if(typeof v==='string')d.searchParams.append(k,v);});}catch(x){}"
+                + "e.preventDefault();e.stopImmediatePropagation();if(!isAd(d.href))location.href=d.href;},true);"
+                + "function clean(){try{var ns=document.querySelectorAll('iframe[src],ins.adsbygoogle,[id],[class]');for(var i=0;i<ns.length;i++){var n=ns[i];"
+                + "if(n.dataset&&n.dataset.aboAdHidden==='1')continue;var z=((n.id||'')+' '+(typeof n.className==='string'?n.className:'')).toLowerCase();"
+                + "var marked=/(^|[-_ ])(ad|ads|advert|advertisement|banner-ad|popup-ad|popunder)([-_ ]|$)/.test(z);"
+                + "var frame=n.tagName==='IFRAME'&&isAd(n.src||n.getAttribute('src')||'');var ins=n.tagName==='INS'&&/(adsbygoogle|adslot)/i.test(z);"
+                + "if((frame||ins||marked&&(n.tagName==='DIV'||n.tagName==='ASIDE'))&&n.style.display!=='none'){"
+                + "if(n.dataset)n.dataset.aboAdHidden='1';n.style.setProperty('display','none','important');}}}catch(e){}}"
+                + "var cleanQueued=false;function scheduleClean(){if(cleanQueued)return;cleanQueued=true;setTimeout(function(){cleanQueued=false;clean();},250);}"
+                + "clean();if(window.MutationObserver&&!window.__aboReceiverAdObserver){window.__aboReceiverAdObserver=new MutationObserver(scheduleClean);"
+                + "try{window.__aboReceiverAdObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src','class','id']});}catch(e){}}"
+                + "if(!window.__aboReceiverAdCleanTimer)window.__aboReceiverAdCleanTimer=setInterval(clean,5000);"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
+    private void injectReceiverBrowserCapture(WebView view) {
+        if (!isReceiverBrowserCaptureOwner(view) || !sharedBrowserCaptureMode) return;
+        String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
+                + "window.__aboReceiverCaptureV1=true;"
+                + "function area(v){try{var r=v.getBoundingClientRect();return Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left))*Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));}catch(e){return 0;}}"
+                + "function visible(v){return area(v)>Math.max(12000,innerWidth*innerHeight*.025);}"
+                + "function audio(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=audio|audio\\//i.test(u)||/\\/audio\\/|\\.(aac|m4a|mp3|opus|ogg|oga|wav|flac|amr|weba|aiff?)(?:[?#]|$)/i.test(u);}"
+                + "function video(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=video|video\\//i.test(u)||/application\\/(?:vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml)/i.test(u)||/format=(?:m3u8|mpd)/i.test(u)||\\.(m3u8|mpd|mp4|m4v|webm|flv|mov|mpeg|mpg|avi|ogv|3gp|mkv)(?:[?#]|$)/i.test(u);}"
+                + "var sent={};function send(u,t,b,k){try{if(!u||!window.AboEzzatBridge)return;u=new URL(String(u).trim(),b||location.href).href;if(!/^https?:/i.test(u)||u.length>8192||sent[u])return;"
+                + "if(/\\.(jpg|jpeg|png|webp|gif|bmp|svg|ts|m4s|js|css|woff2?)(?:[?#]|$)/i.test(u))return;"
+                + "if(k==='audio'||audio(u)){sent[u]=1;window.AboEzzatBridge.onCapturedAudioTrack(u,t||'','');}"
+                + "else if(k==='video'||video(u)){sent[u]=1;if(/\\.mp4(?:[?#]|$)/i.test(u))window.AboEzzatBridge.onCapturedCandidateTrack(u,t||'','');else window.AboEzzatBridge.onCapturedVideoTrack(u,t||'','');}}catch(e){}}"
+                + "function scan(w,seen){try{if(!w||seen.indexOf(w)!==-1)return false;seen.push(w);var d=w.document;if(!d)return false;"
+                + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v)&&!!(v.currentSrc||v.src||v.getAttribute('src'));});"
+                + "a.sort(function(x,y){return area(y)-area(x);});var found=false;if(a.length){var v=a[0],u=v.currentSrc||v.src||v.getAttribute('src')||'',t=d.title||document.title||'Video';"
+                + "if(window.AboEzzatBridge)window.AboEzzatBridge.onMetaFound(t,v.poster||'');"
+                + "var key=(w.location.href||'')+'|'+u+'|'+vs.indexOf(v),st=w.__aboReceiverState;"
+                + "if(!st||st.key!==key){st={key:key,since:(w.performance&&w.performance.now?w.performance.now():0)-1800,seen:{}};w.__aboReceiverState=st;"
+                + "if(window.AboEzzatBridge)window.AboEzzatBridge.onActiveVideoChanged(key,t,v.poster||'');}"
+                + "send(u,t,w.location.href);found=true;"
+                + "var es=w.performance&&w.performance.getEntriesByType?w.performance.getEntriesByType('resource'):[],now=w.performance&&w.performance.now?w.performance.now():0;"
+                + "for(var i=0;i<es.length;i++){var e=es[i],n=e.name||'',l=n.toLowerCase();if(st.seen[n]||e.startTime<st.since||now-e.startTime>30000||(!audio(l)&&!video(l)))continue;st.seen[n]=1;send(n,t,w.location.href);found=true;}}"
+                + "var media=d.querySelectorAll('video,audio,source');for(var mi=0;mi<media.length;mi++){try{var el=media[mi],tag=(el.tagName||'').toLowerCase(),mu=el.currentSrc||el.src||el.getAttribute('src')||'';"
+                + "if(mu){send(mu,d.title||document.title||'Media',w.location.href);found=true;}var parent=el.parentElement;if(tag==='source'&&parent){var pu=parent.currentSrc||parent.src||'';if(pu){send(pu,d.title||document.title||'Media',w.location.href);found=true;}}"
+                + "var mt=(el.getAttribute('type')||'').toLowerCase();if(mt.indexOf('audio/')===0&&mu){send(mu,d.title||document.title||'Audio',w.location.href,'audio');found=true;}"
+                + "if(mt.indexOf('video/')===0&&mu){send(mu,d.title||document.title||'Video',w.location.href,'video');found=true;}"
+                + "if(tag==='video'&&el.poster&&window.AboEzzatBridge&&el.readyState>=1)window.AboEzzatBridge.onMetaFound(d.title||document.title||'Video',el.poster);"
+                + "var attrs=['data-src','data-url','data-hls','data-video','data-stream','data-m3u8','data-file','data-source','data-manifest','data-playlist'];for(var ai=0;ai<attrs.length;ai++){var av=el.getAttribute&&el.getAttribute(attrs[ai]);if(av){send(av,d.title||document.title||'Media',w.location.href);found=true;}}"
+                + "}catch(x){}}"
+                + "var hints=d.querySelectorAll('link[rel=preload][as=video],link[rel=preload][as=audio],meta[property=og:video],meta[property=og:video:url],meta[name=twitter:player:stream],meta[property=og:video:secure_url]');"
+                + "for(var hi=0;hi<hints.length;hi++){try{var hv=hints[hi].href||hints[hi].content||'';if(hv){send(hv,d.title||document.title||'Media',w.location.href);found=true;}}catch(x){}}"
+                + "var embeds=d.querySelectorAll('video[src],audio[src],source[src]');for(var ei=0;ei<embeds.length;ei++){try{var eu=embeds[ei].src||embeds[ei].getAttribute('src')||'';if(eu&&/^https?:/i.test(eu)&&eu.length<=4096&&embeds[ei].tagName!=='IFRAME'){send(eu,d.title||document.title||'Media',w.location.href);found=true;}}catch(x){}}"
+                + "var wk=(w.location&&w.location.href)||'',rst=w.__aboReceiverResourceState;if(!rst||rst.page!==wk){rst={page:wk,seen:{},count:0};w.__aboReceiverResourceState=rst;}"
+                + "var perf=w.performance,entries=perf&&perf.getEntriesByType?perf.getEntriesByType('resource'):[],now=perf&&perf.now?perf.now():0;"
+                + "for(var ri=Math.max(0,entries.length-500);ri<entries.length;ri++){try{var re=entries[ri],ru=re.name||'',rl=ru.toLowerCase();"
+                + "if(!ru||rst.seen[ru]||!/^https?:/i.test(ru)||now-re.startTime>30000||re.startTime<0)continue;"
+                + "if(!audio(rl)&&!video(rl))continue;"
+                + "if(/\\.(?:m4s|ts|cmfv|cmfa)(?:[?#]|$)/i.test(ru))continue;"
+                + "if(/(?:analytics|telemetry|pixel|beacon|doubleclick|googlesyndication)/i.test(ru))continue;"
+                + "rst.seen[ru]=1;rst.count++;if(rst.count>350){var keys=Object.keys(rst.seen);for(var ki=0;ki<Math.min(100,keys.length);ki++)delete rst.seen[keys[ki]];rst.count=Math.max(0,rst.count-100);}"
+                + "send(ru,d.title||document.title||'Media',w.location.href);found=true;}catch(x){}}"
+                + "if(found&&window.AboEzzatBridge&&d.title)window.AboEzzatBridge.onMetaFound(d.title,'');"
+                + "var fs=d.querySelectorAll('iframe,frame');for(var k=0;k<fs.length;k++){try{if(scan(fs[k].contentWindow,seen))found=true;}catch(e){}}return found;}catch(e){return false;}}"
+                + "var dramaFrameKey='';function reportDramaLiveFrame(){try{var h=(location.hostname||'').toLowerCase();"
+                + "if(h!=='dramalive.cc'&&!h.endsWith('.dramalive.cc'))return;var f=document.activeElement;"
+                + "if(!f||!f.tagName||String(f.tagName).toLowerCase()!=='iframe'){var fs=document.querySelectorAll('iframe,frame'),best=0;for(var z=0;z<fs.length;z++){var c=fs[z],st;try{st=getComputedStyle(c);}catch(x){continue;}if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity||1)<.05)continue;var cr=c.getBoundingClientRect(),cw=Math.max(0,Math.min(innerWidth,cr.right)-Math.max(0,cr.left)),ch=Math.max(0,Math.min(innerHeight,cr.bottom)-Math.max(0,cr.top)),ca=cw*ch;if(ca>best){best=ca;f=c;}}}if(!f||!f.tagName||String(f.tagName).toLowerCase()!=='iframe')return;"
+                + "var st=getComputedStyle(f);if(st.display==='none'||st.visibility==='hidden'||Number(st.opacity||1)<.05)return;var r=f.getBoundingClientRect(),w=Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left)),hh=Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));"
+                + "if(w*hh<12000)return;var u=f.src||f.getAttribute('src')||'';if(!/^https?:/i.test(u)||u==='about:blank'||u.length>4096)return;"
+                + "var k=u.split('#')[0];if(k!==dramaFrameKey){dramaFrameKey=k;var t=document.title||'Drama Live',p='';"
+                + "var m=document.querySelector(\"meta[property='og:image'],meta[name='twitter:image']\");if(m)p=m.content||'';"
+                + "if(window.AboEzzatBridge&&window.AboEzzatBridge.onActivePlayerFrameChanged)window.AboEzzatBridge.onActivePlayerFrameChanged(u,t,p);}}catch(e){}}"
+                + "if((location.hostname||'').toLowerCase()==='dramalive.cc'||(location.hostname||'').toLowerCase().endsWith('.dramalive.cc')){"
+                + "document.addEventListener('focusin',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
+                + "document.addEventListener('pointerdown',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
+                + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);document.addEventListener('focusout',function(){setTimeout(reportDramaLiveFrame,150);},true);document.addEventListener('visibilitychange',reportDramaLiveFrame,true);setInterval(reportDramaLiveFrame,500);}"
+                + "function tick(){scan(window,[]);}['playing','play','loadedmetadata','canplay','durationchange','emptied','stalled','suspend'].forEach(function(n){document.addEventListener(n,tick,true);});"
+                + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);setTimeout(tick,1800);},true);window.addEventListener('load',tick,true);window.addEventListener('pageshow',tick,true);window.addEventListener('focus',tick,true);"
+                + "try{new MutationObserver(function(){tick();reportDramaLiveFrame();}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
+                + "tick();setInterval(tick,900);"
+                + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;"
+                + "if(!window.AboEzzatBridge)return;var h=(location.hostname||'').toLowerCase();"
+                + "if(h==='tiktok.com'||h.endsWith('.tiktok.com'))window.AboEzzatBridge.onTikTokPageChanged(u,document.title||'','');"
+                + "else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')window.AboEzzatBridge.onYouTubePageChanged(u);"
+                + "}catch(e){}}"
+                + "['pushState','replaceState'].forEach(function(k){try{var original=history[k];history[k]=function(){var result=original.apply(this,arguments);setTimeout(routeChanged,0);return result;};}catch(e){}});"
+                + "window.addEventListener('popstate',routeChanged,true);window.addEventListener('hashchange',routeChanged,true);"
+                + "window.addEventListener('pageshow',routeChanged,true);window.addEventListener('focus',routeChanged,true);"
+                + "document.addEventListener('visibilitychange',function(){if(!document.hidden)routeChanged();},true);"
+                + "document.addEventListener('DOMContentLoaded',routeChanged,true);setTimeout(routeChanged,120);setInterval(routeChanged,700);"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
+    // X's public syndication endpoint can expose the original muxed MP4 (video + audio).
+    // Prefer this source over separate silent HLS renditions when the user has enabled capture.
+    private void extractReceiverXViaSyndication(String postUrl) {
+        if (!sharedBrowserCaptureMode || !isXBrowserPage(postUrl)
+                || postUrl == null || postUrl.trim().isEmpty()) return;
+        final String cleanPostUrl = postUrl.trim();
+        final String postId;
+        try {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("/status/(\\d+)")
+                    .matcher(Uri.parse(cleanPostUrl).getPath() == null ? "" : Uri.parse(cleanPostUrl).getPath());
+            if (!matcher.find()) return;
+            postId = matcher.group(1);
+        } catch (Exception ignored) {
+            return;
+        }
+        if (receiverXSyndicationCompleted.contains(postId)
+                || !receiverXSyndicationInFlight.add(postId)) return;
+        final String token;
+        try {
+            double value = (Double.parseDouble(postId) / 1.0e15d) * Math.PI;
+            java.math.BigDecimal number = java.math.BigDecimal.valueOf(value).stripTrailingZeros();
+            java.math.BigDecimal integerPart = number.setScale(0, java.math.RoundingMode.DOWN);
+            StringBuilder encoded = new StringBuilder(integerPart.toBigInteger().toString(36));
+            java.math.BigDecimal fraction = number.subtract(integerPart).abs();
+            if (fraction.signum() != 0) {
+                encoded.append('.');
+                for (int i = 0; i < 24 && fraction.signum() != 0; i++) {
+                    fraction = fraction.multiply(java.math.BigDecimal.valueOf(36));
+                    int digit = fraction.intValue();
+                    encoded.append(Character.forDigit(digit, 36));
+                    fraction = fraction.subtract(java.math.BigDecimal.valueOf(digit));
+                }
+            }
+            token = encoded.toString().replace("0", "").replace(".", "");
+        } catch (Exception error) {
+            receiverXSyndicationInFlight.remove(postId);
+            return;
+        }
+        final String endpoint = "https://cdn.syndication.twimg.com/tweet-result?id="
+                + postId + "&token=" + Uri.encode(token);
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            String selectedUrl = "";
+            try {
+                connection = (HttpURLConnection) new URL(endpoint).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(7000);
+                connection.setReadTimeout(9000);
+                connection.setInstanceFollowRedirects(true);
+                connection.setRequestProperty("User-Agent", "Googlebot");
+                connection.setRequestProperty("Accept", "application/json,text/plain,*/*");
+                connection.setRequestProperty("Referer", "https://platform.twitter.com/");
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300) throw new java.io.IOException("X syndication HTTP " + status);
+                int declaredLength = connection.getContentLength();
+                if (declaredLength > 2 * 1024 * 1024) throw new java.io.IOException("X syndication response too large");
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        if (output.size() + read > 2 * 1024 * 1024) {
+                            throw new java.io.IOException("X syndication response exceeded limit");
+                        }
+                        output.write(buffer, 0, read);
                     }
-                    sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-                    fallbackPageUrl = lastSharedBrowserPageUrl == null || lastSharedBrowserPageUrl.isEmpty()
-                            ? (fallbackWebView == null ? "" : fallbackWebView.getUrl())
-                            : lastSharedBrowserPageUrl;
-                    updateBrowserMediaButton();
-                    Toast.makeText(this, "شغّل الفيديو الآن لالتقاط مساراته.", Toast.LENGTH_LONG).show();
-                })
-                .setNegativeButton("إغلاق", null)
-                .show();
+                }
+                org.json.JSONObject root = new org.json.JSONObject(
+                        new String(output.toByteArray(), java.nio.charset.StandardCharsets.UTF_8));
+                org.json.JSONArray lists = new org.json.JSONArray();
+                org.json.JSONArray direct = root.optJSONArray("mediaDetails");
+                if (direct != null) lists.put(direct);
+                org.json.JSONObject quoted = root.optJSONObject("quoted_tweet");
+                if (quoted != null && quoted.optJSONArray("mediaDetails") != null) {
+                    lists.put(quoted.optJSONArray("mediaDetails"));
+                }
+                long bestBitrate = Long.MIN_VALUE;
+                for (int li = 0; li < lists.length(); li++) {
+                    org.json.JSONArray media = lists.optJSONArray(li);
+                    if (media == null) continue;
+                    for (int i = 0; i < media.length(); i++) {
+                        org.json.JSONObject item = media.optJSONObject(i);
+                        org.json.JSONObject info = item == null ? null : item.optJSONObject("video_info");
+                        org.json.JSONArray variants = info == null ? null : info.optJSONArray("variants");
+                        if (variants == null) continue;
+                        for (int j = 0; j < variants.length(); j++) {
+                            org.json.JSONObject variant = variants.optJSONObject(j);
+                            if (variant == null || !"video/mp4".equalsIgnoreCase(
+                                    variant.optString("content_type", ""))) continue;
+                            String candidate = variant.optString("url", "").trim()
+                                    .replace("\\/", "/").replace("&amp;", "&");
+                            Uri mediaUri = Uri.parse(candidate);
+                            String host = mediaUri.getHost() == null ? ""
+                                    : mediaUri.getHost().toLowerCase(Locale.ROOT);
+                            if (!"https".equalsIgnoreCase(mediaUri.getScheme())
+                                    || !(host.equals("video.twimg.com") || host.endsWith(".video.twimg.com"))
+                                    || !isXVideoCdnRequest(candidate)) continue;
+                            long bitrate = variant.optLong("bitrate", 0L);
+                            if (bitrate > bestBitrate) {
+                                bestBitrate = bitrate;
+                                selectedUrl = candidate;
+                            }
+                        }
+                    }
+                }
+                if (selectedUrl.isEmpty()) throw new java.io.IOException("No muxed X MP4 variant");
+                final String muxedUrl = selectedUrl;
+                runOnUiThread(() -> {
+                    receiverXSyndicationInFlight.remove(postId);
+                    if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode
+                            || fallbackWebView == null || !isXBrowserPage(fallbackWebView.getUrl())
+                            || !postId.equals(extractXPostId(fallbackWebView.getUrl()))) return;
+                    java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+                    headers.put("User-Agent", "Googlebot");
+                    headers.put("Referer", "https://platform.twitter.com/");
+                    headers.put("Accept", "*/*");
+                    receiverXSyndicationCompleted.add(postId);
+                    queueSharedBrowserMediaCandidate(muxedUrl, headers);
+                });
+            } catch (Exception error) {
+                Log.w(TAG, "X syndication extraction failed", error);
+                receiverXSyndicationInFlight.remove(postId);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "AboAdam-X-Syndication").start();
+    }
+
+    private String extractXPostId(String pageUrl) {
+        if (!isXBrowserPage(pageUrl)) return "";
+        try {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("/status/(\\d+)")
+                    .matcher(Uri.parse(pageUrl).getPath() == null ? "" : Uri.parse(pageUrl).getPath());
+            return matcher.find() ? matcher.group(1) : "";
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private void handleBrowserSpaRouteChange(String pageUrl, String title) {
+        if (!isHttpUrl(pageUrl) || fallbackWebView == null) return;
+        final String cleanUrl = pageUrl.trim();
+        runOnUiThread(() -> {
+            // SPA navigation is shared by phone and TV browser modes.
+            if (isFinishing() || isDestroyed() || fallbackWebView == null) return;
+            String actualUrl = fallbackWebView.getUrl();
+            if (actualUrl == null || !cleanUrl.equals(actualUrl)) return;
+            if (cleanUrl.equals(fallbackPageUrl)) return;
+
+            boolean wasAutomaticLiveCapture = receiverTikTokLiveAutoCaptureMode;
+            boolean isTikTokLivePage = isTikTokLiveBrowserPage(cleanUrl);
+            // Arm automatic capture when an SPA route enters TikTok LIVE. Do not
+            // override a capture session that the user explicitly started.
+            if (!sharedBrowserCaptureMode && isTikTokLivePage) {
+                receiverTikTokLiveAutoCaptureMode = true;
+                sharedBrowserCaptureMode = true;
+            } else if (wasAutomaticLiveCapture && !isTikTokLivePage) {
+                receiverTikTokLiveAutoCaptureMode = false;
+                sharedBrowserCaptureMode = false;
+            }
+
+            fallbackPageUrl = cleanUrl;
+            // Drop every piece of route-scoped media state so an old player
+            // cannot leak its URL, headers, title, or frame into the new page.
+            lastSharedBrowserActiveFrameUrl = "";
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+            lastSharedBrowserAudioUrl = null;
+            lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+            lastSharedBrowserTitle = "";
+            if (title != null && !title.trim().isEmpty()) {
+                String cleanTitle = title.trim();
+                lastSharedBrowserTitle = cleanTitle.length() > 160
+                        ? cleanTitle.substring(0, 160) : cleanTitle;
+            }
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            fallbackStreamCaptured = false;
+
+            // Re-apply site-specific identity and synchronize phone/TV chrome.
+            applyBrowserUserAgentForUrl(fallbackWebView, cleanUrl);
+            if (browserAddress != null) {
+                browserAddress.setText(cleanUrl);
+                updateBrowserAddressChrome();
+            }
+            if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+                String previousTabUrl = browserTabUrls.get(browserTabIndex);
+                if (!cleanUrl.equals(previousTabUrl)) {
+                    browserTabUrls.set(browserTabIndex, cleanUrl);
+                    persistBrowserTabs();
+                    refreshBrowserTabStrip();
+                }
+            }
+            updateBrowserNavigationControls();
+
+            // Re-arm page-aware browser protections and media hooks after a
+            // same-document route transition, just as on a full page load.
+            injectReceiverYouTubeAdSkip(fallbackWebView);
+            injectReceiverPopupAndOverlayBlocker(fallbackWebView);
+            injectReceiverXRouteTracker(fallbackWebView);
+            if (sharedBrowserCaptureMode && isXBrowserPage(cleanUrl)) {
+                extractReceiverXViaSyndication(cleanUrl);
+            }
+            if (isTikTokLivePage) injectReceiverTikTokLiveAutoplay(fallbackWebView);
+            if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
+            updateBrowserMediaButton();
+        });
+    }
+
+    private boolean supportsReceiverFastSocialFallback(String pageUrl) {
+        if (!isHttpUrl(pageUrl)) return false;
+        try {
+            String host = Uri.parse(pageUrl).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            return host.equals("facebook.com") || host.endsWith(".facebook.com")
+                    || host.equals("fb.watch")
+                    || host.equals("instagram.com") || host.endsWith(".instagram.com")
+                    || host.equals("threads.net") || host.endsWith(".threads.net")
+                    || host.equals("threads.com") || host.endsWith(".threads.com")
+                    || host.equals("tiktok.com") || host.endsWith(".tiktok.com");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // Use the same direct social extractor as Cast as a secondary route when the
+    // browser's request scanner cannot see a cross-origin player/CDN URL.
+    private void startReceiverFastSocialBrowserFallback(final String pageUrl) {
+        if (!sharedBrowserCaptureMode || !supportsReceiverFastSocialFallback(pageUrl)) return;
+        final String pageSnapshot = pageUrl;
+        String pageCookies = android.webkit.CookieManager.getInstance().getCookie(pageSnapshot);
+        FastMediaExtractor.extractDirectMedia(pageSnapshot, pageCookies,
+                new FastMediaExtractor.ExtractorCallback() {
+            @Override public void onSuccess(String mediaUrl, String audioUrl, String platform) {
+                if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode
+                        || !pageSnapshot.equals(fallbackPageUrl)) return;
+                final String video = mediaUrl == null ? "" : mediaUrl.trim();
+                final String audio = audioUrl == null ? "" : audioUrl.trim();
+                java.util.LinkedHashMap<String, String> baseHeaders = new java.util.LinkedHashMap<>();
+                WebView current = fallbackWebView;
+                try {
+                    String ua = current == null ? "" : current.getSettings().getUserAgentString();
+                    if (ua != null && !ua.trim().isEmpty() && ua.length() <= 1024
+                            && !ua.contains("\r") && !ua.contains("\n")) {
+                        baseHeaders.put("User-Agent", ua);
+                    }
+                } catch (Exception ignored) { }
+                baseHeaders.put("Referer", pageSnapshot);
+                baseHeaders.put("Accept-Language", "ar-EG,ar;q=0.9,en-US;q=0.8");
+                try {
+                    Uri page = Uri.parse(pageSnapshot);
+                    if (page.getScheme() != null && page.getHost() != null) {
+                        String origin = page.getScheme() + "://" + page.getHost()
+                                + (page.getPort() > 0 ? ":" + page.getPort() : "");
+                        baseHeaders.put("Origin", origin);
+                    }
+                } catch (Exception ignored) { }
+                if (isSafeReceiverProbeUrl(video) && isBrowserCaptureVideoCandidate(video)) {
+                    java.util.LinkedHashMap<String, String> videoHeaders =
+                            new java.util.LinkedHashMap<>(baseHeaders);
+                    try {
+                        String cookie = android.webkit.CookieManager.getInstance().getCookie(video);
+                        if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                                && !cookie.contains("\r") && !cookie.contains("\n")) {
+                            videoHeaders.put("Cookie", cookie);
+                        }
+                    } catch (Exception ignored) { }
+                    queueSharedBrowserMediaCandidate(video, videoHeaders);
+                }
+                if (isSafeReceiverProbeUrl(audio) && isBrowserCaptureAudioCandidate(audio)) {
+                    java.util.LinkedHashMap<String, String> audioHeaders =
+                            new java.util.LinkedHashMap<>(baseHeaders);
+                    try {
+                        String cookie = android.webkit.CookieManager.getInstance().getCookie(audio);
+                        if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                                && !cookie.contains("\r") && !cookie.contains("\n")) {
+                            audioHeaders.put("Cookie", cookie);
+                        }
+                    } catch (Exception ignored) { }
+                    lastSharedBrowserAudioUrl = audio;
+                    queueSharedBrowserMediaCandidate(audio, audioHeaders);
+                }
+                if (platform != null && !platform.trim().isEmpty()) {
+                    Log.i(TAG, "Fast social browser fallback returned a candidate for "
+                            + platform.trim().substring(0, Math.min(48, platform.trim().length())));
+                }
+            }
+
+            @Override public void onError(String reason) {
+                if (!isFinishing() && !isDestroyed() && sharedBrowserCaptureMode
+                        && pageSnapshot.equals(fallbackPageUrl)) {
+                    Log.d(TAG, "Fast social browser fallback unavailable");
+                }
+            }
+        });
+    }
+
+    private void startBrowserCaptureFromCurrentPage() {
+        String current = getBrowserCapturePageUrl();
+        if (current.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة فيديو أولاً ثم ابدأ الالتقاط", Toast.LENGTH_LONG).show();
+            return;
+        }
+        sharedBrowserCaptureMode = true;
+        // A user-started session is manual and must survive leaving TikTok LIVE.
+        receiverTikTokLiveAutoCaptureMode = false;
+        fallbackStreamCaptured = false;
+        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+        lastSharedBrowserAudioUrl = null;
+        lastSharedBrowserTitle = "";
+        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+        fallbackPageUrl = current;
+        lastSharedBrowserActiveFrameUrl = "";
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        updateBrowserMediaButton();
+        if (fallbackWebView != null) {
+            injectReceiverBrowserCapture(fallbackWebView);
+            if (isXBrowserPage(current)) extractReceiverXViaSyndication(current);
+            else startReceiverFastSocialBrowserFallback(current);
+        }
+        Toast.makeText(this, "الالتقاط نشط؛ شغّل الفيديو داخل الصفحة الآن", Toast.LENGTH_LONG).show();
+    }
+
+    private void stopBrowserCapture() {
+        sharedBrowserCaptureMode = false;
+        receiverTikTokLiveAutoCaptureMode = false;
+        lastSharedBrowserActiveFrameUrl = "";
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        updateBrowserMediaButton();
+        Toast.makeText(this, "تم إيقاف التقاط الوسائط", Toast.LENGTH_SHORT).show();
+    }
+
+    private void clearBrowserCaptureResults() {
+        lastSharedBrowserActiveFrameUrl = "";
+        fallbackStreamCaptured = false;
+        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+        lastSharedBrowserAudioUrl = null;
+        lastSharedBrowserTitle = "";
+        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+        synchronized (sharedBrowserCaptureLock) {
+            sharedBrowserCaptureCandidates.clear();
+        }
+        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        updateBrowserMediaButton();
+        Toast.makeText(this, "تم مسح نتائج الالتقاط فقط", Toast.LENGTH_SHORT).show();
     }
 
     private void showSharedBrowserCaptureOptionsDialog(
@@ -6364,26 +7376,128 @@ public class MainActivity extends Activity {
                         : android.net.Uri.parse(pageUrl).getHost());
         final MediaOperationContext operation = new MediaOperationContext(pageUrl);
         operation.setExtractedMedia(firstVideo, audioUrl, sourcePlatform, title);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(16), dp(8), dp(16), dp(8));
+        scroll.addView(content, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         String sourceSummary = "تم التقاط " + videoOptions.size() + " مسار فيديو صالح";
-        sourceSummary += audioUrl == null ? " (الصوت مضمّن في الفيديو إن كان المصدر يحتوي عليه)." :
-                " ومسار صوت منفصل؛ سيتم دمجهما تلقائيًا عند تنزيل الفيديو.";
+        sourceSummary += audioUrl == null
+                ? " (الصوت مضمّن في الفيديو إذا كان المصدر يحتوي عليه)."
+                : " ومسار صوت منفصل؛ يمكن دمجه تلقائيًا عند التنزيل.";
         TextView summary = new TextView(this);
-        summary.setText(sourceSummary + "\nاختار الإجراء المطلوب:");
+        summary.setText(sourceSummary + "\nالمصدر: " + sourcePlatform
+                + "\nاختار الجودة أو الإجراء المطلوب:");
         summary.setTextColor(Color.WHITE);
-        summary.setTextSize(15);
+        summary.setTextSize(14);
         summary.setGravity(Gravity.RIGHT);
-        summary.setPadding(dp(8), dp(8), dp(8), dp(14));
+        summary.setPadding(dp(8), dp(8), dp(8), dp(12));
+        summary.setLineSpacing(dp(2), 1f);
         content.addView(summary);
 
-        AlertDialog dialog = newReceiverDialogBuilder()
-                .setTitle("تم التقاط مسارات الوسائط")
-                .setView(content)
-                .setNegativeButton("إغلاق", null)
-                .create();
+        TextView tracksHeader = new TextView(this);
+        tracksHeader.setText("المسارات المكتشفة (" + videoOptions.size() + ")");
+        tracksHeader.setTextColor(gold);
+        tracksHeader.setTextSize(14);
+        tracksHeader.setTypeface(null, android.graphics.Typeface.BOLD);
+        tracksHeader.setGravity(Gravity.RIGHT);
+        tracksHeader.setPadding(dp(8), dp(8), dp(8), dp(8));
+        content.addView(tracksHeader);
+
+        for (int i = 0; i < videoOptions.size(); i++) {
+            final YoutubeDirectExtractor.QualityOption option = videoOptions.get(i);
+            if (option == null || !isHttpUrl(option.videoUrl)) continue;
+            LinearLayout track = new LinearLayout(this);
+            track.setOrientation(LinearLayout.VERTICAL);
+            track.setPadding(dp(12), dp(10), dp(12), dp(10));
+            track.setBackground(roundedBackground(card, Color.rgb(65, 91, 118), 12));
+            track.setFocusable(true);
+            track.setContentDescription("مسار فيديو " + (i + 1) + "، " + option.quality);
+
+            TextView trackTitle = new TextView(this);
+            String displayTitle = option.quality == null || option.quality.trim().isEmpty()
+                    ? "مسار فيديو " + (i + 1) : option.quality.trim();
+            trackTitle.setText("🎬  " + displayTitle);
+            trackTitle.setTextColor(Color.WHITE);
+            trackTitle.setTextSize(14);
+            trackTitle.setTypeface(null, android.graphics.Typeface.BOLD);
+            track.addView(trackTitle);
+
+            TextView trackInfo = new TextView(this);
+            trackInfo.setText((option.title == null || option.title.trim().isEmpty()
+                    ? title : option.title) + "\n" + compactBrowserCaptureUrl(option.videoUrl));
+            trackInfo.setTextColor(Color.rgb(170, 195, 225));
+            trackInfo.setTextSize(11);
+            trackInfo.setTextDirection(View.TEXT_DIRECTION_LTR);
+            trackInfo.setGravity(Gravity.LEFT);
+            trackInfo.setMaxLines(3);
+            trackInfo.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+            trackInfo.setPadding(0, dp(5), 0, dp(8));
+            trackInfo.setOnClickListener(v -> copyBrowserCaptureText("رابط مسار الفيديو", option.videoUrl));
+            track.addView(trackInfo);
+
+            LinearLayout trackActions = new LinearLayout(this);
+            trackActions.setOrientation(LinearLayout.HORIZONTAL);
+            trackActions.setGravity(Gravity.CENTER_VERTICAL);
+            TextView playTrack = new TextView(this);
+            playTrack.setText("▶ تشغيل هذه الجودة");
+            playTrack.setTextColor(Color.WHITE);
+            playTrack.setGravity(Gravity.CENTER);
+            playTrack.setTextSize(12);
+            playTrack.setPadding(dp(8), dp(9), dp(8), dp(9));
+            playTrack.setBackground(roundedBackground(Color.rgb(28, 104, 83), Color.rgb(28, 104, 83), 8));
+            playTrack.setFocusable(true);
+            playTrack.setClickable(true);
+            LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            playParams.setMargins(0, 0, dp(5), 0);
+            trackActions.addView(playTrack, playParams);
+            playTrack.setOnClickListener(v -> queueIncomingMedia(
+                    option.videoUrl, option.audioUrl != null ? option.audioUrl : audioUrl,
+                    headers, pageUrl));
+
+            TextView copyTrack = new TextView(this);
+            copyTrack.setText("نسخ الرابط");
+            copyTrack.setTextColor(Color.WHITE);
+            copyTrack.setGravity(Gravity.CENTER);
+            copyTrack.setTextSize(12);
+            copyTrack.setPadding(dp(8), dp(9), dp(8), dp(9));
+            copyTrack.setBackground(roundedBackground(Color.rgb(38, 64, 96), Color.rgb(65, 91, 118), 8));
+            copyTrack.setFocusable(true);
+            copyTrack.setClickable(true);
+            trackActions.addView(copyTrack, new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 0.8f));
+            copyTrack.setOnClickListener(v -> copyBrowserCaptureText("رابط مسار الفيديو", option.videoUrl));
+            track.addView(trackActions);
+
+            LinearLayout.LayoutParams trackParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            trackParams.bottomMargin = dp(8);
+            content.addView(track, trackParams);
+        }
+
+        if (audioUrl != null && isHttpUrl(audioUrl)) {
+            TextView audioTrack = new TextView(this);
+            audioTrack.setText("♫  مسار صوت منفصل — اضغط لنسخ الرابط");
+            audioTrack.setTextColor(Color.rgb(255, 190, 105));
+            audioTrack.setTextSize(13);
+            audioTrack.setGravity(Gravity.CENTER);
+            audioTrack.setPadding(dp(12), dp(12), dp(12), dp(12));
+            audioTrack.setBackground(roundedBackground(Color.rgb(65, 43, 29),
+                    Color.rgb(160, 96, 45), 10));
+            audioTrack.setFocusable(true);
+            audioTrack.setClickable(true);
+            audioTrack.setOnClickListener(v -> copyBrowserCaptureText("رابط مسار الصوت", audioUrl));
+            LinearLayout.LayoutParams audioParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            audioParams.bottomMargin = dp(8);
+            content.addView(audioTrack, audioParams);
+        }
 
         Runnable[] actions = new Runnable[] {
                 () -> displaySharedDownloadQualityPicker(videoOptions, firstVideo,
@@ -6398,51 +7512,72 @@ public class MainActivity extends Activity {
                     displaySharedDownloadQualityPicker(audioOptions, firstVideo,
                             audioUrl, title, headers, true, pageUrl, sourcePlatform, operation);
                 },
-                () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl)
+                () -> queueIncomingMedia(firstVideo, audioUrl, headers, pageUrl),
+                () -> copyBrowserCaptureText("كل روابط الفيديو",
+                        buildBrowserCaptureUrlsText(videoOptions, audioUrl)),
+                () -> shareBrowserCaptureText("روابط الوسائط",
+                        buildBrowserCaptureUrlsText(videoOptions, audioUrl))
         };
         String[] labels = {
                 "⬇   تحميل الفيديو — اختيار الجودة",
                 "♫   تحميل الصوت فقط — MP3",
-                "▶   تشغيل على الريسيفر"
+                "▶   تشغيل أفضل مسار على الريسيفر",
+                "نسخ كل روابط المسارات",
+                "مشاركة روابط المسارات"
         };
         for (int i = 0; i < labels.length; i++) {
             final int actionIndex = i;
             TextView button = new TextView(this);
             button.setText(labels[i]);
             button.setTextColor(Color.WHITE);
-            button.setTextSize(16);
+            button.setTextSize(14);
             button.setGravity(Gravity.CENTER);
-            button.setPadding(dp(14), dp(14), dp(14), dp(14));
-            button.setMinHeight(dp(54));
+            button.setPadding(dp(14), dp(12), dp(14), dp(12));
+            button.setMinHeight(dp(50));
             button.setFocusable(true);
             button.setClickable(true);
-            android.graphics.drawable.GradientDrawable background =
-                    new android.graphics.drawable.GradientDrawable();
-            background.setColor(card);
-            background.setCornerRadius(dp(13));
-            background.setStroke(dp(1), i == 0 ? gold : Color.rgb(65, 91, 118));
-            button.setBackground(background);
+            button.setBackground(roundedBackground(card,
+                    i == 0 ? gold : Color.rgb(65, 91, 118), 11));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            params.bottomMargin = dp(9);
+            params.bottomMargin = dp(8);
             content.addView(button, params);
-            button.setOnClickListener(v -> {
-                if (!dialog.isShowing()) return;
-                dialog.dismiss();
-                actions[actionIndex].run();
-            });
+            button.setOnClickListener(v -> actions[actionIndex].run());
         }
+
+        AlertDialog dialog = newReceiverDialogBuilder()
+                .setTitle("تم التقاط مسارات الوسائط")
+                .setView(scroll)
+                .setNegativeButton("إغلاق", null)
+                .create();
         dialog.setOnShowListener(ignored -> {
             if (dialog.getWindow() != null) {
                 dialog.getWindow().setBackgroundDrawable(
                         new android.graphics.drawable.ColorDrawable(navy));
                 dialog.getWindow().setLayout(
-                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(560)),
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
+                        Math.min(getResources().getDisplayMetrics().widthPixels - dp(28), dp(600)),
+                        Math.min(getResources().getDisplayMetrics().heightPixels - dp(100), dp(720)));
             }
-            if (content.getChildCount() > 1) content.getChildAt(1).requestFocus();
+            if (content.getChildCount() > 2) content.getChildAt(2).requestFocus();
         });
         dialog.show();
+    }
+
+    private String buildBrowserCaptureUrlsText(
+            java.util.List<YoutubeDirectExtractor.QualityOption> options, String audioUrl) {
+        StringBuilder result = new StringBuilder();
+        if (options != null) {
+            for (int i = 0; i < options.size(); i++) {
+                YoutubeDirectExtractor.QualityOption option = options.get(i);
+                if (option == null || !isHttpUrl(option.videoUrl)) continue;
+                if (result.length() > 0) result.append("\n");
+                result.append("Video ").append(i + 1).append(" — ")
+                        .append(option.quality == null ? "source" : option.quality)
+                        .append("\n").append(option.videoUrl);
+            }
+        }
+        if (isHttpUrl(audioUrl)) result.append("\nAudio\n").append(audioUrl);
+        return result.toString();
     }
 
     // Web Video Caster can hand the receiver its local HTML proxy shell as if it
@@ -6479,7 +7614,8 @@ public class MainActivity extends Activity {
     private boolean isDirectStreamUrl(String value) {
         if (value == null || value.trim().isEmpty()) return false;
         if (isPhoneLocalMediaUrl(value)) return true;
-        if (isTikTokCdnVideoUrl(value)) return true;
+        if (isTikTokCdnVideoUrl(value) || isTikTokLiveCdnVideoUrl(value)
+                || isXVideoCdnRequest(value)) return true;
         try {
             Uri uri = Uri.parse(value.trim());
             String path = uri.getPath();
@@ -6498,7 +7634,7 @@ public class MainActivity extends Activity {
             // Social CDNs frequently return signed, extensionless video URLs. Treat
             // only recognizable video endpoints as direct streams; do not re-run
             // page extraction for a valid Facebook/Instagram/Threads/TikTok/X stream.
-            boolean knownSocialCdnVideo = host.equals("video.twimg.com")
+            boolean knownSocialCdnVideo = isXVideoCdnRequest(value)
                     || lowerPath.contains("/ext_tw_video/")
                     || lowerPath.contains("/amplify_video/")
                     || lowerPath.contains("/tweet_video/")
@@ -7945,6 +9081,7 @@ public class MainActivity extends Activity {
             browserOverlay.bringToFront();
             keepPersistentBrandBadgeOnTop();
             browserAddress.setText(initialUrl);
+            refreshBrowserTabStrip();
             browserHomePanel.setVisibility(View.GONE);
             fallbackWebView.setVisibility(View.VISIBLE);
             browserAddress.setSelection(browserAddress.getText().length());
@@ -7956,13 +9093,49 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void applyCastPhoneNavigationStyle(TextView button, String icon,
+            String description, float textSize) {
+        button.setText(icon);
+        button.setTextColor("⋮".equals(icon) ? Color.rgb(255, 213, 74) : Color.WHITE);
+        button.setTextSize(TypedValue.COMPLEX_UNIT_SP, textSize);
+        button.setGravity(Gravity.CENTER);
+        button.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+        button.setIncludeFontPadding(false);
+        button.setContentDescription(description);
+
+        android.graphics.drawable.GradientDrawable normal =
+                new android.graphics.drawable.GradientDrawable();
+        normal.setColor(Color.rgb(27, 28, 35));
+        normal.setCornerRadius(dp(13));
+        normal.setStroke(dp(1), Color.rgb(38, 40, 51));
+        button.setBackground(normal);
+        button.setFocusable(true);
+        button.setFocusableInTouchMode(true);
+        button.setClickable(true);
+        button.setOnFocusChangeListener((view, focused) -> {
+            android.graphics.drawable.GradientDrawable state =
+                    new android.graphics.drawable.GradientDrawable();
+            state.setColor(focused ? Color.rgb(38, 40, 51) : Color.rgb(27, 28, 35));
+            state.setCornerRadius(dp(13));
+            state.setStroke(dp(1), focused ? Color.rgb(0, 176, 255) : Color.rgb(38, 40, 51));
+            button.setBackground(state);
+            button.setTextColor(focused ? Color.rgb(255, 215, 0)
+                    : ("⋮".equals(icon) ? Color.rgb(255, 215, 0) : Color.WHITE));
+            button.setElevation(focused ? dp(3) : 0);
+        });
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(0, dp(40), 1f);
+        params.setMargins(dp(2), dp(2), dp(2), dp(2));
+        button.setLayoutParams(params);
+    }
+
     private void createTvBrowserChrome() {
         browserOverlay = new FrameLayout(this);
-        browserOverlay.setBackgroundColor(Color.rgb(3, 12, 32));
+        browserOverlay.setBackgroundColor(Color.rgb(8, 12, 39));
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(Color.rgb(3, 12, 32));
-        page.setPadding(dp(18), dp(10), dp(18), dp(12));
+        page.setPadding(dp(14), dp(10), dp(14), dp(10));
         browserOverlay.addView(page, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
@@ -7971,68 +9144,160 @@ public class MainActivity extends Activity {
         toolbar.setOrientation(LinearLayout.HORIZONTAL);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         // Reserve the top-left corner for the always-visible circular brand portrait.
-        toolbar.setPadding(dp(68), dp(5), 0, dp(5));
+        toolbar.setPadding(dp(64), dp(5), 0, dp(5));
         TextView back = makeBrowserButton("‹", "رجوع");
         TextView forward = makeBrowserButton("›", "تقدم");
         TextView refresh = makeBrowserButton("⟳", "تحديث");
+        browserBackButton = back;
+        browserForwardButton = forward;
+        browserReloadButton = refresh;
+        browserStopButton = makeBrowserButton("■", "إيقاف التحميل");
+        browserSecurityIndicator = makeText("🌐", 14, Color.rgb(169, 184, 213), true);
+        browserSecurityIndicator.setGravity(Gravity.CENTER);
+        browserSecurityIndicator.setContentDescription("حالة أمان الاتصال");
         TextView home = makeBrowserButton("⌂", "الرئيسية");
         TextView tabs = makeBrowserButton("▢", "علامات التبويب");
-        browserMediaButton = makeBrowserButton("♫ وسائط", "الوسائط الملتقطة");
-        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        browserMediaButton = makeBrowserButton("🎯 التقاط", "التقاط الوسائط المتاحة");
+        browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTelevisionDevice() ? 12 : 17);
+        browserMediaButton.setTextColor(Color.WHITE);
+        browserMediaButton.setGravity(Gravity.CENTER);
+        browserMediaButton.setIncludeFontPadding(false);
+        browserMediaButton.setFocusable(true);
+        browserMediaButton.setFocusableInTouchMode(true);
+        browserMediaButton.setClickable(true);
+        browserMediaButton.setMinWidth(0);
+        browserMediaButton.setMinimumWidth(0);
+        browserMediaButton.setMinimumHeight(dp(44));
+        browserMediaButton.setPadding(dp(4), 0, dp(4), 0);
+        browserMediaButton.setOnFocusChangeListener((view, focused) ->
+                applyBrowserCaptureButtonBackground(focused));
         browserMediaButton.setOnClickListener(v -> showBrowserCapturePanel());
         TextView menu = makeBrowserButton("⋮", "قائمة المتصفح");
+        browserMenuButton = menu;
         tabs.setOnClickListener(v -> showBrowserTabs());
+        tabs.setContentDescription("عرض علامات التبويب المفتوحة وإضافة تبويب جديد");
+        tabs.setOnLongClickListener(v -> { createBrowserTabFromStrip(); return true; });
         menu.setOnClickListener(v -> showBrowserMenu());
+        menu.setOnLongClickListener(v -> {
+            showBrowserDownloads();
+            return true;
+        });
+        browserMediaButton.setOnLongClickListener(v -> {
+            startBrowserCaptureFromCurrentPage();
+            return true;
+        });
 
         browserAddress = new EditText(this);
         browserAddress.setSingleLine(true);
-        browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, isTelevisionDevice() ? 17 : 13);
         browserAddress.setTextColor(Color.WHITE);
-        browserAddress.setHintTextColor(Color.rgb(165, 184, 210));
-        browserAddress.setHint("ابحث أو اكتب عنوان الموقع");
+        browserAddress.setHintTextColor(Color.rgb(169, 184, 213));
+        browserAddress.setHint(isTelevisionDevice() ? "ابحث أو اكتب عنوان الموقع" : "اكتب الرابط أو ابحث...");
+        browserAddress.setContentDescription("اكتب عنوان الموقع أو عبارة البحث ثم اضغط انتقال");
         browserAddress.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        browserAddress.setPadding(dp(14), dp(8), dp(14), dp(8));
-        browserAddress.setBackground(roundedBackground(Color.rgb(18, 31, 54),
-                Color.rgb(184, 135, 44), 16));
+                | android.text.InputType.TYPE_TEXT_VARIATION_URI
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        browserAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
+        browserAddress.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            browserAddress.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
+        browserAddress.setPadding(dp(isTelevisionDevice() ? 14 : 11), dp(8),
+                dp(isTelevisionDevice() ? 14 : 11), dp(8));
+        browserAddress.setBackground(roundedBackground(Color.rgb(13, 23, 51),
+                Color.rgb(90, 139, 255), isTelevisionDevice() ? 16 : 10));
         browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO);
+        browserAddress.setSelectAllOnFocus(true);
+        browserAddress.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_GO
+                | android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        browserAddress.setLongClickable(true);
+        browserAddress.setOnFocusChangeListener((v, focused) -> {
+            updateBrowserAddressChrome();
+            if (focused && !isTelevisionDevice()) browserAddress.setSelectAllOnFocus(true);
+            if (focused) browserAddress.setError(null);
+        });
+        browserAddress.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                if (browserAddress != null && browserAddress.getError() != null) browserAddress.setError(null);
+                updateBrowserAddressChrome();
+            }
+            @Override public void afterTextChanged(android.text.Editable text) { }
+        });
         browserAddress.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO
-                    || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
-                navigateBrowserAddress(); return true;
+            boolean enterPressed = event != null
+                    && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN;
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO || enterPressed) {
+                navigateBrowserAddress();
+                return true;
             }
             return false;
         });
         TextView mic = makeBrowserButton("🎙", "البحث بالصوت");
         TextView clear = makeBrowserButton("×", "مسح البحث");
+        browserClearAddressButton = clear;
+        clear.setVisibility(View.GONE);
+        browserSecurityIndicator.setOnClickListener(v -> showBrowserSecurityInfo());
+        browserSecurityIndicator.setFocusable(true);
+        browserStopButton.setOnClickListener(v -> {
+            if (fallbackWebView != null) fallbackWebView.stopLoading();
+            browserTabProgress = 100;
+            if (browserProgress != null) {
+                browserProgress.setProgress(100);
+                browserProgress.setContentDescription("تم إيقاف تحميل الصفحة");
+                browserProgress.setVisibility(View.GONE);
+            }
+            updateBrowserNavigationControls();
+            refreshBrowserTabStrip();
+        });
         TextView go = makeBrowserButton("OK", "بحث أو فتح");
-        back.setOnClickListener(v -> { if (fallbackWebView != null && fallbackWebView.canGoBack()) fallbackWebView.goBack(); });
-        forward.setOnClickListener(v -> { if (fallbackWebView != null && fallbackWebView.canGoForward()) fallbackWebView.goForward(); });
-        refresh.setOnClickListener(v -> { if (fallbackWebView != null) fallbackWebView.reload(); });
+        back.setOnClickListener(v -> {
+            if (fallbackWebView != null && fallbackWebView.canGoBack()) fallbackWebView.goBack();
+            else Toast.makeText(this, "مفيش صفحة سابقة", Toast.LENGTH_SHORT).show();
+        });
+        forward.setOnClickListener(v -> {
+            if (fallbackWebView != null && fallbackWebView.canGoForward()) fallbackWebView.goForward();
+            else Toast.makeText(this, "مفيش صفحة تالية", Toast.LENGTH_SHORT).show();
+        });
+        refresh.setOnClickListener(v -> {
+            if (fallbackWebView != null) fallbackWebView.reload();
+            else showBrowserStartPage();
+        });
+        refresh.setOnLongClickListener(v -> { reloadBrowserWithoutCache(); return true; });
+        back.setOnLongClickListener(v -> { showBrowserHistory(); return true; });
+        forward.setOnLongClickListener(v -> { showBrowserHistory(); return true; });
         home.setOnClickListener(v -> showBrowserStartPage());
+        home.setContentDescription("العودة إلى الصفحة الرئيسية للمتصفح");
         mic.setOnClickListener(v -> startBrowserVoiceSearch());
-        clear.setOnClickListener(v -> { browserAddress.setText(""); browserAddress.requestFocus(); });
+        clear.setOnClickListener(v -> {
+            browserAddress.setText("");
+            browserAddress.requestFocus();
+            ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+                    .showSoftInput(browserAddress, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
         go.setOnClickListener(v -> navigateBrowserAddress());
 
+        LinearLayout phoneBottomBar = null;
         if (isTelevisionDevice()) {
-            toolbar.addView(back, new LinearLayout.LayoutParams(dp(48), dp(46)));
+            toolbar.addView(back, new LinearLayout.LayoutParams(dp(46), dp(46)));
             toolbar.addView(forward, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(refresh, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(home, new LinearLayout.LayoutParams(dp(48), dp(46)));
             toolbar.addView(tabs, new LinearLayout.LayoutParams(dp(48), dp(46)));
-            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(88), dp(46)));
+            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(92), dp(46)));
             toolbar.addView(menu, new LinearLayout.LayoutParams(dp(48), dp(46)));
             LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
             addressParams.setMargins(dp(8), 0, dp(8), 0);
             toolbar.addView(browserAddress, addressParams);
             toolbar.addView(mic, new LinearLayout.LayoutParams(dp(48), dp(46)));
-            toolbar.addView(clear, new LinearLayout.LayoutParams(dp(42), dp(46)));
-            toolbar.addView(go, new LinearLayout.LayoutParams(dp(58), dp(46)));
-            TextView compactBrandIcon = makeText("📺", 19, Color.rgb(244, 198, 91), true);
+            toolbar.addView(clear, new LinearLayout.LayoutParams(dp(40), dp(46)));
+            toolbar.addView(go, new LinearLayout.LayoutParams(dp(54), dp(46)));
+            TextView compactBrandIcon = makeText("📺", 19, Color.rgb(120, 166, 255), true);
             compactBrandIcon.setGravity(Gravity.CENTER);
-            toolbar.addView(compactBrandIcon, new LinearLayout.LayoutParams(dp(34), dp(46)));
-            TextView compactBrand = makeText("ABO EZZAT RECEIVER", 12,
-                    Color.rgb(244, 198, 91), true);
+            toolbar.addView(compactBrandIcon, new LinearLayout.LayoutParams(dp(32), dp(46)));
+            TextView compactBrand = makeText("ABO EZZAT RECEIVER", 11,
+                    Color.rgb(120, 166, 255), true);
             compactBrand.setSingleLine(true);
             compactBrand.setLetterSpacing(0.015f);
             toolbar.addView(compactBrand, new LinearLayout.LayoutParams(dp(132), dp(46)));
@@ -8040,42 +9305,87 @@ public class MainActivity extends Activity {
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(56)));
             browserToolbarOriginalParent = page;
         } else {
-            // Phone layout: keep the address field visible and put navigation actions
-            // on a separate compact row instead of squeezing everything into one line.
-            toolbar.setPadding(0, dp(3), 0, dp(3));
-            LinearLayout addressRow = new LinearLayout(this);
-            addressRow.setOrientation(LinearLayout.HORIZONTAL);
-            addressRow.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams addressParams = new LinearLayout.LayoutParams(0, dp(46), 1f);
-            addressParams.setMargins(0, 0, dp(6), 0);
-            addressRow.addView(browserAddress, addressParams);
-            addressRow.addView(mic, new LinearLayout.LayoutParams(dp(42), dp(46)));
-            addressRow.addView(go, new LinearLayout.LayoutParams(dp(48), dp(46)));
-            page.addView(addressRow, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(50)));
-
-            LinearLayout phoneActions = new LinearLayout(this);
-            phoneActions.setOrientation(LinearLayout.HORIZONTAL);
-            phoneActions.setGravity(Gravity.CENTER);
-            TextView[] actions = {back, forward, refresh, home, tabs, browserMediaButton, menu};
-            for (TextView action : actions) {
-                LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
-                actionParams.setMargins(dp(2), 0, dp(2), 0);
-                phoneActions.addView(action, actionParams);
-            }
-            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
-            actionsParams.topMargin = dp(3);
-            page.addView(phoneActions, actionsParams);
+            // Phone mode mirrors Cast's browser chrome: top row = menu, address, capture;
+            // bottom row = refresh, back, home, forward, tabs. TV keeps its own order above.
+            // Match Cast's native phone browser chrome: navy top/bottom bars,
+            // gold menu affordance, red capture key, and compact focused controls.
+            page.setPadding(0, 0, 0, 0);
+            page.setBackgroundColor(Color.rgb(8, 12, 39));
+            page.setClipToPadding(false);
+            page.setClipChildren(false);
+            toolbar.setPadding(dp(8), dp(8), dp(8), dp(8));
+            toolbar.setElevation(dp(2));
+            toolbar.setGravity(Gravity.CENTER_VERTICAL);
+            toolbar.setBackgroundColor(Color.rgb(13, 23, 51));
+            toolbar.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            menu.setText("⋮");
+            menu.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+            menu.setTextColor(Color.rgb(255, 213, 74));
+            menu.setGravity(Gravity.CENTER);
+            menu.setContentDescription("المزيد من أدوات المتصفح");
+            menu.setBackgroundColor(Color.TRANSPARENT);
+            menu.setMinWidth(0);
+            menu.setMinimumWidth(0);
+            menu.setPadding(0, 0, 0, 0);
+            browserAddress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            browserAddress.setSingleLine(true);
+            browserAddress.setHint("اكتب الرابط أو ابحث...");
+            browserAddress.setPadding(dp(15), dp(10), dp(15), dp(10));
+            browserAddress.setBackground(roundedBackground(Color.rgb(24, 36, 66),
+                    Color.rgb(24, 36, 66), 6));
+            browserMediaButton.setText("🎯");
+            browserMediaButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+            browserMediaButton.setTextColor(Color.WHITE);
+            browserMediaButton.setGravity(Gravity.CENTER);
+            browserMediaButton.setBackground(roundedBackground(Color.rgb(211, 47, 47),
+                    Color.rgb(211, 47, 47), 6));
+            browserMediaButton.setContentDescription("التقاط الوسائط من الصفحة الحالية");
+            toolbar.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            LinearLayout.LayoutParams phoneAddressParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            phoneAddressParams.setMargins(dp(5), 0, dp(5), 0);
+            toolbar.addView(browserAddress, phoneAddressParams);
+            toolbar.addView(browserMediaButton, new LinearLayout.LayoutParams(dp(46), dp(44)));
+            page.addView(toolbar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(60)));
             browserToolbarOriginalParent = page;
+
+            // Cast's five-button navigation row, in the exact refresh/back/home/forward/tabs order.
+            phoneBottomBar = new LinearLayout(this);
+            phoneBottomBar.setOrientation(LinearLayout.HORIZONTAL);
+            phoneBottomBar.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+            phoneBottomBar.setGravity(Gravity.CENTER);
+            phoneBottomBar.setPadding(dp(5), dp(5), dp(5), dp(5));
+            phoneBottomBar.setBackgroundColor(Color.rgb(13, 23, 51));
+            phoneBottomBar.setClipToPadding(false);
+            phoneBottomBar.setClipChildren(false);
+            phoneBottomBar.setElevation(dp(2));
+            phoneBottomBar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            TextView[] castOrder = {refresh, back, home, forward, tabs};
+            String[] castLabels = {"إعادة تحميل الصفحة", "رجوع للصفحة السابقة",
+                    "العودة للرئيسية", "تقدم للصفحة التالية", "عرض علامات التبويب"};
+            String[] castIcons = {"↻", "‹", "⌂", "›", "▢"};
+            for (int i = 0; i < castOrder.length; i++) {
+                TextView control = castOrder[i];
+                applyCastPhoneNavigationStyle(control, castIcons[i], castLabels[i], i == 4 ? 21 : 18);
+                control.setMinimumWidth(0);
+                control.setMinWidth(0);
+                control.setMinimumHeight(dp(40));
+                control.setSoundEffectsEnabled(true);
+                phoneBottomBar.addView(control);
+            }
+            browserTabScroll = null;
+            browserTabStrip = null;
         }
 
         browserProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         browserProgress.setMax(100);
-        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(Color.rgb(184, 135, 44)));
+        browserProgress.setProgressTintList(android.content.res.ColorStateList.valueOf(
+                isTelevisionDevice() ? Color.rgb(184, 135, 44) : Color.rgb(0, 176, 255)));
         browserProgress.setVisibility(View.GONE);
+        browserProgress.setIndeterminate(false);
+        browserProgress.setContentDescription("تقدم تحميل صفحة المتصفح");
         page.addView(browserProgress, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(3)));
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(isTelevisionDevice() ? 3 : 6)));
 
         FrameLayout body = new FrameLayout(this);
         browserBody = body;
@@ -8090,10 +9400,14 @@ public class MainActivity extends Activity {
         });
         LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f);
-        bodyParams.topMargin = dp(8);
+        bodyParams.topMargin = isTelevisionDevice() ? dp(8) : 0;
         page.addView(body, bodyParams);
+        if (phoneBottomBar != null) {
+            page.addView(phoneBottomBar, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, dp(54)));
+        }
         browserHomePanel = new FrameLayout(this);
-        browserHomePanel.setBackgroundColor(Color.rgb(5, 15, 34));
+        browserHomePanel.setBackgroundColor(Color.rgb(13, 23, 51));
         body.addView(browserHomePanel, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         buildBrowserHomePanel();
@@ -8102,6 +9416,212 @@ public class MainActivity extends Activity {
         browserOverlay.setVisibility(View.GONE);
         keepPersistentBrandBadgeOnTop();
         updateBrowserMediaButton();
+        updateBrowserAddressChrome();
+        updateBrowserNavigationControls();
+        refreshBrowserTabStrip();
+    }
+
+    private void updateBrowserNavigationControls() {
+        boolean hasPage = fallbackWebView != null && fallbackWebView.getUrl() != null;
+        boolean canBack = hasPage && fallbackWebView.canGoBack();
+        boolean canForward = hasPage && fallbackWebView.canGoForward();
+        if (browserBackButton != null) {
+            browserBackButton.setEnabled(canBack);
+            browserBackButton.setAlpha(canBack ? 1f : 0.38f);
+        }
+        if (browserForwardButton != null) {
+            browserForwardButton.setEnabled(canForward);
+            browserForwardButton.setAlpha(canForward ? 1f : 0.38f);
+        }
+        boolean loading = browserTabProgress >= 0 && browserTabProgress < 100;
+        if (browserStopButton != null) {
+            browserStopButton.setEnabled(loading);
+            browserStopButton.setAlpha(loading ? 1f : 0.38f);
+        }
+        if (browserReloadButton != null) {
+            browserReloadButton.setEnabled(hasPage);
+            browserReloadButton.setAlpha(hasPage ? 1f : 0.38f);
+            browserReloadButton.setContentDescription(hasPage ? "تحديث الصفحة الحالية" : "لا توجد صفحة لتحديثها");
+        }
+        if (browserBackButton != null) {
+            browserBackButton.setContentDescription(canBack ? "الرجوع إلى الصفحة السابقة" : "لا توجد صفحة سابقة");
+        }
+        if (browserForwardButton != null) {
+            browserForwardButton.setContentDescription(canForward ? "التقدم إلى الصفحة التالية" : "لا توجد صفحة تالية");
+        }
+    }
+
+    private void updateBrowserAddressChrome() {
+        if (browserAddress == null) return;
+        String text = browserAddress.getText() == null ? "" : browserAddress.getText().toString();
+        if (browserClearAddressButton != null) {
+            browserClearAddressButton.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+            browserClearAddressButton.setEnabled(!text.isEmpty());
+        }
+        if (browserSecurityIndicator != null) {
+            String url = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+            boolean secure = url != null && url.regionMatches(true, 0, "https://", 0, 8);
+            browserSecurityIndicator.setText(secure ? "🔒" : "🌐");
+            browserSecurityIndicator.setTextColor(secure ? Color.rgb(105, 220, 170) : Color.rgb(169, 184, 213));
+            browserSecurityIndicator.setContentDescription(secure
+                    ? "الاتصال يستخدم HTTPS" : "الاتصال غير مشفر أو لا توجد صفحة مفتوحة");
+        }
+    }
+
+    private void showBrowserSecurityInfo() {
+        String url = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        boolean secure = url != null && url.regionMatches(true, 0, "https://", 0, 8);
+        newReceiverDialogBuilder().setTitle("أمان الاتصال")
+                .setMessage(secure
+                        ? "الاتصال يستخدم HTTPS لتشفير البيانات أثناء النقل، لكنه لا يضمن أن الموقع موثوق."
+                        : "الموقع لا يستخدم HTTPS أو لا توجد صفحة مفتوحة. تجنب إدخال بيانات حساسة.")
+                .setPositiveButton("حسناً", null).show();
+    }
+
+    private String getBrowserTabChipLabel(int index) {
+        if (index < 0 || index >= browserTabUrls.size()) return "تبويب";
+        String url = browserTabUrls.get(index);
+        if (index == browserTabIndex && fallbackWebView != null) {
+            String title = fallbackWebView.getTitle();
+            if (title != null && !title.trim().isEmpty()) return title.trim();
+        }
+        try {
+            String host = Uri.parse(url).getHost();
+            if (host != null && !host.trim().isEmpty()) return host.replaceFirst("^www\\.", "");
+        } catch (Exception ignored) { }
+        return "تبويب " + (index + 1);
+    }
+
+    private void refreshBrowserTabStrip() {
+        if (browserTabStrip == null || isTelevisionDevice()) return;
+        browserTabStrip.removeAllViews();
+        for (int i = 0; i < browserTabUrls.size(); i++) {
+            final int tabIndex = i;
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setPadding(dp(10), 0, dp(5), 0);
+            chip.setBackground(roundedBackground(
+                    i == browserTabIndex ? Color.rgb(35, 76, 132) : Color.rgb(13, 23, 51),
+                    i == browserTabIndex ? Color.rgb(111, 166, 255) : Color.rgb(48, 68, 105), 18));
+            chip.setContentDescription("التبويب " + (i + 1) + (i == browserTabIndex ? " الحالي" : "")
+                    + (browserTabUrls.get(i).startsWith("https://") ? " اتصال آمن" : ""));
+            chip.setFocusable(true);
+            chip.setClickable(true);
+            chip.setActivated(i == browserTabIndex);
+            chip.setSelected(i == browserTabIndex);
+            chip.setElevation(i == browserTabIndex ? dp(3) : 0);
+            TextView title = makeText((i == browserTabIndex && browserTabProgress < 100 ? "◌ " :
+                    (browserTabUrls.get(i).startsWith("https://") ? "🔒 " : "🌐 "))
+                    + getBrowserTabChipLabel(i), 12, Color.WHITE, i == browserTabIndex);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            title.setMaxWidth(dp(142));
+            chip.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
+            if (browserTabUrls.size() > 1) {
+                TextView close = makeText("×", 17, Color.rgb(205, 218, 242), true);
+                close.setGravity(Gravity.CENTER);
+                close.setContentDescription("إغلاق التبويب " + (i + 1));
+                close.setFocusable(true);
+                close.setMinWidth(dp(32));
+                close.setBackground(roundedBackground(Color.rgb(22, 39, 67),
+                        Color.rgb(65, 88, 128), 16));
+                chip.addView(close, new LinearLayout.LayoutParams(dp(28), dp(36)));
+                close.setOnClickListener(v -> closeBrowserTabAt(tabIndex));
+            }
+            chip.setOnClickListener(v -> openBrowserTab(tabIndex));
+            chip.setOnFocusChangeListener((v, focused) -> {
+                if (focused) v.setElevation(dp(7));
+                else v.setElevation(v.isSelected() ? dp(3) : 0);
+            });
+            chip.setOnLongClickListener(v -> {
+                if (browserTabUrls.size() > 1) closeBrowserTabAt(tabIndex);
+                else Toast.makeText(this, "لا يمكن إغلاق آخر تبويب", Toast.LENGTH_SHORT).show();
+                return true;
+            });
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+            chipParams.setMargins(dp(3), 0, dp(3), 0);
+            browserTabStrip.addView(chip, chipParams);
+        }
+
+        TextView add = makeBrowserButton("＋", "فتح تبويب جديد");
+        add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
+        add.setBackground(roundedBackground(Color.rgb(18, 37, 72), Color.rgb(75, 119, 190), 18));
+        add.setEnabled(browserTabUrls.size() < MAX_BROWSER_TABS);
+        add.setAlpha(add.isEnabled() ? 1f : 0.42f);
+        add.setOnClickListener(v -> createBrowserTabFromStrip());
+        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(42), dp(38));
+        addParams.setMargins(dp(4), 0, dp(4), 0);
+        browserTabStrip.addView(add, addParams);
+
+        TextView count = makeText(browserTabUrls.size() + "/" + MAX_BROWSER_TABS, 10,
+                Color.rgb(190, 207, 235), true);
+        count.setBackground(roundedBackground(Color.rgb(12, 25, 48),
+                Color.rgb(47, 68, 105), 16));
+        count.setGravity(Gravity.CENTER);
+        count.setContentDescription("عدد علامات التبويب " + browserTabUrls.size() + " من 20");
+        browserTabStrip.addView(count, new LinearLayout.LayoutParams(dp(42), dp(38)));
+        if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+            browserTabStrip.post(() -> {
+                View selected = browserTabStrip.getChildAt(browserTabIndex);
+                if (selected != null) {
+                    if (browserTabScroll != null) {
+                        int viewportWidth = browserTabScroll.getWidth();
+                        int left = selected.getLeft();
+                        int right = selected.getRight();
+                        int target = left < browserTabScroll.getScrollX()
+                                ? left : Math.max(0, right - viewportWidth + dp(24));
+                        browserTabScroll.smoothScrollTo(Math.max(0, target), 0);
+                    }
+                }
+            });
+        }
+    }
+
+    private void createBrowserTabFromStrip() {
+        if (browserTabUrls.size() >= MAX_BROWSER_TABS) {
+            Toast.makeText(this, "وصلت للحد الأقصى: " + MAX_BROWSER_TABS + " تبويب", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        saveCurrentBrowserTabUrl();
+        String home = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                .getString("homepage", "https://www.google.com");
+        if (!isHttpUrl(home)) home = "https://www.google.com";
+        browserTabUrls.add(home);
+        browserTabIndex = browserTabUrls.size() - 1;
+        persistBrowserTabs();
+        refreshBrowserTabStrip();
+        if (browserAddress != null) browserAddress.setText(home);
+        if (fallbackWebView != null) { applyBrowserUserAgentForUrl(fallbackWebView, home); fallbackWebView.loadUrl(home); }
+        Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
+    }
+
+    private void loadSelectedBrowserTab() {
+        if (browserTabIndex < 0 || browserTabIndex >= browserTabUrls.size()) return;
+        String selectedUrl = browserTabUrls.get(browserTabIndex);
+        browserTabProgress = 0;
+        if (browserAddress != null) browserAddress.setText(selectedUrl);
+        refreshBrowserTabStrip();
+        if (fallbackWebView != null && isHttpUrl(selectedUrl)) { applyBrowserUserAgentForUrl(fallbackWebView, selectedUrl); fallbackWebView.loadUrl(selectedUrl); }
+    }
+
+    private void closeBrowserTabAt(int index) {
+        if (browserTabUrls.size() <= 1 || index < 0 || index >= browserTabUrls.size()) {
+            Toast.makeText(this, "لا يمكن إغلاق آخر تبويب", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        boolean closingCurrentTab = index == browserTabIndex;
+        saveCurrentBrowserTabUrl();
+        browserTabUrls.remove(index);
+        if (index < browserTabIndex) browserTabIndex--;
+        else if (closingCurrentTab) browserTabIndex = Math.min(index, browserTabUrls.size() - 1);
+        browserTabIndex = Math.max(0, browserTabIndex);
+        browserTabProgress = 100;
+        persistBrowserTabs();
+        refreshBrowserTabStrip();
+        if (closingCurrentTab) loadSelectedBrowserTab();
     }
 
     private void revealBrowserToolbar() {
@@ -8155,8 +9675,13 @@ public class MainActivity extends Activity {
         browserHomePanel.setVisibility(View.VISIBLE);
         browserHomePanel.bringToFront();
         browserAddress.setText("");
+        updateBrowserAddressChrome();
+        updateBrowserNavigationControls();
         browserAddress.clearFocus();
         if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+        browserTabProgress = 100;
+        if (browserReloadButton != null) browserReloadButton.setEnabled(true);
+        refreshBrowserTabStrip();
         // D-pad starts on the search field, then moves down to the social shortcuts.
         browserAddress.requestFocus();
     }
@@ -8177,9 +9702,82 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void completeBrowserFileChooser(int resultCode, Intent data) {
+        android.webkit.ValueCallback<Uri[]> callback = pendingBrowserFileChooser;
+        pendingBrowserFileChooser = null;
+        if (callback == null) return;
+
+        Uri[] results = null;
+        if (resultCode == RESULT_OK && data != null) {
+            java.util.LinkedHashMap<String, Uri> unique = new java.util.LinkedHashMap<>();
+            android.content.ClipData clip = data.getClipData();
+            if (clip != null) {
+                int count = Math.min(clip.getItemCount(), 50);
+                for (int i = 0; i < count; i++) {
+                    try {
+                        Uri item = clip.getItemAt(i) == null ? null : clip.getItemAt(i).getUri();
+                        addBrowserChooserUri(unique, item);
+                    } catch (Exception ignored) { }
+                }
+            }
+            // Some document providers populate both ClipData and the primary data URI.
+            addBrowserChooserUri(unique, data.getData());
+            if (!unique.isEmpty()) results = unique.values().toArray(new Uri[0]);
+        }
+
+        try {
+            callback.onReceiveValue(results);
+        } catch (Exception error) {
+            Log.w(TAG, "Browser file chooser callback failed", error);
+        }
+    }
+
+    private void addBrowserChooserUri(java.util.Map<String, Uri> unique, Uri uri) {
+        if (unique == null || uri == null || unique.size() >= 50) return;
+        String scheme = uri.getScheme();
+        if (scheme == null || (!"content".equalsIgnoreCase(scheme)
+                && !"file".equalsIgnoreCase(scheme))) return;
+        String key = uri.toString();
+        if (key.length() > 8192) return;
+        unique.put(key, uri);
+    }
+
+    private boolean launchBrowserFileChooser(WebChromeClient.FileChooserParams params,
+            android.webkit.ValueCallback<Uri[]> callback) {
+        if (callback == null) return false;
+        if (pendingBrowserFileChooser != null) {
+            try { pendingBrowserFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingBrowserFileChooser = null;
+        }
+        try {
+            if (params == null) throw new IllegalArgumentException("Missing chooser parameters");
+            Intent chooser = params.createIntent();
+            if (chooser == null) throw new IllegalStateException("No chooser intent");
+            chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            chooser.putExtra(Intent.EXTRA_TITLE, "اختيار ملف");
+            if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                chooser.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
+            pendingBrowserFileChooser = callback;
+            startActivityForResult(chooser, REQUEST_BROWSER_FILE_CHOOSER);
+            return true;
+        } catch (Exception error) {
+            if (pendingBrowserFileChooser == callback) pendingBrowserFileChooser = null;
+            try { callback.onReceiveValue(null); } catch (Exception ignored) { }
+            Log.w(TAG, "Unable to launch browser file chooser", error);
+            Toast.makeText(this, "تعذر فتح اختيار الملفات على هذا الجهاز",
+                    Toast.LENGTH_SHORT).show();
+            return false;
+        }
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_BROWSER_FILE_CHOOSER) {
+            completeBrowserFileChooser(resultCode, data);
+            return;
+        }
         if (requestCode == REQUEST_WELCOME_PORTRAIT || requestCode == REQUEST_BRAND_PORTRAIT) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 Uri uri = data.getData();
@@ -8328,23 +9926,16 @@ public class MainActivity extends Activity {
         tile.addView(icon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         loadBrowserFavicon(icon, domain);
         TextView label = makeText(title, 13, Color.WHITE, true);
-        label.setMaxLines(1);
-        tile.addView(label, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
+        label.setMaxLines(1); label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        label.setGravity(Gravity.CENTER);
+        tile.addView(label, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(28)));
         tile.setOnClickListener(v -> {
-            pendingBrowserUrl = "";
-            browserAddress.setText(url);
-            navigateBrowserAddress();
+            String safeUrl = normalizeBrowserBookmarkUrl(url);
+            if (safeUrl.isEmpty()) { Toast.makeText(this, "رابط الموقع المحفوظ غير صالح", Toast.LENGTH_SHORT).show(); return; }
+            pendingBrowserUrl = ""; browserAddress.setText(safeUrl); navigateBrowserAddress();
         });
-        if (!social) {
-            tile.setOnLongClickListener(v -> {
-                newReceiverDialogBuilder().setTitle(title)
-                        .setMessage("حذف الموقع من المفضلة؟")
-                        .setPositiveButton("حذف", (d, w) -> removeBrowserBookmark(url))
-                        .setNegativeButton("إلغاء", null).show();
-                return true;
-            });
-        }
+        tile.setContentDescription("المفضلة: " + title + "، اضغط للفتح واضغط مطولاً للإجراءات");
+        if (!social) tile.setOnLongClickListener(v -> { showBrowserBookmarkActions(title, url); return true; });
         LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0,
                 LinearLayout.LayoutParams.MATCH_PARENT, 1f);
         tileParams.setMargins(dp(5), dp(2), dp(5), dp(2));
@@ -8352,15 +9943,19 @@ public class MainActivity extends Activity {
     }
 
     private void loadBrowserFavicon(ImageView target, String domain) {
-        if (target == null || domain == null || domain.trim().isEmpty()) return;
-        String faviconUrl = "https://www.google.com/s2/favicons?domain=" + Uri.encode(domain) + "&sz=128";
+        if (target == null || domain == null || domain.trim().isEmpty() || isFinishing() || isDestroyed()) return;
+        String safeDomain = domain.trim().toLowerCase(Locale.ROOT);
+        if (!safeDomain.matches("[a-z0-9.-]+")) return;
+        String faviconUrl = "https://www.google.com/s2/favicons?domain=" + Uri.encode(safeDomain) + "&sz=96";
         Thread thread = new Thread(() -> {
             Bitmap bitmap = null;
             HttpURLConnection connection = null;
             try {
                 connection = (HttpURLConnection) new URL(faviconUrl).openConnection();
-                connection.setConnectTimeout(7000);
-                connection.setReadTimeout(7000);
+                connection.setConnectTimeout(4000);
+                connection.setReadTimeout(4000);
+                connection.setRequestProperty("Accept", "image/*");
+                connection.setRequestProperty("User-Agent", "AboAdamReceiver/Browser");
                 connection.setInstanceFollowRedirects(true);
                 try (java.io.InputStream input = connection.getInputStream()) {
                     bitmap = BitmapFactory.decodeStream(input);
@@ -8372,11 +9967,11 @@ public class MainActivity extends Activity {
             }
             final Bitmap image = bitmap;
             if (image != null) runOnUiThread(() -> {
-                if (target.getParent() != null) target.setImageBitmap(image);
+                if (target.getParent() != null && !isFinishing() && !isDestroyed()) target.setImageBitmap(image);
+                else if (!image.isRecycled()) image.recycle();
             });
         }, "BrowserFavicon");
-        thread.setDaemon(true);
-        thread.start();
+        thread.setDaemon(true); thread.setPriority(Thread.MIN_PRIORITY); thread.start();
     }
 
     private void showAddBrowserSiteDialog() {
@@ -8399,23 +9994,28 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
             String siteName = name.getText().toString().trim();
             String siteUrl = address.getText().toString().trim();
-            if (siteName.isEmpty()) siteName = Uri.parse(siteUrl).getHost() == null
-                    ? "موقع جديد" : Uri.parse(siteUrl).getHost();
-            if (!siteUrl.matches("(?i)^https?://.+") || !isHttpUrl(siteUrl)) {
-                address.setError("اكتب رابطًا يبدأ بـ http:// أو https://");
-                return;
-            }
+            if (siteUrl.length() > 4096) { address.setError("الرابط طويل جداً"); return; }
+            siteName = siteName.replaceAll("\\s+", " ");
+            if (siteName.isEmpty()) siteName = "موقع جديد";
+            if (siteName.length() > 80) { name.setError("الاسم يجب ألا يتجاوز 80 حرفاً"); return; }
+            siteUrl = normalizeBrowserBookmarkUrl(siteUrl);
+            if (siteUrl.isEmpty()) { address.setError("اكتب رابط http أو https صالحاً"); return; }
             org.json.JSONArray sites = getBrowserBookmarks();
+            if (sites.length() >= 100) { address.setError("وصلت للحد الأقصى وهو 100 موقع"); return; }
             for (int i = 0; i < sites.length(); i++) {
                 JSONObject existing = sites.optJSONObject(i);
-                if (existing != null && siteUrl.equalsIgnoreCase(existing.optString("url", ""))) {
+                if (existing != null && siteUrl.equals(normalizeBrowserBookmarkUrl(existing.optString("url", "")))) {
                     Toast.makeText(this, "الموقع موجود بالفعل في المفضلة", Toast.LENGTH_SHORT).show();
                     dialog.dismiss();
                     return;
                 }
             }
             JSONObject item = new JSONObject();
-            try { item.put("name", siteName); item.put("url", siteUrl); item.put("domain", Uri.parse(siteUrl).getHost()); sites.put(item); }
+            try {
+                item.put("name", siteName); item.put("url", siteUrl);
+                item.put("domain", Uri.parse(siteUrl).getHost().toLowerCase(Locale.ROOT));
+                item.put("saved_at", System.currentTimeMillis()); item.put("source", "manual"); sites.put(0, item);
+            }
             catch (Exception ignored) { }
             getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                     .putString("browser_bookmarks", sites.toString()).apply();
@@ -8428,15 +10028,96 @@ public class MainActivity extends Activity {
 
     private org.json.JSONArray getBrowserBookmarks() {
         try {
-            return new org.json.JSONArray(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                    .getString("browser_bookmarks", "[]"));
-        } catch (Exception e) { return new org.json.JSONArray(); }
+            String raw = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).getString("browser_bookmarks", "[]");
+            org.json.JSONArray source = new org.json.JSONArray(raw == null ? "[]" : raw);
+            org.json.JSONArray clean = new org.json.JSONArray();
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (int i = 0; i < source.length() && clean.length() < 100; i++) {
+                JSONObject item = source.optJSONObject(i); if (item == null) continue;
+                String url = normalizeBrowserBookmarkUrl(item.optString("url", ""));
+                if (url.isEmpty() || !seen.add(url)) continue;
+                JSONObject safe = new JSONObject(item.toString()); safe.put("url", url);
+                String title = item.optString("name", "").trim().replaceAll("\\s+", " ");
+                if (title.isEmpty()) title = Uri.parse(url).getHost();
+                safe.put("name", title.length() > 80 ? title.substring(0, 80) : title);
+                safe.put("domain", Uri.parse(url).getHost().toLowerCase(Locale.ROOT)); clean.put(safe);
+            }
+            return clean;
+        } catch (Exception e) { Log.w(TAG, "Invalid browser bookmark storage", e); return new org.json.JSONArray(); }
+    }
+
+    private String normalizeBrowserBookmarkUrl(String raw) {
+        if (raw == null) return "";
+        String value = raw.trim();
+        if (value.length() > 4096 || !value.matches("(?i)^https?://.+")) return "";
+        try {
+            Uri uri = Uri.parse(value); String scheme = uri.getScheme(), host = uri.getHost();
+            if (scheme == null || host == null || host.isEmpty() || uri.getUserInfo() != null) return "";
+            scheme = scheme.toLowerCase(Locale.ROOT); String authority = host.toLowerCase(Locale.ROOT);
+            int port = uri.getPort();
+            if (port > 0 && !((scheme.equals("https") && port == 443) || (scheme.equals("http") && port == 80)))
+                authority += ":" + port;
+            String path = uri.getEncodedPath(); if (path == null || path.isEmpty()) path = "/";
+            return scheme + "://" + authority + path
+                    + (uri.getEncodedQuery() == null ? "" : "?" + uri.getEncodedQuery())
+                    + (uri.getEncodedFragment() == null ? "" : "#" + uri.getEncodedFragment());
+        } catch (Exception e) { return ""; }
+    }
+
+    private void showBrowserBookmarkActions(String title, String url) {
+        String[] actions = {"فتح الموقع", "تعديل الاسم", "نسخ الرابط", "حذف من المفضلة"};
+        newReceiverDialogBuilder().setTitle(title).setItems(actions, (dialog, which) -> {
+            if (which == 0) { if (browserAddress != null) { browserAddress.setText(url); navigateBrowserAddress(); } }
+            else if (which == 1) renameBrowserBookmark(title, url);
+            else if (which == 2) {
+                android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("رابط الموقع", url));
+                    Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
+                }
+            } else if (which == 3) newReceiverDialogBuilder().setTitle("حذف الموقع")
+                    .setMessage("هل تريد حذف الموقع من المفضلة؟")
+                    .setPositiveButton("حذف", (d, w) -> removeBrowserBookmark(url))
+                    .setNegativeButton("إلغاء", null).show();
+        }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void renameBrowserBookmark(String oldTitle, String url) {
+        EditText input = new EditText(this); input.setSingleLine(true); input.setText(oldTitle);
+        input.setSelection(input.length());
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("تعديل اسم الموقع").setView(input)
+                .setNegativeButton("إلغاء", null).setPositiveButton("حفظ", null).create();
+        dialog.setOnShowListener(v -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            String title = input.getText().toString().trim().replaceAll("\\s+", " ");
+            if (title.isEmpty() || title.length() > 80) { input.setError("اكتب اسماً من 1 إلى 80 حرفاً"); return; }
+            org.json.JSONArray sites = getBrowserBookmarks();
+            for (int i = 0; i < sites.length(); i++) {
+                JSONObject item = sites.optJSONObject(i);
+                if (item != null && url.equals(item.optString("url", ""))) {
+                    try { item.put("name", title); } catch (org.json.JSONException error) {
+                        Log.w(TAG, "Could not rename browser bookmark", error);
+                        input.setError("تعذر حفظ الاسم، حاول مرة أخرى"); return;
+                    }
+                    break;
+                }
+            }
+            getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("browser_bookmarks", sites.toString()).apply();
+            refreshBrowserBookmarks(); dialog.dismiss();
+            Toast.makeText(this, "تم تعديل اسم الموقع", Toast.LENGTH_SHORT).show();
+        }));
+        dialog.show();
     }
 
     private void refreshBrowserBookmarks() {
         if (browserBookmarksContainer == null) return;
         browserBookmarksContainer.removeAllViews();
         org.json.JSONArray sites = getBrowserBookmarks();
+        if (sites.length() == 0) {
+            TextView empty = makeText("لا توجد مواقع محفوظة بعد. افتح صفحة واضغط حفظ الصفحة.", 13,
+                    Color.rgb(190, 205, 225), false);
+            empty.setGravity(Gravity.CENTER); empty.setPadding(dp(12), dp(18), dp(12), dp(18));
+            browserBookmarksContainer.addView(empty, new LinearLayout.LayoutParams(-1, dp(64))); return;
+        }
         for (int start = 0; start < sites.length(); start += 3) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -8455,15 +10136,14 @@ public class MainActivity extends Activity {
     }
 
     private void removeBrowserBookmark(String url) {
-        org.json.JSONArray old = getBrowserBookmarks();
-        org.json.JSONArray updated = new org.json.JSONArray();
+        String target = normalizeBrowserBookmarkUrl(url);
+        org.json.JSONArray old = getBrowserBookmarks(), updated = new org.json.JSONArray();
         for (int i = 0; i < old.length(); i++) {
             JSONObject item = old.optJSONObject(i);
-            if (item != null && !url.equals(item.optString("url", ""))) updated.put(item);
+            if (item != null && !target.equals(normalizeBrowserBookmarkUrl(item.optString("url", "")))) updated.put(item);
         }
-        getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
-                .putString("browser_bookmarks", updated.toString()).apply();
-        refreshBrowserBookmarks();
+        getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("browser_bookmarks", updated.toString()).apply();
+        refreshBrowserBookmarks(); Toast.makeText(this, "تم حذف الموقع من المفضلة", Toast.LENGTH_SHORT).show();
     }
 
     // Browser essentials: lightweight tab sessions, history, preferences and privacy tools.
@@ -8475,7 +10155,7 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
         try {
             org.json.JSONArray saved = new org.json.JSONArray(prefs.getString("browser_tabs", "[]"));
-            for (int i = 0; i < saved.length() && browserTabUrls.size() < 20; i++) {
+            for (int i = 0; i < saved.length() && browserTabUrls.size() < MAX_BROWSER_TABS; i++) {
                 String url = saved.optString(i, "");
                 if (isHttpUrl(url) && !browserTabUrls.contains(url)) browserTabUrls.add(url);
             }
@@ -8491,7 +10171,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void saveCurrentBrowserTabUrl() {
+        if (fallbackWebView == null || browserTabIndex < 0 || browserTabIndex >= browserTabUrls.size()) return;
+        String liveUrl = fallbackWebView.getUrl();
+        if (isHttpUrl(liveUrl)) browserTabUrls.set(browserTabIndex, liveUrl);
+    }
+
     private void persistBrowserTabs() {
+        browserTabIndex = Math.max(0, Math.min(browserTabIndex, Math.max(0, browserTabUrls.size() - 1)));
         org.json.JSONArray saved = new org.json.JSONArray();
         for (String url : browserTabUrls) if (isHttpUrl(url)) saved.put(url);
         getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
@@ -8517,22 +10204,26 @@ public class MainActivity extends Activity {
                     if (which == browserTabUrls.size()) {
                         String home = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                                 .getString("homepage", "https://www.google.com");
-                        if (browserTabUrls.size() >= 20) {
+                        if (browserTabUrls.size() >= MAX_BROWSER_TABS) {
                             Toast.makeText(this, "وصلت للحد الأقصى: 20 تبويب", Toast.LENGTH_SHORT).show();
                             return;
                         }
+                        saveCurrentBrowserTabUrl();
                         browserTabUrls.add(home);
                         browserTabIndex = browserTabUrls.size() - 1;
                         persistBrowserTabs();
-                        if (fallbackWebView != null) fallbackWebView.loadUrl(home);
+                        refreshBrowserTabStrip();
+                        if (fallbackWebView != null) { applyBrowserUserAgentForUrl(fallbackWebView, home); fallbackWebView.loadUrl(home); }
                         if (browserAddress != null) browserAddress.setText(home);
                         Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
                     } else if (which == browserTabUrls.size() + 1) {
                         if (browserTabUrls.size() > 1) {
+                            saveCurrentBrowserTabUrl();
                             browserTabUrls.remove(browserTabIndex);
                             browserTabIndex = Math.min(browserTabIndex, browserTabUrls.size() - 1);
                             persistBrowserTabs();
-                            openBrowserTab(browserTabIndex);
+                            refreshBrowserTabStrip();
+                            loadSelectedBrowserTab();
                         } else {
                             Toast.makeText(this, "هذا آخر تبويب مفتوح", Toast.LENGTH_SHORT).show();
                         }
@@ -8544,89 +10235,244 @@ public class MainActivity extends Activity {
 
     private void openBrowserTab(int index) {
         if (index < 0 || index >= browserTabUrls.size()) return;
+        boolean switchingTab = index != browserTabIndex;
+        if (switchingTab) saveCurrentBrowserTabUrl();
         browserTabIndex = index;
         persistBrowserTabs();
         String url = browserTabUrls.get(index);
+        browserTabProgress = switchingTab ? 0 : browserTabProgress;
         if (browserAddress != null) browserAddress.setText(url);
-        if (fallbackWebView != null && isHttpUrl(url)) fallbackWebView.loadUrl(url);
+        refreshBrowserTabStrip();
+        if (switchingTab && fallbackWebView != null && isHttpUrl(url)) { applyBrowserUserAgentForUrl(fallbackWebView, url); fallbackWebView.loadUrl(url); }
     }
 
     private void rememberBrowserVisit(String url) {
         if (!isHttpUrl(url)) return;
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String normalized = url.trim();
+        try { normalized = Uri.parse(normalized).buildUpon().fragment(null).build().toString(); }
+        catch (Exception ignored) { }
         org.json.JSONArray old;
         try { old = new org.json.JSONArray(prefs.getString("history", "[]")); }
-        catch (Exception e) { old = new org.json.JSONArray(); }
+        catch (Exception error) { old = new org.json.JSONArray(); }
         if (old.length() > 0) {
             JSONObject first = old.optJSONObject(0);
-            if (first != null && url.equals(first.optString("url", ""))) return;
+            if (first != null && normalized.equals(first.optString("url", ""))) return;
         }
         org.json.JSONArray next = new org.json.JSONArray();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
         JSONObject item = new JSONObject();
         try {
-            item.put("url", url);
-            item.put("title", Uri.parse(url).getHost());
+            String title = fallbackWebView != null && normalized.equals(
+                    Uri.parse(fallbackWebView.getUrl() == null ? "" : fallbackWebView.getUrl())
+                            .buildUpon().fragment(null).build().toString())
+                    ? fallbackWebView.getTitle() : null;
+            if (title == null || title.trim().isEmpty()) title = Uri.parse(normalized).getHost();
+            item.put("url", normalized);
+            item.put("title", title == null ? "صفحة ويب" : title.trim());
             item.put("visited", System.currentTimeMillis());
             next.put(item);
-            for (int i = 0; i < Math.min(old.length(), 99); i++) {
+            seen.add(normalized);
+            for (int i = 0; i < old.length() && next.length() < 100; i++) {
                 JSONObject previous = old.optJSONObject(i);
-                if (previous != null) next.put(previous);
+                if (previous == null) continue;
+                String previousUrl = previous.optString("url", "").trim();
+                if (!isHttpUrl(previousUrl)) continue;
+                String key = previousUrl;
+                try { key = Uri.parse(previousUrl).buildUpon().fragment(null).build().toString(); }
+                catch (Exception ignored) { }
+                if (seen.add(key)) next.put(previous);
             }
             prefs.edit().putString("history", next.toString()).apply();
-        } catch (Exception ignored) { }
+        } catch (Exception error) {
+            Log.w(TAG, "Could not update browser history", error);
+        }
     }
 
     private void showBrowserHistory() {
-        org.json.JSONArray history;
-        try { history = new org.json.JSONArray(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                .getString("history", "[]")); }
-        catch (Exception e) { history = new org.json.JSONArray(); }
-        if (history.length() == 0) {
-            newReceiverDialogBuilder().setTitle("سجل التصفح").setMessage("السجل فارغ")
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        org.json.JSONArray saved;
+        try { saved = new org.json.JSONArray(prefs.getString("history", "[]")); }
+        catch (Exception error) { saved = new org.json.JSONArray(); }
+
+        final java.util.ArrayList<JSONObject> entries = new java.util.ArrayList<>();
+        final java.util.HashSet<String> uniqueUrls = new java.util.HashSet<>();
+        for (int i = 0; i < saved.length(); i++) {
+            JSONObject item = saved.optJSONObject(i);
+            if (item == null) continue;
+            String url = item.optString("url", "").trim();
+            if (!isHttpUrl(url)) continue;
+            String key = url;
+            try { key = Uri.parse(url).buildUpon().fragment(null).build().toString(); }
+            catch (Exception ignored) { }
+            if (uniqueUrls.add(key)) entries.add(item);
+        }
+        java.util.Collections.sort(entries, (left, right) ->
+                Long.compare(right.optLong("visited", 0L), left.optLong("visited", 0L)));
+
+        if (entries.isEmpty()) {
+            newReceiverDialogBuilder().setTitle("سجل التصفح")
+                    .setMessage("السجل فارغ. المواقع التي تزورها ستظهر هنا.")
                     .setPositiveButton("إغلاق", null).show();
             return;
         }
-        String[] labels = new String[history.length()];
-        String[] urls = new String[history.length()];
-        for (int i = 0; i < history.length(); i++) {
-            JSONObject item = history.optJSONObject(i);
-            urls[i] = item == null ? "" : item.optString("url", "");
-            labels[i] = item == null ? urls[i] : item.optString("title", urls[i]) + "\n" + urls[i];
+
+        final java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+        final java.util.ArrayList<String> titles = new java.util.ArrayList<>();
+        final java.util.HashSet<String> selected = new java.util.HashSet<>();
+        for (JSONObject item : entries) {
+            String url = item.optString("url", "");
+            String title = item.optString("title", "").trim();
+            if (title.isEmpty() || title.equals(url) || title.startsWith("http://")
+                    || title.startsWith("https://")) {
+                try {
+                    String host = Uri.parse(url).getHost();
+                    title = host == null || host.isEmpty() ? "صفحة ويب" : host;
+                } catch (Exception ignored) { title = "صفحة ويب"; }
+            }
+            urls.add(url);
+            titles.add(title);
         }
-        newReceiverDialogBuilder().setTitle("سجل التصفح")
-                .setItems(labels, (d, which) -> {
-                    if (browserAddress != null) {
-                        browserAddress.setText(urls[which]);
-                        navigateBrowserAddress();
+
+        android.widget.ListView list = new android.widget.ListView(this);
+        list.setBackgroundColor(Color.rgb(12, 22, 39));
+        list.setDivider(new android.graphics.drawable.ColorDrawable(Color.rgb(55, 75, 101)));
+        list.setDividerHeight(dp(1));
+        list.setChoiceMode(android.widget.ListView.CHOICE_MODE_MULTIPLE);
+        final boolean[] selectionMode = {false};
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(
+                this, android.R.layout.simple_list_item_2, android.R.id.text1, titles) {
+            @Override public View getView(int position, View convertView, ViewGroup parent) {
+                View row = super.getView(position, convertView, parent);
+                String url = urls.get(position);
+                boolean checked = selected.contains(url);
+                TextView titleView = row.findViewById(android.R.id.text1);
+                TextView addressView = row.findViewById(android.R.id.text2);
+                titleView.setText((checked ? "✓  " : "") + titles.get(position));
+                titleView.setTextColor(checked ? Color.rgb(100, 210, 160) : Color.WHITE);
+                titleView.setTextSize(15);
+                titleView.setSingleLine(true);
+                titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                String host;
+                try { host = Uri.parse(url).getHost(); }
+                catch (Exception ignored) { host = null; }
+                String time = formatBrowserVisitTime(entries.get(position).optLong("visited", 0L));
+                addressView.setText((host == null ? url : host) + (time.isEmpty() ? "" : " • " + time));
+                addressView.setTextColor(Color.LTGRAY);
+                addressView.setTextSize(11);
+                addressView.setSingleLine(true);
+                addressView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                row.setBackgroundColor(checked ? Color.rgb(31, 65, 70) : Color.rgb(23, 35, 54));
+                row.setPadding(dp(16), dp(9), dp(16), dp(9));
+                return row;
+            }
+        };
+        list.setAdapter(adapter);
+
+        final AlertDialog[] dialogRef = new AlertDialog[1];
+        AlertDialog dialog = newReceiverDialogBuilder().setTitle("سجل التصفح • " + urls.size())
+                .setView(list)
+                .setPositiveButton("حذف المحدد", (d, w) -> {
+                    if (selected.isEmpty()) return;
+                    org.json.JSONArray remaining = new org.json.JSONArray();
+                    for (JSONObject item : entries) {
+                        if (!selected.contains(item.optString("url", ""))) remaining.put(item);
                     }
-                }).setNeutralButton("مسح السجل", (d, w) -> {
-                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
-                            .putString("history", "[]").apply();
-                    Toast.makeText(this, "تم مسح السجل", Toast.LENGTH_SHORT).show();
-                }).setNegativeButton("إغلاق", null).show();
+                    prefs.edit().putString("history", remaining.toString()).apply();
+                    Toast.makeText(this, "تم حذف " + selected.size() + " موقع", Toast.LENGTH_SHORT).show();
+                    if (dialogRef[0] != null) dialogRef[0].dismiss();
+                    showBrowserHistory();
+                })
+                .setNeutralButton("مسح السجل", (d, w) -> newReceiverDialogBuilder()
+                        .setTitle("مسح سجل التصفح")
+                        .setMessage("هل تريد حذف سجل التصفح بالكامل؟ لن يتم حذف الكوكيز أو تسجيلات الدخول.")
+                        .setPositiveButton("مسح السجل", (confirm, which) -> {
+                            prefs.edit().putString("history", "[]").apply();
+                            Toast.makeText(this, "تم مسح سجل التصفح", Toast.LENGTH_SHORT).show();
+                            if (dialogRef[0] != null) dialogRef[0].dismiss();
+                        })
+                        .setNegativeButton("إلغاء", null).show())
+                .setNegativeButton("إغلاق", null).create();
+
+        Runnable refreshSelection = () -> {
+            adapter.notifyDataSetChanged();
+            dialog.setTitle(selectionMode[0]
+                    ? "تم تحديد " + selected.size() + " من " + urls.size()
+                    : "سجل التصفح • " + urls.size());
+            if (dialog.isShowing()) {
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(!selected.isEmpty());
+            }
+        };
+        list.setOnItemClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= urls.size()) return;
+            String url = urls.get(position);
+            if (selectionMode[0]) {
+                if (!selected.add(url)) selected.remove(url);
+                list.setItemChecked(position, selected.contains(url));
+                refreshSelection.run();
+            } else if (isHttpUrl(url)) {
+                if (browserAddress != null) {
+                    browserAddress.setText(url);
+                    navigateBrowserAddress();
+                } else if (fallbackWebView != null) {
+                    applyBrowserUserAgentForUrl(fallbackWebView, url);
+                    fallbackWebView.loadUrl(url);
+                    pendingBrowserUrl = url;
+                }
+                dialog.dismiss();
+            }
+        });
+        list.setOnItemLongClickListener((parent, view, position, id) -> {
+            if (position < 0 || position >= urls.size()) return true;
+            selectionMode[0] = true;
+            String url = urls.get(position);
+            selected.add(url);
+            list.setItemChecked(position, true);
+            refreshSelection.run();
+            Toast.makeText(this, "اختار مواقع إضافية ثم اضغط حذف المحدد", Toast.LENGTH_LONG).show();
+            return true;
+        });
+        dialogRef[0] = dialog;
+        dialog.setOnShowListener(d -> refreshSelection.run());
+        dialog.show();
+        refreshSelection.run();
+    }
+
+    private String formatBrowserVisitTime(long timestamp) {
+        if (timestamp <= 0L) return "";
+        try {
+            java.text.DateFormat date = android.text.format.DateFormat.getDateFormat(this);
+            java.text.DateFormat time = android.text.format.DateFormat.getTimeFormat(this);
+            java.util.Date visited = new java.util.Date(timestamp);
+            return date.format(visited) + " " + time.format(visited);
+        } catch (Exception ignored) {
+            return "";
+        }
     }
 
     private void saveCurrentBrowserPage() {
-        if (fallbackWebView == null || !isHttpUrl(fallbackWebView.getUrl())) {
-            Toast.makeText(this, "افتح صفحة أولًا", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String url = fallbackWebView.getUrl();
+        String rawUrl = fallbackWebView == null ? null : fallbackWebView.getUrl();
+        String url = normalizeBrowserBookmarkUrl(rawUrl);
+        if (url.isEmpty()) { Toast.makeText(this, "افتح صفحة ويب صالحة أولاً", Toast.LENGTH_SHORT).show(); return; }
         org.json.JSONArray sites = getBrowserBookmarks();
         for (int i = 0; i < sites.length(); i++) {
             JSONObject existing = sites.optJSONObject(i);
-            if (existing != null && url.equalsIgnoreCase(existing.optString("url", ""))) {
+            if (existing != null && url.equals(normalizeBrowserBookmarkUrl(existing.optString("url", "")))) {
                 Toast.makeText(this, "الصفحة محفوظة بالفعل", Toast.LENGTH_SHORT).show();
                 return;
             }
         }
+        if (sites.length() >= 100) { Toast.makeText(this, "وصلت للحد الأقصى وهو 100 موقع محفوظ", Toast.LENGTH_LONG).show(); return; }
         JSONObject item = new JSONObject();
         try {
             String title = fallbackWebView.getTitle();
-            item.put("name", title == null || title.trim().isEmpty() ? Uri.parse(url).getHost() : title);
-            item.put("url", url);
-            item.put("domain", Uri.parse(url).getHost());
-            sites.put(item);
+            title = title == null ? "" : title.trim().replaceAll("\\s+", " ");
+            if (title.isEmpty()) title = Uri.parse(url).getHost();
+            if (title.length() > 80) title = title.substring(0, 80);
+            item.put("name", title); item.put("url", url);
+            item.put("domain", Uri.parse(url).getHost().toLowerCase(Locale.ROOT));
+            item.put("saved_at", System.currentTimeMillis()); item.put("source", "browser");
+            sites.put(0, item);
             getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                     .putString("browser_bookmarks", sites.toString()).apply();
             refreshBrowserBookmarks();
@@ -8647,7 +10493,7 @@ public class MainActivity extends Activity {
         cookies.setChecked(prefs.getBoolean("cookies", true));
         android.widget.CheckBox desktop = new android.widget.CheckBox(this);
         desktop.setText("عرض نسخة سطح المكتب");
-        desktop.setChecked(prefs.getBoolean("desktop", true));
+        desktop.setChecked(prefs.getBoolean("desktop", false));
         android.widget.CheckBox ads = new android.widget.CheckBox(this);
         ads.setText("مانع الإعلانات");
         ads.setChecked(prefs.getBoolean("adblock_enabled", true));
@@ -8677,6 +10523,8 @@ public class MainActivity extends Activity {
                         manager.setAcceptCookie(cookies.isChecked());
                         if (android.os.Build.VERSION.SDK_INT >= 21)
                             manager.setAcceptThirdPartyCookies(fallbackWebView, cookies.isChecked());
+                        BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+                        applyBrowserUserAgent(fallbackWebView);
                     }
                     Toast.makeText(this, "تم حفظ الإعدادات؛ أعد تحميل الصفحة لتطبيق كل التغييرات", Toast.LENGTH_LONG).show();
                 }).show();
@@ -8846,44 +10694,806 @@ public class MainActivity extends Activity {
     }
 
     private void showBrowserMenu() {
-        // Tab management has one entry point in the toolbar; keep it out of this menu.
-        String[] options = {"🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح", "⭐ حفظ الصفحة الحالية",
-                "🕘 سجل التصفح", "⬇ تنزيلات أندرويد", "🧹 مسح بيانات التصفح"};
+        if (browserMenuButton == null) {
+            showBrowserMenuFallback();
+            return;
+        }
+        android.widget.PopupMenu popup = new android.widget.PopupMenu(this, browserMenuButton, Gravity.END);
+        String[] options = {
+                "⬇ مدير التنزيلات", "⟳ تحديث الصفحة", "🕘 سجل التصفح",
+                "⭐ المواقع المحفوظة", "⭐ حفظ الصفحة الحالية",
+                "🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح",
+                "🔗 مشاركة رابط الصفحة", "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي",
+                "⟳ تحديث بدون كاش", "■ إيقاف تحميل الصفحة",
+                "＋ تكبير الصفحة", "－ تصغير الصفحة",
+                "🖥 التبديل بين الهاتف وسطح المكتب",
+                "🧹 مسح كاش المتصفح فقط", "🗑 مسح سجل التصفح",
+                "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
+                "🧭 اختيار User-Agent للمتصفح", "🎯 لوحة التقاط الوسائط", "🎥 User-Agent مخصص لـ TikTok LIVE"
+        };
+        for (int i = 0; i < options.length; i++) popup.getMenu().add(0, i, i, options[i]);
+        popup.setOnMenuItemClickListener(item -> {
+            switch (item.getItemId()) {
+                case 0: showBrowserDownloads(); return true;
+                case 1: if (fallbackWebView != null) fallbackWebView.reload(); return true;
+                case 2: showBrowserHistory(); return true;
+                case 3: showBrowserStartPage(); refreshBrowserBookmarks(); return true;
+                case 4: saveCurrentBrowserPage(); return true;
+                case 5: showBrowserFindInPage(); return true;
+                case 6: showBrowserSettings(); return true;
+                case 7: shareCurrentBrowserPage(); return true;
+                case 8: copyCurrentBrowserPage(); return true;
+                case 9: openCurrentBrowserPageExternally(); return true;
+                case 10: reloadBrowserWithoutCache(); return true;
+                case 11:
+                    if (fallbackWebView != null) fallbackWebView.stopLoading();
+                    if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    refreshBrowserTabStrip();
+                    Toast.makeText(this, "تم إيقاف التحميل", Toast.LENGTH_SHORT).show();
+                    return true;
+                case 12: if (fallbackWebView != null) fallbackWebView.zoomIn(); return true;
+                case 13: if (fallbackWebView != null) fallbackWebView.zoomOut(); return true;
+                case 14: toggleBrowserDesktopMode(); return true;
+                case 15: clearBrowserMemoryCache(); return true;
+                case 16:
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
+                            .putString("history", "[]").apply();
+                    Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
+                    return true;
+                case 17: confirmClearAllBrowserData(); return true;
+                case 18: showBrowserUserAgentDialog(); return true;
+                case 19: showBrowserCapturePanel(); return true;
+                case 20: showTikTokLiveBrowserUserAgentDialog(); return true;
+                default: return false;
+            }
+        });
+        popup.show();
+    }
+
+    private void showBrowserMenuFallback() {
+        String[] options = {
+                "⬇ مدير التنزيلات", "⟳ تحديث الصفحة", "🕘 سجل التصفح",
+                "⭐ المواقع المحفوظة", "⭐ حفظ الصفحة الحالية",
+                "🔎 بحث داخل الصفحة", "⚙ إعدادات المتصفح",
+                "🔗 مشاركة رابط الصفحة", "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي",
+                "⟳ تحديث بدون كاش", "■ إيقاف تحميل الصفحة",
+                "＋ تكبير الصفحة", "－ تصغير الصفحة",
+                "🖥 التبديل بين الهاتف وسطح المكتب",
+                "🧹 مسح كاش المتصفح فقط", "🗑 مسح سجل التصفح",
+                "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
+                "🧭 اختيار User-Agent للمتصفح", "🎯 لوحة التقاط الوسائط", "🎥 User-Agent مخصص لـ TikTok LIVE"
+        };
         newReceiverDialogBuilder().setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
-                case 0: showBrowserFindInPage(); break;
-                case 1: showBrowserSettings(); break;
-                case 2: saveCurrentBrowserPage(); break;
-                case 3: showBrowserHistory(); break;
-                case 4: showBrowserDownloads(); break;
-                case 5:
-                    newReceiverDialogBuilder().setTitle("مسح بيانات التصفح")
-                            .setMessage("سيتم مسح السجل وذاكرة التخزين المؤقت وملفات تعريف الارتباط. قد تحتاج إلى تسجيل الدخول مرة أخرى.")
-                            .setPositiveButton("مسح", (dialog, w) -> {
-                                getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("history", "[]").apply();
-                                if (fallbackWebView != null) fallbackWebView.clearCache(true);
-                                CookieManager.getInstance().removeAllCookies(null);
-                                CookieManager.getInstance().flush();
-                                Toast.makeText(this, "تم مسح بيانات التصفح", Toast.LENGTH_SHORT).show();
-                            }).setNegativeButton("إلغاء", null).show();
+                case 0: showBrowserDownloads(); break;
+                case 1: if (fallbackWebView != null) fallbackWebView.reload(); break;
+                case 2: showBrowserHistory(); break;
+                case 3: showBrowserStartPage(); refreshBrowserBookmarks(); break;
+                case 4: saveCurrentBrowserPage(); break;
+                case 5: showBrowserFindInPage(); break;
+                case 6: showBrowserSettings(); break;
+                case 7: shareCurrentBrowserPage(); break;
+                case 8: copyCurrentBrowserPage(); break;
+                case 9: openCurrentBrowserPageExternally(); break;
+                case 10: reloadBrowserWithoutCache(); break;
+                case 11: if (fallbackWebView != null) fallbackWebView.stopLoading(); break;
+                case 12: if (fallbackWebView != null) fallbackWebView.zoomIn(); break;
+                case 13: if (fallbackWebView != null) fallbackWebView.zoomOut(); break;
+                case 14: toggleBrowserDesktopMode(); break;
+                case 15: clearBrowserMemoryCache(); break;
+                case 16:
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit().putString("history", "[]").apply();
+                    Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
                     break;
+                case 17: confirmClearAllBrowserData(); break;
+                case 18: showBrowserUserAgentDialog(); break;
+                case 19: showBrowserCapturePanel(); break;
+                case 20: showTikTokLiveBrowserUserAgentDialog(); break;
             }
         }).show();
     }
 
+    private String currentBrowserPageUrl() {
+        String url = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        return isHttpUrl(url) ? url : "";
+    }
+
+    private void shareCurrentBrowserPage() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String title = fallbackWebView.getTitle();
+        android.content.Intent share = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        share.setType("text/plain");
+        share.putExtra(android.content.Intent.EXTRA_TEXT,
+                (title == null || title.trim().isEmpty() ? "" : title + "\n") + url);
+        startActivity(android.content.Intent.createChooser(share, "مشاركة الصفحة"));
+    }
+
+    private void copyCurrentBrowserPage() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.ClipboardManager clipboard =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Page URL", url));
+            Toast.makeText(this, "تم نسخ الرابط", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openCurrentBrowserPageExternally() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty()) {
+            Toast.makeText(this, "افتح صفحة أولاً", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "لا يوجد متصفح خارجي متاح", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void reloadBrowserWithoutCache() {
+        String url = currentBrowserPageUrl();
+        if (url.isEmpty() || fallbackWebView == null) return;
+        java.util.HashMap<String, String> headers = new java.util.HashMap<>();
+        headers.put("Cache-Control", "no-cache");
+        headers.put("Pragma", "no-cache");
+        applyBrowserUserAgentForUrl(fallbackWebView, url);
+        fallbackWebView.loadUrl(url, headers);
+    }
+
+    private String getConfiguredBrowserUserAgent() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String custom = prefs.getString("browser_user_agent", "").trim();
+        if (!custom.isEmpty()) return custom;
+        if (prefs.getBoolean("desktop", false)) {
+            return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+        }
+        String system = WebSettings.getDefaultUserAgent(this);
+        return system == null || system.trim().isEmpty()
+                ? "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+                : system;
+    }
+
+    private void applyBrowserUserAgent(WebView target) {
+        if (target == null) return;
+        try {
+            target.getSettings().setUserAgentString(getConfiguredBrowserUserAgent());
+        } catch (Exception e) {
+            Log.w(TAG, "Could not apply browser User-Agent", e);
+        }
+    }
+
+
+    // Probe only player configuration endpoints belonging to the currently focused Drama Live frame.
+    private boolean shouldProbeDramaLivePlayerEndpoint(String endpointUrl) {
+        if (!sharedBrowserCaptureMode || !isDramaLiveBrowserPage(fallbackPageUrl)
+                || !isHttpUrl(endpointUrl) || !isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                || endpointUrl.length() > 4096) return false;
+        try {
+            Uri endpoint = Uri.parse(endpointUrl);
+            Uri frame = Uri.parse(lastSharedBrowserActiveFrameUrl);
+            String endpointHost = endpoint.getHost();
+            String frameHost = frame.getHost();
+            if (endpointHost == null || frameHost == null
+                    || !endpointHost.equalsIgnoreCase(frameHost)) return false;
+            if (endpoint.getUserInfo() != null || endpoint.getPort() < -1
+                    || (endpoint.getPort() != -1 && endpoint.getPort() != 80
+                        && endpoint.getPort() != 443 && endpoint.getPort() != 8080
+                        && endpoint.getPort() != 8443)) return false;
+            if (endpoint.getFragment() != null && endpoint.getFragment().length() > 512) return false;
+            String path = ((endpoint.getPath() == null ? "" : endpoint.getPath())
+                    + "?" + (endpoint.getQuery() == null ? "" : endpoint.getQuery()))
+                    .toLowerCase(Locale.ROOT);
+            if (path.length() > 2048 || path.contains("\\u0000")) return false;
+            if (path.matches(".*\\.(?:png|jpe?g|gif|webp|svg|css|js|woff2?|ttf|ico)(?:[?#].*)?$")) return false;
+            return path.matches(".*(?:\\.json(?:[?#].*)?|/api/|/get\\.php(?:[?#].*)?|/player/|/embed/|/stream/|manifest|playlist|source=|file=|channel=|playurl=|config=).*");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    // Reject local/private destinations before making any page-directed probe request.
+    private boolean isSafeReceiverProbeUrl(String value) {
+        if (!isHttpUrl(value) || value.length() > 4096) return false;
+        try {
+            URL parsed = new URL(value);
+            String protocol = parsed.getProtocol();
+            if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) return false;
+            if (parsed.getUserInfo() != null || parsed.getHost() == null
+                    || parsed.getHost().isEmpty()) return false;
+            if (value.indexOf('\\') >= 0 || value.indexOf('\r') >= 0
+                    || value.indexOf('\n') >= 0 || value.indexOf('\t') >= 0) return false;
+            int port = parsed.getPort();
+            if (port != -1 && port != 80 && port != 443 && port != 8080 && port != 8443) return false;
+
+            String host = parsed.getHost().toLowerCase(Locale.ROOT);
+            if (host.startsWith("[") && host.endsWith("]")) {
+                host = host.substring(1, host.length() - 1);
+            }
+            while (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+            if (host.isEmpty() || host.length() > 253) return false;
+            if (host.equals("localhost") || host.endsWith(".localhost")
+                    || host.endsWith(".local") || host.endsWith(".internal")
+                    || host.endsWith(".test") || host.endsWith(".invalid")
+                    || host.endsWith(".example") || host.endsWith(".onion")
+                    || host.equals("metadata.google.internal")
+                    || host.equals("metadata.azure.internal")) return false;
+            if (host.contains("%") || host.contains("/") || host.contains("\\")
+                    || host.contains("@") || host.contains(" ")) return false;
+
+            String asciiHost = host.matches("[0-9a-f:.]+") ? host
+                    : java.net.IDN.toASCII(host, java.net.IDN.USE_STD3_ASCII_RULES)
+                            .toLowerCase(Locale.ROOT);
+            java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(asciiHost);
+            if (addresses == null || addresses.length == 0 || addresses.length > 16) return false;
+            for (java.net.InetAddress address : addresses) {
+                if (address == null || address.isAnyLocalAddress() || address.isLoopbackAddress()
+                        || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                        || address.isMulticastAddress()) return false;
+                byte[] raw = address.getAddress();
+                if (raw == null || raw.length == 0) return false;
+                if (raw.length == 4) {
+                    int a = raw[0] & 255, b = raw[1] & 255;
+                    if (a == 0 || a == 10 || a == 127 || a >= 224
+                            || (a == 100 && b >= 64 && b <= 127)
+                            || (a == 169 && b == 254)
+                            || (a == 172 && b >= 16 && b <= 31)
+                            || (a == 192 && b == 168)
+                            || (a == 192 && (b == 0 || b == 88 || b == 168))
+                            || (a == 198 && (b == 18 || b == 19 || b == 51))
+                            || (a == 203 && b == 0)) return false;
+                } else if (raw.length == 16) {
+                    int first = raw[0] & 255;
+                    if ((first & 0xfe) == 0xfc) return false; // IPv6 unique-local space.
+                }
+            }
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean addBoundedReceiverDramaProbe(String key) {
+        if (key == null || key.isEmpty() || key.length() > 8192) return false;
+        synchronized (receiverDramaLiveProbeRequests) {
+            if (receiverDramaLiveProbeRequests.contains(key)) return false;
+            if (receiverDramaLiveProbeRequests.size() >= 64) {
+                java.util.Iterator<String> iterator = receiverDramaLiveProbeRequests.iterator();
+                int removeCount = Math.max(1, receiverDramaLiveProbeRequests.size() / 4);
+                while (iterator.hasNext() && removeCount-- > 0) {
+                    iterator.next();
+                    iterator.remove();
+                }
+            }
+            receiverDramaLiveProbeRequests.add(key);
+            return true;
+        }
+    }
+
+    private boolean isReceiverDramaMediaField(String key) {
+        if (key == null || key.isEmpty() || key.length() > 128) return false;
+        String lower = key.toLowerCase(Locale.ROOT)
+                .replace("-", "").replace("_", "").replace("$", "");
+        return lower.matches(".*(file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media|content|play|dash|mpd|link|path|quality|format).*");
+    }
+
+    private void collectReceiverDramaMediaUrls(Object node, String baseUrl,
+            java.util.Set<String> output, int depth) {
+        if (node == null || depth > 10 || output == null || output.size() >= 48) return;
+        if (node instanceof org.json.JSONObject) {
+            org.json.JSONObject object = (org.json.JSONObject) node;
+            java.util.Iterator<String> keys = object.keys();
+            int visited = 0;
+            while (keys.hasNext() && output.size() < 48 && visited++ < 128) {
+                String key = keys.next();
+                if (key == null || key.length() > 128) continue;
+                Object value = object.opt(key);
+                if (isReceiverDramaMediaField(key)
+                        || value instanceof org.json.JSONObject
+                        || value instanceof org.json.JSONArray) {
+                    collectReceiverDramaMediaUrls(value, baseUrl, output, depth + 1);
+                }
+            }
+            return;
+        }
+        if (node instanceof org.json.JSONArray) {
+            org.json.JSONArray array = (org.json.JSONArray) node;
+            for (int i = 0; i < array.length() && i < 96 && output.size() < 48; i++) {
+                collectReceiverDramaMediaUrls(array.opt(i), baseUrl, output, depth + 1);
+            }
+            return;
+        }
+        if (!(node instanceof String)) return;
+        String raw = ((String) node).trim();
+        if (raw.isEmpty() || raw.length() > 16384) return;
+        String value = raw.replace("\\\\/", "/").replace("\\u0026", "&")
+                .replace("\\u003a", ":").replace("\\u003d", "=")
+                .replace("&amp;", "&").replace("&#38;", "&")
+                .replace("\\/", "/").trim();
+        if (value.startsWith("javascript:") || value.startsWith("data:")
+                || value.startsWith("blob:")) return;
+        try {
+            String resolved;
+            if (value.startsWith("//")) {
+                Uri base = Uri.parse(baseUrl);
+                resolved = (base.getScheme() == null ? "https" : base.getScheme()) + ":" + value;
+            } else {
+                resolved = new URL(new URL(baseUrl), value).toString();
+            }
+            if (isBrowserCaptureVideoCandidate(resolved)
+                    || isBrowserCaptureAudioCandidate(resolved)) output.add(resolved);
+        } catch (Exception ignored) { }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("https?://[^\\s\\x22\\x27<>\\\\]+",
+                        java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
+        while (matcher.find() && output.size() < 48) {
+            String candidate = matcher.group().replaceAll("[),;]+$", "")
+                    .replace("\\/", "/").replace("&amp;", "&");
+            if (isBrowserCaptureVideoCandidate(candidate)
+                    || isBrowserCaptureAudioCandidate(candidate)) output.add(candidate);
+        }
+    }
+
+    private java.util.LinkedHashMap<String, String> buildReceiverDramaMediaHeaders(
+            String endpointUrl, String candidateUrl, String frameUrl, String userAgent) {
+        java.util.LinkedHashMap<String, String> result = new java.util.LinkedHashMap<>();
+        if (isHttpUrl(frameUrl)) result.put("Referer", frameUrl);
+        if (userAgent != null && !userAgent.trim().isEmpty()) result.put("User-Agent", userAgent);
+        try {
+            Uri frame = Uri.parse(frameUrl == null ? "" : frameUrl);
+            if (frame.getScheme() != null && frame.getHost() != null) {
+                result.put("Origin", frame.getScheme() + "://" + frame.getAuthority());
+            }
+        } catch (Exception ignored) { }
+        try {
+            String candidateHost = Uri.parse(candidateUrl).getHost();
+            String endpointHost = Uri.parse(endpointUrl).getHost();
+            String cookieUrl = candidateHost != null && candidateHost.equalsIgnoreCase(endpointHost)
+                    ? endpointUrl : candidateUrl;
+            String cookie = android.webkit.CookieManager.getInstance().getCookie(cookieUrl);
+            if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                    && !cookie.contains("\r") && !cookie.contains("\n")) result.put("Cookie", cookie);
+        } catch (Exception ignored) { }
+        result.put("Accept", "video/*,application/vnd.apple.mpegurl,application/dash+xml,*/*;q=0.5");
+        result.put("Accept-Language", java.util.Locale.getDefault().toLanguageTag());
+        return result;
+    }
+
+    // Some Drama Live players hide the final stream URL inside a small JSON/player document.
+    private void probeReceiverDramaLivePlayerDocument(String endpointUrl,
+            java.util.Map<String, String> requestHeaders) {
+        if (!shouldProbeDramaLivePlayerEndpoint(endpointUrl)) return;
+        final String pageSnapshot = fallbackPageUrl;
+        final String frameSnapshot = lastSharedBrowserActiveFrameUrl;
+        final String captureKey = pageSnapshot + "|" + frameSnapshot;
+        final String requestKey = captureKey + "|" + endpointUrl;
+        if (!addBoundedReceiverDramaProbe(requestKey)) return;
+
+        // Keep the player request identity instead of silently replacing it with
+        // the app WebView's default identity. Some public player indexes require
+        // the exact browser UA, language, Origin and cookie context.
+        final java.util.LinkedHashMap<String, String> headers = new java.util.LinkedHashMap<>();
+        if (requestHeaders != null) {
+            for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
+                String name = entry.getKey(), value = entry.getValue();
+                if (name == null || value == null || value.isEmpty() || value.length() > 8192
+                        || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) continue;
+                String lower = name.toLowerCase(Locale.ROOT);
+                if ("user-agent".equals(lower) || "accept".equals(lower)
+                        || "accept-language".equals(lower) || "origin".equals(lower)
+                        || "referer".equals(lower) || "cookie".equals(lower)) {
+                    headers.put(lower, value);
+                }
+            }
+        }
+
+        AsyncTask.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                if (!isSafeReceiverProbeUrl(endpointUrl)
+                        || !captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
+                        || !sharedBrowserCaptureMode) return;
+
+                connection = (HttpURLConnection) new URL(endpointUrl).openConnection();
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(6500);
+                connection.setReadTimeout(7500);
+                connection.setRequestMethod("GET");
+                connection.setUseCaches(false);
+                connection.setRequestProperty("Accept",
+                        "application/vnd.apple.mpegurl,application/x-mpegURL,application/dash+xml,application/json,text/plain,*/*");
+                connection.setRequestProperty("Accept-Encoding", "identity");
+
+                String userAgent = headers.get("user-agent");
+                if (userAgent == null || userAgent.trim().isEmpty()) {
+                    userAgent = WebSettings.getDefaultUserAgent(this);
+                }
+                connection.setRequestProperty("User-Agent", userAgent);
+                String referer = headers.get("referer");
+                if (referer == null || !isHttpUrl(referer)) referer = frameSnapshot;
+                connection.setRequestProperty("Referer", referer);
+
+                String origin = headers.get("origin");
+                if (origin != null && isHttpUrl(origin)) {
+                    connection.setRequestProperty("Origin", origin);
+                }
+                String acceptLanguage = headers.get("accept-language");
+                if (acceptLanguage != null) connection.setRequestProperty("Accept-Language", acceptLanguage);
+                String accept = headers.get("accept");
+                if (accept != null) connection.setRequestProperty("Accept", accept);
+
+                String cookie = headers.get("cookie");
+                if (cookie == null || cookie.isEmpty()) {
+                    cookie = android.webkit.CookieManager.getInstance().getCookie(endpointUrl);
+                }
+                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
+                        && cookie.indexOf('\r') < 0 && cookie.indexOf('\n') < 0) {
+                    connection.setRequestProperty("Cookie", cookie);
+                }
+
+                int status = connection.getResponseCode();
+                if (status < 200 || status >= 300
+                        || !captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
+                        || !sharedBrowserCaptureMode) return;
+
+                long declaredLength = connection.getContentLengthLong();
+                if (declaredLength > 512L * 1024L) return;
+                String contentType = connection.getContentType() == null ? ""
+                        : connection.getContentType().toLowerCase(Locale.ROOT);
+                if (contentType.contains("text/html") || contentType.startsWith("image/")
+                        || contentType.contains("application/zip")
+                        || contentType.contains("application/octet-stream")) return;
+
+                java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream();
+                try (java.io.InputStream input = connection.getInputStream()) {
+                    byte[] buffer = new byte[8192];
+                    int total = 0, count;
+                    while ((count = input.read(buffer)) != -1) {
+                        total += count;
+                        if (total > 512 * 1024) return;
+                        output.write(buffer, 0, count);
+                    }
+                }
+                if (output.size() == 0) return;
+
+                String body = new String(output.toByteArray(), StandardCharsets.UTF_8);
+                if (!body.isEmpty() && body.charAt(0) == '\uFEFF') body = body.substring(1);
+                String normalized = body.replace("\\\\/", "/").replace("\\u0026", "&")
+                        .replace("\\u003a", ":").replace("&amp;", "&")
+                        .replace("&#38;", "&");
+                String trimmed = normalized.trim();
+                if (trimmed.isEmpty()) return;
+                String lowerBody = trimmed.toLowerCase(Locale.ROOT);
+                if (lowerBody.startsWith("<!doctype html") || lowerBody.startsWith("<html")
+                        || lowerBody.startsWith("<form") || lowerBody.contains("captcha")) return;
+
+                java.util.LinkedHashSet<String> candidates = new java.util.LinkedHashSet<>();
+                boolean playlistResponse = trimmed.startsWith("#EXTM3U")
+                        || contentType.contains("mpegurl") || contentType.contains("dash+xml")
+                        || lowerBody.startsWith("<?xml") && lowerBody.contains("<mpd");
+                if (playlistResponse && (isBrowserCaptureVideoCandidate(endpointUrl)
+                        || isDirectStreamUrl(endpointUrl))) {
+                    candidates.add(endpointUrl);
+                }
+
+                // JSON can be a nested object, array, or a string containing
+                // another serialized player configuration.
+                try {
+                    Object parsed = new org.json.JSONTokener(normalized).nextValue();
+                    collectReceiverDramaMediaUrls(parsed, endpointUrl, candidates, 0);
+                    if (parsed instanceof String) {
+                        String nested = ((String) parsed).trim();
+                        if (nested.startsWith("{") || nested.startsWith("[")) {
+                            Object nestedParsed = new org.json.JSONTokener(nested).nextValue();
+                            collectReceiverDramaMediaUrls(nestedParsed, endpointUrl, candidates, 0);
+                        }
+                    }
+                } catch (Exception ignored) { }
+
+                java.util.regex.Matcher absolute = java.util.regex.Pattern
+                        .compile("https?://[^\\s\\x22\\x27<>\\\\]+",
+                                java.util.regex.Pattern.CASE_INSENSITIVE).matcher(normalized);
+                while (absolute.find() && candidates.size() < 48) {
+                    String candidate = absolute.group().replaceAll("[),;]+$", "");
+                    if (isBrowserCaptureVideoCandidate(candidate)
+                            || isBrowserCaptureAudioCandidate(candidate)) candidates.add(candidate);
+                }
+
+                java.util.regex.Matcher fields = java.util.regex.Pattern
+                        .compile("(?i)[\\x22\\x27](?:file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media)[\\x22\\x27]\\s*:\\s*[\\x22\\x27]([^\\x22\\x27]{1,4096})[\\x22\\x27]")
+                        .matcher(normalized);
+                while (fields.find() && candidates.size() < 48) {
+                    String candidate = resolveExtractedUrl(fields.group(1), endpointUrl);
+                    if (candidate != null && (isBrowserCaptureVideoCandidate(candidate)
+                            || isBrowserCaptureAudioCandidate(candidate))) candidates.add(candidate);
+                }
+
+                for (String rawCandidate : candidates) {
+                    if (!captureKey.equals(fallbackPageUrl + "|" + lastSharedBrowserActiveFrameUrl)
+                            || !sharedBrowserCaptureMode) return;
+                    String candidate = resolveExtractedUrl(rawCandidate, endpointUrl);
+                    if (candidate == null || (candidate.equals(endpointUrl) && !playlistResponse)
+                            || !isSafeReceiverProbeUrl(candidate)) continue;
+
+                    java.util.Map<String, String> mediaHeaders =
+                            buildReceiverDramaMediaHeaders(endpointUrl, candidate, frameSnapshot, userAgent);
+                    if (headers.containsKey("origin")) mediaHeaders.put("Origin", headers.get("origin"));
+                    if (headers.containsKey("accept-language")) {
+                        mediaHeaders.put("Accept-Language", headers.get("accept-language"));
+                    }
+                    if (headers.containsKey("cookie")
+                            && Uri.parse(candidate).getHost() != null
+                            && Uri.parse(endpointUrl).getHost() != null
+                            && Uri.parse(candidate).getHost().equalsIgnoreCase(Uri.parse(endpointUrl).getHost())) {
+                        mediaHeaders.put("Cookie", headers.get("cookie"));
+                    }
+
+                    if (isBrowserCaptureAudioCandidate(candidate)) {
+                        lastSharedBrowserAudioUrl = candidate;
+                    } else if (isBrowserCaptureVideoCandidate(candidate)) {
+                        queueSharedBrowserMediaCandidate(candidate, mediaHeaders);
+                    }
+                }
+            } catch (Exception error) {
+                Log.d(TAG, "Drama Live player endpoint probe skipped: "
+                        + error.getClass().getSimpleName());
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
+    }
+
+    // TikTok LIVE has an isolated identity: changing the general browser UA never overwrites it.
+    private boolean isDramaLiveBrowserPage(String value) {
+        if (!isHttpUrl(value)) return false;
+        try {
+            String host = Uri.parse(value).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            return host.equals("dramalive.cc") || host.endsWith(".dramalive.cc");
+        } catch (Exception ignored) { return false; }
+    }
+
+    private boolean isTikTokLiveBrowserPage(String url) {
+        if (url == null || url.trim().isEmpty()) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            String host = uri.getHost();
+            String path = uri.getPath();
+            if (host == null || path == null) return false;
+            host = host.toLowerCase(Locale.ROOT);
+            path = path.toLowerCase(Locale.ROOT);
+            return (host.equals("tiktok.com") || host.endsWith(".tiktok.com"))
+                    && path.matches(".*/live(?:/.*)?$");
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String getTikTokLiveBrowserUserAgent() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String saved = prefs.getString("tiktok_live_user_agent", "").trim();
+        if (saved.length() >= 20 && saved.length() <= 1024
+                && saved.indexOf('\r') < 0 && saved.indexOf('\n') < 0) return saved;
+        String system = WebSettings.getDefaultUserAgent(this);
+        if (system == null || system.trim().isEmpty()) {
+            return "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+        }
+        return system.replaceAll(";\\s*wv", "").replace("Version/4.0 ", "").trim();
+    }
+
+    private void applyBrowserUserAgentForUrl(WebView target, String url) {
+        if (target == null) return;
+        try {
+            String value = isTikTokLiveBrowserPage(url)
+                    ? getTikTokLiveBrowserUserAgent() : getConfiguredBrowserUserAgent();
+            target.getSettings().setUserAgentString(value);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not apply page-specific browser User-Agent", e);
+        }
+    }
+
+    private void showTikTokLiveBrowserUserAgentDialog() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String system = WebSettings.getDefaultUserAgent(this);
+        if (system == null || system.trim().isEmpty()) system = getConfiguredBrowserUserAgent();
+        system = system.replaceAll(";\\s*wv", "").replace("Version/4.0 ", "").trim();
+        final String[] labels = {
+                "تلقائي (WebView بدون علامة التطبيق)",
+                "Chrome Android",
+                "Chrome Windows",
+                "Chrome macOS",
+                "Safari iPhone",
+                "User-Agent مخصص",
+                "إعادة ضبط إلى التلقائي"
+        };
+        final String[] values = {
+                system,
+                "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                "",
+                ""
+        };
+        String current = prefs.getString("tiktok_live_user_agent", "").trim();
+        int selected = 0;
+        for (int i = 0; i < values.length - 1; i++) {
+            if (!values[i].isEmpty() && values[i].equals(current)) selected = i;
+        }
+        if (!current.isEmpty() && selected == 0 && !current.equals(values[0])) selected = 5;
+        newReceiverDialogBuilder().setTitle("User-Agent الخاص بـ TikTok LIVE")
+                .setMessage("إعداد مستقل لصفحات البث المباشر فقط. لن يغيّر هوية المواقع الأخرى أو يمسح تسجيلات الدخول.")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which == 5) {
+                        EditText input = new EditText(this);
+                        input.setSingleLine(false);
+                        input.setMinLines(2);
+                        input.setText(current);
+                        input.setHint("الصق User-Agent الخاص بالبث المباشر");
+                        newReceiverDialogBuilder().setTitle("User-Agent مخصص لـ TikTok LIVE")
+                                .setView(input).setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حفظ", (d, w) -> {
+                                    String value = input.getText().toString().trim();
+                                    if (value.length() < 20 || value.length() > 1024
+                                            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+                                        Toast.makeText(this, "User-Agent غير صالح؛ استخدم 20 إلى 1024 حرفاً في سطر واحد", Toast.LENGTH_LONG).show();
+                                        return;
+                                    }
+                                    prefs.edit().putString("tiktok_live_user_agent", value).apply();
+                                    reloadTikTokLivePageIfActive();
+                                    Toast.makeText(this, "تم حفظ User-Agent الخاص بـ TikTok LIVE", Toast.LENGTH_SHORT).show();
+                                }).show();
+                    } else if (which == 6) {
+                        prefs.edit().remove("tiktok_live_user_agent").apply();
+                        dialog.dismiss();
+                        reloadTikTokLivePageIfActive();
+                        Toast.makeText(this, "عاد TikTok LIVE إلى User-Agent التلقائي", Toast.LENGTH_SHORT).show();
+                    } else {
+                        prefs.edit().putString("tiktok_live_user_agent", values[which]).apply();
+                        dialog.dismiss();
+                        reloadTikTokLivePageIfActive();
+                        Toast.makeText(this, "تم تطبيق: " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void reloadTikTokLivePageIfActive() {
+        if (fallbackWebView == null) return;
+        String url = fallbackWebView.getUrl();
+        if (!isTikTokLiveBrowserPage(url)) {
+            Toast.makeText(this, "سيُستخدم الإعداد عند فتح صفحة TikTok LIVE التالية", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        applyBrowserUserAgentForUrl(fallbackWebView, url);
+        fallbackWebView.reload();
+    }
+
+    private void showBrowserUserAgentDialog() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        final String[] labels = {
+                "تلقائي حسب وضع الهاتف / سطح المكتب",
+                "Chrome Android",
+                "Chrome Windows",
+                "Chrome macOS",
+                "Safari iPhone",
+                "User-Agent مخصص"
+        };
+        final String[] values = {
+                "",
+                "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                ""
+        };
+        String current = prefs.getString("browser_user_agent", "").trim();
+        int selected = 0;
+        for (int i = 1; i < values.length - 1; i++) {
+            if (values[i].equals(current)) selected = i;
+        }
+        if (!current.isEmpty() && selected == 0) selected = values.length - 1;
+        newReceiverDialogBuilder().setTitle("وكيل المستخدم (User-Agent)")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which == labels.length - 1) {
+                        EditText input = new EditText(this);
+                        input.setSingleLine(false);
+                        input.setMinLines(2);
+                        input.setText(current);
+                        input.setHint("الصق User-Agent المخصص هنا");
+                        newReceiverDialogBuilder().setTitle("User-Agent مخصص")
+                                .setMessage("سيتم حفظه لهذا المتصفح فقط، ولن تُحذف ملفات الدخول أو الكوكيز.")
+                                .setView(input).setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حفظ", (d, w) -> {
+                                    String value = input.getText().toString().trim();
+                                    if (value.length() < 20 || value.length() > 1024
+                                            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+                                        Toast.makeText(this, "User-Agent غير صالح؛ يجب أن يكون بين 20 و1024 حرفاً وفي سطر واحد", Toast.LENGTH_LONG).show();
+                                        return;
+                                    }
+                                    prefs.edit().putString("browser_user_agent", value).apply();
+                                    applyBrowserUserAgent(fallbackWebView);
+                                    if (fallbackWebView != null && isHttpUrl(fallbackWebView.getUrl())) fallbackWebView.reload();
+                                    Toast.makeText(this, "تم حفظ User-Agent المخصص", Toast.LENGTH_SHORT).show();
+                                }).show();
+                    } else {
+                        prefs.edit().putString("browser_user_agent", values[which]).apply();
+                        applyBrowserUserAgent(fallbackWebView);
+                        if (fallbackWebView != null && isHttpUrl(fallbackWebView.getUrl())) fallbackWebView.reload();
+                        dialog.dismiss();
+                        Toast.makeText(this, "تم تطبيق: " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("إغلاق", null).show();
+    }
+
+    private void toggleBrowserDesktopMode() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        boolean next = !prefs.getBoolean("desktop", false);
+        prefs.edit().putBoolean("desktop", next).apply();
+        if (fallbackWebView != null) {
+            BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+            applyBrowserUserAgent(fallbackWebView);
+            String url = currentBrowserPageUrl();
+            if (!url.isEmpty()) fallbackWebView.reload();
+        }
+        Toast.makeText(this, next ? "تم تفعيل وضع سطح المكتب" : "تم تفعيل وضع الهاتف",
+                Toast.LENGTH_SHORT).show();
+    }
+
+    private void clearBrowserMemoryCache() {
+        if (fallbackWebView != null) BrowserParitySettings.clearMemoryCache(fallbackWebView);
+        Toast.makeText(this, "تم مسح كاش الصفحات فقط؛ الكوكيز وتسجيلات الدخول محفوظة",
+                Toast.LENGTH_LONG).show();
+    }
+
+    private void confirmClearAllBrowserData() {
+        newReceiverDialogBuilder().setTitle("مسح كل بيانات المواقع")
+                .setMessage("سيتم حذف الكوكيز وتسجيلات الدخول وذاكرة المواقع. لن يتم ذلك إلا بعد تأكيدك.")
+                .setPositiveButton("مسح كل البيانات", (dialog, w) -> {
+                    getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
+                            .putString("history", "[]").apply();
+                    if (fallbackWebView != null) fallbackWebView.clearCache(true);
+                    CookieManager.getInstance().removeAllCookies(null);
+                    CookieManager.getInstance().flush();
+                    Toast.makeText(this, "تم مسح بيانات المواقع", Toast.LENGTH_SHORT).show();
+                }).setNegativeButton("احتفاظ بالبيانات", null).show();
+    }
+
     private void navigateBrowserAddress() {
         if (browserAddress == null || fallbackWebView == null) return;
-        String target = browserAddress.getText().toString().trim();
+        String target = browserAddress.getText().toString().trim()
+                .replaceAll("[\\r\\n\\t]", "");
+        if (target.length() > 4096) {
+            browserAddress.setError("الرابط طويل جداً");
+            return;
+        }
         if (target.isEmpty()) return;
+        if (target.length() > 2048) {
+            browserAddress.setError("عنوان الموقع أطول من المسموح");
+            return;
+        }
         if (!target.matches("(?i)^https?://.*")) {
             target = (target.contains(" ") || !target.contains("."))
                     ? "https://www.google.com/search?q=" + Uri.encode(target)
                     : "https://" + target;
         }
         if (!isHttpUrl(target)) {
-            Toast.makeText(this, "اكتب عنوان موقع صحيح", Toast.LENGTH_SHORT).show(); return;
+            browserAddress.setError("اكتب عنوان موقع يبدأ بـ http أو https");
+            Toast.makeText(this, "اكتب عنوان موقع صحيح", Toast.LENGTH_SHORT).show();
+            return;
         }
         pendingBrowserUrl = target;
+        browserAddress.setError(null);
         if (browserTabUrls.isEmpty()) {
             browserTabUrls.add(target);
             browserTabIndex = 0;
@@ -8891,9 +11501,15 @@ public class MainActivity extends Activity {
             browserTabUrls.set(browserTabIndex, target);
         }
         persistBrowserTabs();
+        refreshBrowserTabStrip();
         browserAddress.setText(target);
+        updateBrowserAddressChrome();
+        applyBrowserUserAgentForUrl(fallbackWebView, target);
         fallbackWebView.loadUrl(target);
         browserAddress.clearFocus();
+        android.view.inputmethod.InputMethodManager keyboard =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(browserAddress.getWindowToken(), 0);
         if (browserHomePanel != null) browserHomePanel.setVisibility(View.GONE);
         fallbackWebView.setVisibility(View.VISIBLE);
         fallbackWebView.requestFocus();
@@ -8952,6 +11568,7 @@ public class MainActivity extends Activity {
                 return false;
             });
             WebSettings settings = fallbackWebView.getSettings();
+            fallbackWebView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                 settings.setSafeBrowsingEnabled(true);
             }
@@ -8990,6 +11607,10 @@ public class MainActivity extends Activity {
             settings.setDisplayZoomControls(false);
             settings.setJavaScriptCanOpenWindowsAutomatically(false); // لا تسمح بفتح نافذة تلقائيًا دون نقرة المستخدم
             settings.setSupportMultipleWindows(true);
+            // Apply the shared Cast-compatible profile after the legacy defaults.
+            BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+            applyBrowserUserAgent(fallbackWebView);
+            fallbackWebView.addJavascriptInterface(new ReceiverBrowserCaptureBridge(fallbackWebView), "AboEzzatBridge");
             CookieManager.getInstance().setAcceptCookie(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                     .getBoolean("cookies", true));
             if (android.os.Build.VERSION.SDK_INT >= 21) {
@@ -9000,17 +11621,28 @@ public class MainActivity extends Activity {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
                     Uri uri = request == null ? null : request.getUrl();
-                    if (uri == null || !isHttpUrl(uri.toString())) return true;
-                    return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(uri.toString());
+                    if (uri == null) return true;
+                    boolean gesture = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+                            && request.hasGesture();
+                    return handleBrowserNavigationRequest(view, uri.toString(), gesture);
                 }
 
                 @Override
                 @SuppressWarnings("deprecation")
                 public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                    if (!isHttpUrl(url)) return true;
-                    return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(url);
+                    return handleBrowserNavigationRequest(view, url, true);
+                }
+
+                @Override
+                public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                    super.doUpdateVisitedHistory(view, url, isReload);
+                    if (view == fallbackWebView && isHttpUrl(url)) {
+                        rememberBrowserVisit(url);
+                        saveCurrentBrowserTabUrl();
+                        updateBrowserAddressChrome();
+                        updateBrowserNavigationControls();
+                        refreshBrowserTabStrip();
+                    }
                 }
 
                 @Override
@@ -9018,6 +11650,11 @@ public class MainActivity extends Activity {
                         WebView view, android.webkit.WebResourceRequest request) {
                     String candidate = request == null || request.getUrl() == null
                             ? "" : request.getUrl().toString();
+                    if (request != null && "GET".equalsIgnoreCase(request.getMethod())
+                            && shouldProbeDramaLivePlayerEndpoint(candidate)) {
+                        java.util.Map<String, String> probeHeaders = request.getRequestHeaders();
+                        probeReceiverDramaLivePlayerDocument(candidate, probeHeaders);
+                    }
                     // A page can expose its real media only after JavaScript/player
                     // startup. Watch subresource requests as well as static page HTML.
                     // Never intercept or replay the page URL itself.
@@ -9061,7 +11698,10 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) { }
                         if (!capturedHeaders.containsKey("Referer")
                                 && !capturedHeaders.containsKey("referer")) {
-                            capturedHeaders.put("Referer", fallbackPageUrl);
+                            String activeFrame = isDramaLiveBrowserPage(fallbackPageUrl)
+                                    && isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                                    ? lastSharedBrowserActiveFrameUrl : fallbackPageUrl;
+                            capturedHeaders.put("Referer", activeFrame);
                         }
                         if (forSharedDownload) {
                             queueSharedBrowserMediaCandidate(candidate, capturedHeaders);
@@ -9082,12 +11722,61 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                        android.webkit.WebResourceError error) {
+                    super.onReceivedError(view, request, error);
+                    if (view != fallbackWebView || request == null || !request.isForMainFrame()) return;
+                    String failedUrl = request.getUrl() == null ? "" : request.getUrl().toString();
+                    String activeUrl = view.getUrl();
+                    if (!failedUrl.isEmpty() && activeUrl != null && !failedUrl.equals(activeUrl)) return;
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    if (browserProgress != null) {
+                        browserProgress.setContentDescription("فشل تحميل الصفحة");
+                        browserProgress.setVisibility(View.GONE);
+                    }
+                    if (browserAddress != null && !browserAddress.hasFocus()) {
+                        browserAddress.setError("تعذر تحميل الصفحة");
+                    }
+                    String description = error == null ? "" : String.valueOf(error.getDescription());
+                    Log.w(TAG, "Main browser page load failed: " + failedUrl + " (" + description + ")");
+                    Toast.makeText(MainActivity.this, "تعذر تحميل الصفحة. تحقق من الاتصال أو أعد المحاولة.",
+                            Toast.LENGTH_LONG).show();
+                }
+
+                @Override
+                public void onReceivedHttpError(WebView view, android.webkit.WebResourceRequest request,
+                        android.webkit.WebResourceResponse response) {
+                    super.onReceivedHttpError(view, request, response);
+                    if (view != fallbackWebView || request == null || !request.isForMainFrame()
+                            || response == null || response.getStatusCode() < 400) return;
+                    String failedUrl = request.getUrl() == null ? "" : request.getUrl().toString();
+                    String activeUrl = view.getUrl();
+                    if (!failedUrl.isEmpty() && activeUrl != null && !failedUrl.equals(activeUrl)) return;
+                    Log.w(TAG, "Main browser HTTP error " + response.getStatusCode() + ": " + failedUrl);
+                    browserTabProgress = 100;
+                    updateBrowserNavigationControls();
+                    if (browserProgress != null) {
+                        browserProgress.setContentDescription("استجاب الموقع بخطأ HTTP " + response.getStatusCode());
+                        browserProgress.setVisibility(View.GONE);
+                    }
+                }
+
+                @Override
                 public void onReceivedSslError(WebView view, android.webkit.SslErrorHandler handler,
                         android.net.http.SslError error) {
                     // Never let the browser bypass certificate validation, even after a user prompt.
                     handler.cancel();
-                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                            "تم إيقاف الاتصال: شهادة أمان الموقع غير موثوقة", Toast.LENGTH_LONG).show());
+                    browserTabProgress = 100;
+                    runOnUiThread(() -> {
+                        if (browserProgress != null) {
+                            browserProgress.setContentDescription("تم رفض شهادة أمان الموقع");
+                            browserProgress.setVisibility(View.GONE);
+                        }
+                        updateBrowserNavigationControls();
+                        Toast.makeText(MainActivity.this,
+                                "تم إيقاف الاتصال: شهادة أمان الموقع غير موثوقة", Toast.LENGTH_LONG).show();
+                    });
                 }
 
                 @Override
@@ -9095,8 +11784,16 @@ public class MainActivity extends Activity {
                         int threatType, android.webkit.SafeBrowsingResponse response) {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
                         response.backToSafety(true);
-                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                "تم حظر موقع تحذر منه ميزة التصفح الآمن", Toast.LENGTH_LONG).show());
+                        browserTabProgress = 100;
+                        runOnUiThread(() -> {
+                            if (browserProgress != null) {
+                                browserProgress.setContentDescription("تم حظر الصفحة بواسطة التصفح الآمن");
+                                browserProgress.setVisibility(View.GONE);
+                            }
+                            updateBrowserNavigationControls();
+                            Toast.makeText(MainActivity.this,
+                                    "تم حظر موقع تحذر منه ميزة التصفح الآمن", Toast.LENGTH_LONG).show();
+                        });
                     }
                 }
 
@@ -9124,24 +11821,114 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    super.onPageStarted(view, url, favicon);
+                    if (view == fallbackWebView) {
+                        boolean tikTokLivePage = isTikTokLiveBrowserPage(url);
+                        if (receiverTikTokLiveAutoCaptureMode && !tikTokLivePage) {
+                            receiverTikTokLiveAutoCaptureMode = false;
+                            sharedBrowserCaptureMode = false;
+                            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                            synchronized (sharedBrowserCaptureLock) {
+                                sharedBrowserCaptureCandidates.clear();
+                            }
+                            lastSharedBrowserActiveFrameUrl = "";
+                            lastSharedBrowserAudioUrl = null;
+                            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+                            updateBrowserMediaButton();
+                        }
+                        if (tikTokLivePage && !sharedBrowserCaptureMode) {
+                            sharedBrowserCaptureMode = true;
+                            receiverTikTokLiveAutoCaptureMode = true;
+                        }
+                    }
+                    if (view == fallbackWebView && sharedBrowserCaptureMode) {
+                        fallbackPageUrl = url == null ? "" : url;
+                        lastSharedBrowserActiveFrameUrl = "";
+                        synchronized (sharedBrowserCaptureLock) {
+                            sharedBrowserCaptureCandidates.clear();
+                        }
+                        lastSharedBrowserAudioUrl = null;
+                        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+                        lastSharedBrowserTitle = "";
+                        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                    }
+                    if (view == fallbackWebView) {
+                        if (isHttpUrl(url)) {
+                            fallbackPageUrl = url;
+                            if (browserAddress != null && !browserAddress.hasFocus()) {
+                                browserAddress.setText(url);
+                                browserAddress.setError(null);
+                            }
+                        }
+                        browserTabProgress = 0;
+                        if (browserProgress != null) {
+                            browserProgress.setProgress(0);
+                            browserProgress.setContentDescription("بدء تحميل الصفحة: 0%");
+                            browserProgress.setVisibility(View.VISIBLE);
+                        }
+                        updateBrowserNavigationControls();
+                        updateBrowserAddressChrome();
+                        refreshBrowserTabStrip();
+                    }
+                }
+
+                @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
-                    if (tvBrowserMode && browserAddress != null && url != null) {
-                        if (browserTabUrls.isEmpty()) {
-                            browserTabUrls.add(url);
-                            browserTabIndex = 0;
-                        } else if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
-                            browserTabUrls.set(browserTabIndex, url);
+                    // Use the live URL rather than the callback URL: WebView can deliver
+                    // a late finish callback after a fast redirect or SPA transition.
+                    String finishedUrl = view == null ? null : view.getUrl();
+                    if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
+                    if (view == fallbackWebView && isTikTokLiveBrowserPage(finishedUrl)) {
+                        injectReceiverTikTokLiveAutoplay(view);
+                    }
+                    // Match Cast browser protections in both phone and TV browser modes.
+                    // The injectors are page-aware and leave normal page content untouched.
+                    if (view == fallbackWebView && isHttpUrl(finishedUrl)) {
+                        injectReceiverYouTubeAdSkip(view);
+                        injectReceiverPopupAndOverlayBlocker(view);
+                        injectReceiverXRouteTracker(view);
+                        if (sharedBrowserCaptureMode && isXBrowserPage(finishedUrl)) {
+                            extractReceiverXViaSyndication(finishedUrl);
                         }
-                        persistBrowserTabs();
-                        rememberBrowserVisit(url);
-                        browserAddress.setText(url);
-                        browserAddress.setSelection(browserAddress.getText().length());
-                        if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    }
+                    if (view == fallbackWebView) {
+                        // A delayed onPageFinished callback may belong to an older
+                        // navigation. Always synchronize chrome from WebView's live URL.
+                        String currentUrl = finishedUrl;
+                        if (isHttpUrl(currentUrl)) {
+                            fallbackPageUrl = currentUrl;
+                            if (browserTabUrls.isEmpty()) {
+                                browserTabUrls.add(currentUrl);
+                                browserTabIndex = 0;
+                            } else if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+                                browserTabUrls.set(browserTabIndex, currentUrl);
+                            }
+                            persistBrowserTabs();
+                            rememberBrowserVisit(currentUrl);
+                            if (browserAddress != null && !browserAddress.hasFocus()) {
+                                browserAddress.setText(currentUrl);
+                                browserAddress.setError(null);
+                                updateBrowserAddressChrome();
+                                browserAddress.setSelection(browserAddress.getText().length());
+                            }
+                        }
+                        browserTabProgress = 100;
+                        updateBrowserNavigationControls();
+                        refreshBrowserTabStrip();
+                        // The progress bar belongs to the TV toolbar; phone mode
+                        // uses the compact tab progress state above.
+                        if (browserProgress != null) {
+                            browserProgress.setProgress(100);
+                            browserProgress.setContentDescription("اكتمل تحميل الصفحة");
+                            browserProgress.setVisibility(View.GONE);
+                        }
                     }
                     // Some sites ship desktop-only layouts without a viewport meta tag.
                     // Apply a conservative TV fit without changing the page's login/session.
-                    if (view != null && url != null && url.equals(fallbackPageUrl)) {
+                    if (view == fallbackWebView && isHttpUrl(finishedUrl)
+                            && finishedUrl.equals(fallbackPageUrl)) {
                         // Only supply a viewport when the site omitted one. Do not force
                         // desktop pages into an artificial 80% zoom or clamp their layout.
                         String fitScript = "(function(){try{"
@@ -9175,15 +11962,26 @@ public class MainActivity extends Activity {
                 }
             });
             fallbackWebView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                if (!isHttpUrl(url) || isKnownBrowserAdRequest(url)) {
+                    Toast.makeText(MainActivity.this, "تم رفض رابط تنزيل غير آمن أو إعلاني", Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 try {
                     android.app.DownloadManager.Request request =
                             new android.app.DownloadManager.Request(Uri.parse(url));
-                    request.setMimeType(mimeType);
-                    if (userAgent != null && !userAgent.isEmpty())
+                    if (mimeType != null && !mimeType.trim().isEmpty()) request.setMimeType(mimeType);
+                    if (userAgent != null && !userAgent.trim().isEmpty())
                         request.addRequestHeader("User-Agent", userAgent);
+                    String downloadReferer = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+                    if (isHttpUrl(downloadReferer)) request.addRequestHeader("Referer", downloadReferer);
+                    String cookie = android.webkit.CookieManager.getInstance().getCookie(url);
+                    if (cookie != null && !cookie.trim().isEmpty()) request.addRequestHeader("Cookie", cookie);
                     String fileName = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType);
+                    if (fileName == null || fileName.trim().isEmpty()) fileName = "browser-download";
+                    fileName = fileName.replaceAll("[\\\\/:*?\\\"<>|]", "_").trim();
+                    if (fileName.length() > 160) fileName = fileName.substring(0, 160);
                     request.setTitle(fileName);
-                    request.setDescription("تنزيل من متصفح أبو عزت");
+                    request.setDescription("تنزيل من متصفح أبو آدم");
                     request.setNotificationVisibility(
                             android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                     request.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, fileName);
@@ -9192,29 +11990,66 @@ public class MainActivity extends Activity {
                     if (manager != null) {
                         manager.enqueue(request);
                         Toast.makeText(MainActivity.this, "بدأ التنزيل — ستجد الملف في Downloads", Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(MainActivity.this, "مدير التنزيلات غير متاح", Toast.LENGTH_LONG).show();
                     }
                 } catch (Exception e) {
+                    Log.w(TAG, "Browser download could not be queued", e);
                     Toast.makeText(MainActivity.this, "تعذّر بدء التنزيل", Toast.LENGTH_LONG).show();
                 }
             });
             fallbackWebView.setWebChromeClient(new WebChromeClient() {
                 @Override
+                public boolean onShowFileChooser(WebView view,
+                        android.webkit.ValueCallback<Uri[]> filePathCallback,
+                        WebChromeClient.FileChooserParams fileChooserParams) {
+                    return launchBrowserFileChooser(fileChooserParams, filePathCallback);
+                }
+
+                @Override
+                public void onGeolocationPermissionsShowPrompt(String origin,
+                        android.webkit.GeolocationPermissions.Callback callback) {
+                    callback.invoke(origin, false, false);
+                    Toast.makeText(MainActivity.this,
+                            "الوصول إلى موقع الجهاز غير مسموح به من المتصفح", Toast.LENGTH_SHORT).show();
+                }
+
+                @Override
+                public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                    if (request != null) request.deny();
+                }
+
+                @Override
                 public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
                         android.os.Message resultMsg) {
-                    // Keep popups blocked until the user explicitly chooses Open.
-                    if (!tvBrowserMode || !isUserGesture) return false;
+                    // The approved-popup overlay exists only in TV browser mode.
+                    // Phone mode keeps target=_blank links in the current tab via the
+                    // page-level popup guard instead of creating an orphan WebView.
+                    if (!tvBrowserMode || !isUserGesture || view != fallbackWebView) return false;
                     if (pendingPopupWebView != null) {
-                        try { pendingPopupWebView.destroy(); } catch (Exception ignored) { }
+                        discardRequestedPopup(pendingPopupWebView);
+                    }
+                    if (popupRequestDialog != null) {
+                        popupRequestDialog.setOnCancelListener(null);
+                        popupRequestDialog.dismiss();
+                        popupRequestDialog = null;
                     }
                     WebView popup = new WebView(MainActivity.this);
                     WebSettings popupSettings = popup.getSettings();
-                    popupSettings.setJavaScriptEnabled(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("javascript", true));
-                    popupSettings.setDomStorageEnabled(true);
+                    BrowserParitySettings.apply(MainActivity.this, popup, isTelevisionDevice());
+                    popupSettings.setLoadsImagesAutomatically(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                            .getBoolean("images", true));
+                    popupSettings.setMediaPlaybackRequiresUserGesture(
+                            getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                                    .getBoolean("media_gesture", false));
                     popupSettings.setJavaScriptCanOpenWindowsAutomatically(false);
                     popupSettings.setSupportMultipleWindows(false);
-                    popupSettings.setAllowFileAccess(false);
-                    popupSettings.setAllowContentAccess(false);
+                    popupSettings.setTextZoom(isTelevisionDevice() ? 85 : 100);
+                    applyBrowserUserAgent(popup);
+                    // Popup media can be the actual player window opened by a site.
+                    // Give it the same capture bridge as the primary browser, without
+                    // allowing popup navigation callbacks to replace the main tab URL.
+                    popup.addJavascriptInterface(new ReceiverBrowserCaptureBridge(popup), "AboEzzatBridge");
                     // Keep file-origin pages from reaching local files or cross-origin network resources.
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN) {
                         popupSettings.setAllowFileAccessFromFileURLs(false);
@@ -9238,15 +12073,87 @@ public class MainActivity extends Activity {
                     popup.setWebViewClient(new WebViewClient() {
                         @Override public boolean shouldOverrideUrlLoading(WebView w, android.webkit.WebResourceRequest req) {
                             Uri u = req == null ? null : req.getUrl();
-                            if (u == null || !isHttpUrl(u.toString())) return true;
-                            return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(u.toString());
+                            if (u == null) return true;
+                            boolean gesture = req != null
+                                    && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+                                    && req.hasGesture();
+                            return handleBrowserNavigationRequest(w, u.toString(), gesture);
                         }
                         @Override @SuppressWarnings("deprecation")
                         public boolean shouldOverrideUrlLoading(WebView w, String url) {
-                            if (!isHttpUrl(url)) return true;
-                            return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(url);
+                            return handleBrowserNavigationRequest(w, url, true);
+                        }
+                        @Override public android.webkit.WebResourceResponse shouldInterceptRequest(
+                                WebView w, android.webkit.WebResourceRequest req) {
+                            Uri uri = req == null ? null : req.getUrl();
+                            String resource = uri == null ? "" : uri.toString();
+                            if (req != null && "GET".equalsIgnoreCase(req.getMethod())
+                                    && shouldProbeDramaLivePlayerEndpoint(resource)) {
+                                probeReceiverDramaLivePlayerDocument(resource, req.getRequestHeaders());
+                            }
+                            if (!resource.isEmpty()
+                                    && getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                                            .getBoolean("adblock_enabled", true)
+                                    && isKnownBrowserAdRequest(resource)) {
+                                return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
+                                        new java.io.ByteArrayInputStream(new byte[0]));
+                            }
+                            // Popup players frequently load the actual HLS/MP4/FLV URL
+                            // from a cross-origin iframe. Mirror the main browser's
+                            // request-level capture so those streams are not missed.
+                            if (sharedBrowserCaptureMode && !resource.isEmpty()
+                                    && !isImageUrl(resource)
+                                    && (isBrowserCaptureVideoCandidate(resource)
+                                        || isBrowserCaptureAudioCandidate(resource)
+                                        || isAudioOnlyBrowserRequest(resource, req))) {
+                                java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+                                try {
+                                    java.util.Map<String, String> source = req == null
+                                            ? null : req.getRequestHeaders();
+                                    if (source != null) {
+                                        for (java.util.Map.Entry<String, String> entry : source.entrySet()) {
+                                            String key = entry.getKey(), value = entry.getValue();
+                                            if (key == null || value == null || value.length() > 8192
+                                                    || value.contains("\r") || value.contains("\n")) continue;
+                                            String lower = key.toLowerCase(Locale.ROOT);
+                                            if ("user-agent".equals(lower) || "referer".equals(lower)
+                                                    || "origin".equals(lower) || "accept".equals(lower)
+                                                    || "accept-language".equals(lower) || "cookie".equals(lower)) {
+                                                headers.put(key, value);
+                                            }
+                                        }
+                                    }
+                                } catch (Exception ignored) { }
+                                if (!headers.containsKey("Referer") && !headers.containsKey("referer")) {
+                                    String referer = (isDramaLiveBrowserPage(fallbackPageUrl)
+                                            && isHttpUrl(lastSharedBrowserActiveFrameUrl))
+                                            ? lastSharedBrowserActiveFrameUrl : fallbackPageUrl;
+                                    if (isHttpUrl(referer)) headers.put("Referer", referer);
+                                }
+                                if (isBrowserCaptureAudioCandidate(resource)
+                                        || isAudioOnlyBrowserRequest(resource, req)) {
+                                    lastSharedBrowserAudioUrl = resource;
+                                } else {
+                                    queueSharedBrowserMediaCandidate(resource, headers);
+                                }
+                            }
+                            return super.shouldInterceptRequest(w, req);
+                        }
+                        @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap icon) {
+                            super.onPageStarted(w, url, icon);
+                            if (isHttpUrl(url)) applyBrowserUserAgentForUrl(w, url);
+                        }
+                        @Override public void onPageFinished(WebView w, String url) {
+                            super.onPageFinished(w, url);
+                            if ((w == pendingPopupWebView || w == activePopupWebView)
+                                    && isHttpUrl(url)) {
+                                applyBrowserUserAgentForUrl(w, url);
+                                injectReceiverYouTubeAdSkip(w);
+                                injectReceiverPopupAndOverlayBlocker(w);
+                                if (isTikTokLiveBrowserPage(url)) injectReceiverTikTokLiveAutoplay(w);
+                                if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(w);
+                                Log.d(TAG, "Popup page loaded: " + Uri.parse(url).getHost());
+                            }
                         }
                         @Override public void onReceivedSslError(WebView w, android.webkit.SslErrorHandler handler,
                                 android.net.http.SslError error) {
@@ -9262,6 +12169,85 @@ public class MainActivity extends Activity {
                                 runOnUiThread(() -> Toast.makeText(MainActivity.this,
                                         "تم حظر نافذة لموقع تحذر منه ميزة التصفح الآمن", Toast.LENGTH_LONG).show());
                             }
+                        }
+                        @Override public boolean onRenderProcessGone(WebView w,
+                                android.webkit.RenderProcessGoneDetail detail) {
+                            Log.e(TAG, "Popup renderer exited; didCrash="
+                                    + (detail != null && detail.didCrash()));
+                            runOnUiThread(() -> {
+                                if (w == pendingPopupWebView) pendingPopupWebView = null;
+                                if (w == activePopupWebView) {
+                                    if (browserOverlay != null && w.getParent() == browserOverlay) {
+                                        browserOverlay.removeView(w);
+                                    }
+                                    activePopupWebView = null;
+                                }
+                                try { w.destroy(); } catch (Exception ignored) { }
+                                Toast.makeText(MainActivity.this,
+                                        "تم إغلاق النافذة بسبب توقف محرك الصفحة", Toast.LENGTH_SHORT).show();
+                            });
+                            return true;
+                        }
+                    });
+                    popup.setWebChromeClient(new WebChromeClient() {
+                        @Override public boolean onShowFileChooser(WebView view,
+                                android.webkit.ValueCallback<Uri[]> callback,
+                                WebChromeClient.FileChooserParams params) {
+                            return launchBrowserFileChooser(params, callback);
+                        }
+                        @Override public void onCloseWindow(WebView window) {
+                            if (window == pendingPopupWebView) {
+                                discardRequestedPopup(window);
+                            } else if (window == activePopupWebView) {
+                                if (browserOverlay != null && window.getParent() == browserOverlay) {
+                                    browserOverlay.removeView(window);
+                                }
+                                activePopupWebView = null;
+                                try { window.stopLoading(); window.destroy(); } catch (Exception ignored) { }
+                            }
+                        }
+                        @Override public void onGeolocationPermissionsShowPrompt(String origin,
+                                android.webkit.GeolocationPermissions.Callback callback) {
+                            callback.invoke(origin, false, false);
+                        }
+                        @Override public void onPermissionRequest(android.webkit.PermissionRequest request) {
+                            if (request != null) request.deny();
+                        }
+                        @Override public boolean onCreateWindow(WebView view, boolean isDialog,
+                                boolean isUserGesture, android.os.Message message) {
+                            return false;
+                        }
+                    });
+                    popup.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+                        if (!isHttpUrl(url)) return;
+                        try {
+                            android.app.DownloadManager.Request download =
+                                    new android.app.DownloadManager.Request(Uri.parse(url));
+                            if (mimeType != null && !mimeType.trim().isEmpty()) download.setMimeType(mimeType);
+                            if (userAgent != null && !userAgent.trim().isEmpty()) {
+                                download.addRequestHeader("User-Agent", userAgent);
+                            }
+                            String referrer = popup.getUrl();
+                            if (isHttpUrl(referrer)) download.addRequestHeader("Referer", referrer);
+                            String cookie = CookieManager.getInstance().getCookie(url);
+                            if (cookie != null && !cookie.trim().isEmpty()) {
+                                download.addRequestHeader("Cookie", cookie);
+                            }
+                            String filename = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType);
+                            download.setTitle(filename);
+                            download.setDescription("تنزيل من نافذة المتصفح");
+                            download.setNotificationVisibility(
+                                    android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                            download.setDestinationInExternalPublicDir(
+                                    android.os.Environment.DIRECTORY_DOWNLOADS, filename);
+                            android.app.DownloadManager manager =
+                                    (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                            if (manager != null) {
+                                manager.enqueue(download);
+                                Toast.makeText(MainActivity.this, "بدأ تنزيل الملف", Toast.LENGTH_SHORT).show();
+                            }
+                        } catch (Exception error) {
+                            Toast.makeText(MainActivity.this, "تعذر بدء تنزيل الملف", Toast.LENGTH_SHORT).show();
                         }
                     });
                     pendingPopupWebView = popup;
@@ -9287,10 +12273,29 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onReceivedTitle(WebView view, String title) {
+                    if (view != fallbackWebView) return;
+                    if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+                        refreshBrowserTabStrip();
+                    }
+                    if (browserAddress != null && !browserAddress.hasFocus() && isHttpUrl(view.getUrl())) {
+                        browserAddress.setContentDescription("عنوان الصفحة الحالية: "
+                                + (title == null || title.trim().isEmpty() ? view.getUrl() : title.trim()));
+                    }
+                }
+
+                @Override
                 public void onProgressChanged(WebView view, int progress) {
-                    if (tvBrowserMode && browserProgress != null) {
+                    if (view == fallbackWebView && browserProgress != null) {
                         browserProgress.setProgress(progress);
+                        browserProgress.setContentDescription(progress >= 100
+                                ? "اكتمل تحميل الصفحة" : "تحميل الصفحة: " + progress + "%");
                         browserProgress.setVisibility(progress >= 100 ? View.GONE : View.VISIBLE);
+                    }
+                    if (view == fallbackWebView && browserTabProgress != progress) {
+                        browserTabProgress = progress;
+                        updateBrowserNavigationControls();
+                        if (progress == 100 || progress % 20 == 0) refreshBrowserTabStrip();
                     }
                 }
 
@@ -9368,24 +12373,172 @@ public class MainActivity extends Activity {
         fallbackWebView.setFocusable(true);
         fallbackWebView.setFocusableInTouchMode(true);
         fallbackWebView.requestFocus(View.FOCUS_DOWN);
+        applyBrowserUserAgentForUrl(fallbackWebView, pageUrl);
         fallbackWebView.loadUrl(pageUrl);
         keepPersistentBrandBadgeOnTop();
         // Opening a normal browser page is not a media-extraction failure.
         // Avoid showing a misleading failure toast every time the browser opens.
     }
 
+    /**
+     * Shared navigation policy for the main browser and approved TV popups.
+     * HTTP(S) remains in WebView; external app/deep links require a user gesture
+     * and an explicit confirmation. Unsafe local/script schemes are never launched.
+     */
+    private boolean handleBrowserNavigationRequest(WebView source, String rawUrl, boolean userGesture) {
+        if (rawUrl == null || rawUrl.trim().isEmpty()) return true;
+        String target = rawUrl.trim();
+        if ("about:blank".equalsIgnoreCase(target)) return false;
+        if (isHttpUrl(target)) {
+            applyBrowserUserAgentForUrl(source, target);
+            return getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
+                    .getBoolean("adblock_enabled", true) && isKnownBrowserAdRequest(target);
+        }
+        Uri uri;
+        try {
+            uri = Uri.parse(target);
+        } catch (Exception ignored) {
+            return true;
+        }
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        String currentUrl = source == null ? "" : source.getUrl();
+        if (isTikTokBrowserPage(currentUrl) && isTikTokAppRedirectTarget(target)) {
+            Log.d(TAG, "Blocked TikTok app redirect; keeping navigation in browser");
+            return true;
+        }
+        if (!userGesture) {
+            Log.d(TAG, "Blocked non-user-initiated external navigation: " + scheme);
+            return true;
+        }
+        if (!("intent".equals(scheme) || "market".equals(scheme) || "mailto".equals(scheme)
+                || "tel".equals(scheme) || "sms".equals(scheme) || "smsto".equals(scheme)
+                || "geo".equals(scheme) || "whatsapp".equals(scheme)
+                || "tiktok".equals(scheme) || scheme.startsWith("snssdk"))) {
+            Log.w(TAG, "Blocked unsupported browser URL scheme: " + scheme);
+            return true;
+        }
+        showBrowserExternalNavigationConsent(target, source);
+        return true;
+    }
+
+    private boolean isTikTokBrowserPage(String url) {
+        if (url == null) return false;
+        try {
+            String host = Uri.parse(url).getHost();
+            return host != null && (host.equalsIgnoreCase("tiktok.com")
+                    || host.toLowerCase(Locale.ROOT).endsWith(".tiktok.com"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private boolean isTikTokAppRedirectTarget(String url) {
+        if (url == null) return false;
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+            return host.equals("onelink.me") || host.endsWith(".onelink.me")
+                    || scheme.equals("tiktok") || scheme.startsWith("snssdk")
+                    || (scheme.equals("intent") && url.toLowerCase(Locale.ROOT).contains("snssdk"));
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private void showBrowserExternalNavigationConsent(String target, WebView source) {
+        String label = "رابط خارجي";
+        try {
+            Uri parsed = Uri.parse(target);
+            if (parsed.getHost() != null) label = parsed.getHost();
+            else if (parsed.getScheme() != null) label = parsed.getScheme().toUpperCase(Locale.ROOT);
+        } catch (Exception ignored) { }
+        final String destination = target;
+        final WebView origin = source;
+        newReceiverDialogBuilder().setTitle("فتح رابط خارج المتصفح")
+                .setMessage("الموقع يطلب فتح تطبيق أو خدمة خارج المتصفح:\n" + label
+                        + "\n\nهل تريد المتابعة؟")
+                .setPositiveButton("فتح", (dialog, which) -> openBrowserExternalTarget(destination, origin))
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void openBrowserExternalTarget(String target, WebView source) {
+        if (target == null || target.trim().isEmpty()) return;
+        try {
+            Intent intent;
+            String lower = target.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("intent:")) {
+                intent = Intent.parseUri(target, Intent.URI_INTENT_SCHEME);
+                intent.setComponent(null);
+                intent.setSelector(null);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                String fallback = intent.getStringExtra("browser_fallback_url");
+                if (intent.resolveActivity(getPackageManager()) == null) {
+                    if (isHttpUrl(fallback)) {
+                        WebView destination = source != null ? source : fallbackWebView;
+                        if (destination != null) destination.loadUrl(fallback);
+                    } else {
+                        Toast.makeText(this, "لا يوجد تطبيق يدعم هذا الرابط", Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
+            } else {
+                Uri uri = Uri.parse(target);
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+                if (!("market".equals(scheme) || "mailto".equals(scheme) || "tel".equals(scheme)
+                        || "sms".equals(scheme) || "smsto".equals(scheme) || "geo".equals(scheme)
+                        || "whatsapp".equals(scheme) || "tiktok".equals(scheme)
+                        || scheme.startsWith("snssdk"))) return;
+                intent = new Intent(Intent.ACTION_VIEW, uri);
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            }
+            if (intent.resolveActivity(getPackageManager()) != null) {
+                startActivity(intent);
+            } else {
+                Toast.makeText(this, "لا يوجد تطبيق مثبت لفتح هذا الرابط", Toast.LENGTH_LONG).show();
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "External browser navigation failed", error);
+            Toast.makeText(this, "تعذر فتح الرابط الخارجي", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void openRequestedPopup(WebView popup) {
-        if (popup == null || browserOverlay == null || !tvBrowserMode) return;
-        if (activePopupWebView != null) {
-            try { browserOverlay.removeView(activePopupWebView); activePopupWebView.destroy(); } catch (Exception ignored) { }
+        if (popup == null || browserOverlay == null || !tvBrowserMode || isFinishing() || isDestroyed()) {
+            discardRequestedPopup(popup);
+            return;
+        }
+        if (activePopupWebView != null && activePopupWebView != popup) {
+            WebView previous = activePopupWebView;
+            activePopupWebView = null;
+            try {
+                if (previous.getParent() == browserOverlay) browserOverlay.removeView(previous);
+                previous.stopLoading();
+                previous.destroy();
+            } catch (Exception ignored) { }
         }
         if (pendingPopupWebView == popup) pendingPopupWebView = null;
+        if (pendingBrowserFileChooser != null) {
+            try { pendingBrowserFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingBrowserFileChooser = null;
+        }
+        if (popupRequestDialog != null) {
+            popupRequestDialog.setOnCancelListener(null);
+            popupRequestDialog.dismiss();
+            popupRequestDialog = null;
+        }
         activePopupWebView = popup;
         popup.setBackgroundColor(Color.BLACK);
         popup.setFocusable(true);
         popup.setFocusableInTouchMode(true);
+        popup.setVisibility(View.VISIBLE);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
+        if (popup.getParent() instanceof ViewGroup) {
+            ((ViewGroup) popup.getParent()).removeView(popup);
+        }
         browserOverlay.addView(popup, lp);
         popup.bringToFront();
         popup.requestFocus();
@@ -9393,9 +12546,20 @@ public class MainActivity extends Activity {
     }
 
     private void discardRequestedPopup(WebView popup) {
-        if (pendingPopupWebView == popup) pendingPopupWebView = null;
         if (popup == null) return;
-        try { popup.stopLoading(); popup.destroy(); } catch (Exception ignored) { }
+        if (pendingPopupWebView == popup) pendingPopupWebView = null;
+        if (activePopupWebView == popup) {
+            activePopupWebView = null;
+            if (browserOverlay != null && popup.getParent() == browserOverlay) {
+                browserOverlay.removeView(popup);
+            }
+        }
+        try {
+            popup.stopLoading();
+            popup.setWebChromeClient(null);
+            popup.setWebViewClient(null);
+            popup.destroy();
+        } catch (Exception ignored) { }
     }
 
     private boolean closeWebFullscreen() {
@@ -10600,6 +13764,22 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK
+                && event.getAction() == android.view.KeyEvent.ACTION_UP) {
+            if (activePopupWebView != null) {
+                WebView popup = activePopupWebView;
+                if (popup.canGoBack()) popup.goBack();
+                else discardRequestedPopup(popup);
+                return true;
+            }
+            if (pendingPopupWebView != null) {
+                discardRequestedPopup(pendingPopupWebView);
+                if (popupRequestDialog != null && popupRequestDialog.isShowing()) {
+                    popupRequestDialog.dismiss();
+                }
+                return true;
+            }
+        }
         if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
                 && handleImageRemoteKey(event.getKeyCode())) {
             return true;
@@ -14935,6 +18115,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (pendingBrowserFileChooser != null) {
+            try { pendingBrowserFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingBrowserFileChooser = null;
+        }
         MediaFormatRepairPipeline activeRepair = mediaFormatRepairPipeline;
         mediaFormatRepairPipeline = null;
         if (activeRepair != null) activeRepair.stop();
@@ -14967,9 +18151,13 @@ public class MainActivity extends Activity {
             pendingPlayback = null;
         }
 
-        if (popupRequestDialog != null) { popupRequestDialog.dismiss(); popupRequestDialog = null; }
-        if (pendingPopupWebView != null) { try { pendingPopupWebView.destroy(); } catch (Exception ignored) { } pendingPopupWebView = null; }
-        if (activePopupWebView != null) { try { activePopupWebView.destroy(); } catch (Exception ignored) { } activePopupWebView = null; }
+        if (popupRequestDialog != null) {
+            popupRequestDialog.setOnCancelListener(null);
+            popupRequestDialog.dismiss();
+            popupRequestDialog = null;
+        }
+        if (pendingPopupWebView != null) discardRequestedPopup(pendingPopupWebView);
+        if (activePopupWebView != null) discardRequestedPopup(activePopupWebView);
         if (fallbackWebView != null) {
             fallbackWebView.stopLoading();
             fallbackWebView.destroy();
