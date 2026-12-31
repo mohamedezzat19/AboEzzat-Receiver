@@ -46,6 +46,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.EditText;
 import android.widget.Button;
 import org.json.JSONObject;
