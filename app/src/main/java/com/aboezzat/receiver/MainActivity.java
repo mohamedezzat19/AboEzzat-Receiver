@@ -6197,7 +6197,26 @@ public class MainActivity extends Activity {
 
     // Avoid handing audio tracks or individual HLS segments to the video player.
     // The shared download flow can resolve qualities from the original page URL.
+    private boolean isCapturedBrowserAudioCandidate(String value, java.util.Map<String, String> headers) {
+        if (isBrowserCaptureAudioCandidate(value)) return true;
+        if (headers == null) return false;
+        for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null
+                    || !"content-type".equalsIgnoreCase(entry.getKey())) continue;
+            String mime = entry.getValue().toLowerCase(Locale.ROOT).trim();
+            return mime.startsWith("audio/");
+        }
+        return false;
+    }
+
     private boolean isCapturedBrowserVideoCandidate(String value, java.util.Map<String, String> headers) {
+        if (headers != null) {
+            for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                if (entry.getKey() != null && entry.getValue() != null
+                        && "content-type".equalsIgnoreCase(entry.getKey())
+                        && entry.getValue().toLowerCase(Locale.ROOT).trim().startsWith("audio/")) return false;
+            }
+        }
         if (isBrowserCaptureVideoCandidate(value)) return true;
         if (headers == null) return false;
         for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
@@ -6245,8 +6264,11 @@ public class MainActivity extends Activity {
         if (url == null) return;
         String cleanUrl = url.trim();
         if (cleanUrl.isEmpty() || cleanUrl.length() > 8192 || !isHttpUrl(cleanUrl)
-                || !isDirectStreamUrl(cleanUrl) || isImageUrl(cleanUrl)
-                || (!isBrowserCaptureAudioCandidate(cleanUrl)
+                || isImageUrl(cleanUrl)
+                || (!isDirectStreamUrl(cleanUrl)
+                    && !isCapturedBrowserAudioCandidate(cleanUrl, headers)
+                    && !isCapturedBrowserVideoCandidate(cleanUrl, headers))
+                || (!isCapturedBrowserAudioCandidate(cleanUrl, headers)
                     && !isCapturedBrowserVideoCandidate(cleanUrl, headers))) return;
         java.util.LinkedHashMap<String, String> safeHeaders = new java.util.LinkedHashMap<>();
         if (headers != null) {
@@ -6781,7 +6803,7 @@ public class MainActivity extends Activity {
                     || !isHttpUrl(url) || url.trim().length() > 8192) return;
             String mime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT).trim();
             if (mime.startsWith("audio/")) {
-                acceptCapturedBrowserTrack(url, title, true);
+                acceptCapturedBrowserTrack(url, title, true, mime, pageUrl);
             } else if (mime.startsWith("video/") || mime.contains("mpegurl") || mime.contains("dash+xml")) {
                 acceptCapturedBrowserTrack(url, title, false, mime, pageUrl);
             }
@@ -6794,9 +6816,12 @@ public class MainActivity extends Activity {
         private void acceptCapturedBrowserTrack(String url, String title, boolean audio,
                 String responseMime, String sourcePageUrl) {
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
-                    || !isHttpUrl(url) || url.trim().length() > 4096) return;
+                    || !isHttpUrl(url) || url.trim().length() > 8192) return;
             String cleanUrl = url.trim();
-            boolean classifiedAudio = isBrowserCaptureAudioCandidate(cleanUrl);
+            boolean classifiedAudio = isCapturedBrowserAudioCandidate(cleanUrl,
+                    responseMime == null || responseMime.isEmpty()
+                            ? java.util.Collections.emptyMap()
+                            : java.util.Collections.singletonMap("Content-Type", responseMime));
             boolean classifiedVideo = isCapturedBrowserVideoCandidate(cleanUrl,
                     responseMime == null || responseMime.isEmpty()
                             ? java.util.Collections.emptyMap()
