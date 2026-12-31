@@ -6640,17 +6640,6 @@ public class MainActivity extends Activity {
         view.evaluateJavascript(js, null);
     }
 
-    private boolean isTikTokLiveBrowserPage(String value) {
-        if (value == null || !value.startsWith("http")) return false;
-        try {
-            Uri uri = Uri.parse(value);
-            String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
-            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.ROOT);
-            return (host.equals("tiktok.com") || host.endsWith(".tiktok.com"))
-                    && path.matches(".*/live(?:/.*)?$");
-        } catch (Exception ignored) { return false; }
-    }
-
     private void injectReceiverBrowserCapture(WebView view) {
         if (view == null || view != fallbackWebView || !sharedBrowserCaptureMode) return;
         String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
