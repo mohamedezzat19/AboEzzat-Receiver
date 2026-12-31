@@ -8653,6 +8653,7 @@ public class MainActivity extends Activity {
                         browserTabUrls.add(home);
                         browserTabIndex = browserTabUrls.size() - 1;
                         persistBrowserTabs();
+                        refreshBrowserTabStrip();
                         if (fallbackWebView != null) fallbackWebView.loadUrl(home);
                         if (browserAddress != null) browserAddress.setText(home);
                         Toast.makeText(this, "تم فتح تبويب جديد", Toast.LENGTH_SHORT).show();
@@ -8661,6 +8662,7 @@ public class MainActivity extends Activity {
                             browserTabUrls.remove(browserTabIndex);
                             browserTabIndex = Math.min(browserTabIndex, browserTabUrls.size() - 1);
                             persistBrowserTabs();
+                            refreshBrowserTabStrip();
                             openBrowserTab(browserTabIndex);
                         } else {
                             Toast.makeText(this, "هذا آخر تبويب مفتوح", Toast.LENGTH_SHORT).show();
