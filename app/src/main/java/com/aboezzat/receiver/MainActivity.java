@@ -6726,8 +6726,12 @@ public class MainActivity extends Activity {
                     ? lastSharedBrowserActiveFrameUrl
                     : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl);
             if (page != null && isHttpUrl(page)) headers.put("Referer", page);
-            if (audio) lastSharedBrowserAudioUrl = url.trim();
-            else queueSharedBrowserMediaCandidate(url.trim(), headers);
+            if (audio) {
+                lastSharedBrowserAudioUrl = url.trim();
+                queueSharedBrowserMediaCandidate(url.trim(), headers);
+            } else {
+                queueSharedBrowserMediaCandidate(url.trim(), headers);
+            }
         }
     }
 
@@ -7176,7 +7180,7 @@ public class MainActivity extends Activity {
                 try {
                     String ua = current == null ? "" : current.getSettings().getUserAgentString();
                     if (ua != null && !ua.trim().isEmpty() && ua.length() <= 1024
-                            && !ua.contains("\\r") && !ua.contains("\\n")) {
+                            && !ua.contains("\r") && !ua.contains("\n")) {
                         baseHeaders.put("User-Agent", ua);
                     }
                 } catch (Exception ignored) { }
@@ -7196,7 +7200,7 @@ public class MainActivity extends Activity {
                     try {
                         String cookie = android.webkit.CookieManager.getInstance().getCookie(video);
                         if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
-                                && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                                && !cookie.contains("\r") && !cookie.contains("\n")) {
                             videoHeaders.put("Cookie", cookie);
                         }
                     } catch (Exception ignored) { }
@@ -7208,11 +7212,12 @@ public class MainActivity extends Activity {
                     try {
                         String cookie = android.webkit.CookieManager.getInstance().getCookie(audio);
                         if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
-                                && !cookie.contains("\\r") && !cookie.contains("\\n")) {
+                                && !cookie.contains("\r") && !cookie.contains("\n")) {
                             audioHeaders.put("Cookie", cookie);
                         }
                     } catch (Exception ignored) { }
                     lastSharedBrowserAudioUrl = audio;
+                    queueSharedBrowserMediaCandidate(audio, audioHeaders);
                 }
                 if (platform != null && !platform.trim().isEmpty()) {
                     Log.i(TAG, "Fast social browser fallback returned a candidate for "
