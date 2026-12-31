@@ -6701,7 +6701,7 @@ public class MainActivity extends Activity {
                 + "var k=u.split('#')[0];if(k!==dramaFrameKey){dramaFrameKey=k;var t=document.title||'Drama Live',p='';"
                 + "var m=document.querySelector(\"meta[property='og:image'],meta[name='twitter:image']\");if(m)p=m.content||'';"
                 + "if(window.AboEzzatBridge&&window.AboEzzatBridge.onActivePlayerFrameChanged)window.AboEzzatBridge.onActivePlayerFrameChanged(u,t,p);}}catch(e){}}"
-                + "if((location.hostname||'').toLowerCase()==='dramalive.cc'||(location.hostname||'').toLowerCase().endsWith('.dramalive.cc')){";
+                + "if((location.hostname||'').toLowerCase()==='dramalive.cc'||(location.hostname||'').toLowerCase().endsWith('.dramalive.cc')){"
                 + "document.addEventListener('focusin',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
                 + "document.addEventListener('pointerdown',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
                 + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);document.addEventListener('focusout',function(){setTimeout(reportDramaLiveFrame,150);},true);document.addEventListener('visibilitychange',reportDramaLiveFrame,true);setInterval(reportDramaLiveFrame,500);}"
