@@ -6670,6 +6670,67 @@ public class MainActivity extends Activity {
         view.evaluateJavascript(js, null);
     }
 
+    // Conservative ad-host list mirrored from the Cast browser. Player CDNs and analytics
+    // used for player initialization are intentionally not included.
+    private final java.util.List<String> receiverBrowserAdDomains = java.util.Arrays.asList(
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adservice.google.com", "pagead2.googlesyndication.com",
+            "adcolony.com", "criteo.com", "adnxs.com", "outbrain.com",
+            "taboola.com", "popads.net", "popcash.net", "propellerads.com",
+            "adsterra.com", "exoclick.com", "smartadserver.com",
+            "zedo.com", "adroll.com", "pubmatic.com", "rubiconproject.com",
+            "trafficjunky.net", "juicyads.com", "hilltopads.net",
+            "onclickads.net", "ero-advertising.com"
+    );
+
+    private boolean isReceiverBrowserAdUrl(String value) {
+        if (value == null || value.trim().isEmpty()) return false;
+        String lower = value.toLowerCase(java.util.Locale.ROOT);
+        if (lower.contains("/ddm/trackimp/") || lower.contains("/ddm/trackclk/")
+                || lower.contains("/pagead/") || lower.contains("/gampad/ads")) return true;
+        try {
+            String host = android.net.Uri.parse(value).getHost();
+            if (host == null) return false;
+            host = host.toLowerCase(java.util.Locale.ROOT);
+            if (host.startsWith("www.")) host = host.substring(4);
+            for (String domain : receiverBrowserAdDomains) {
+                if (host.equals(domain) || host.endsWith("." + domain)) return true;
+            }
+        } catch (Exception ignored) { }
+        return false;
+    }
+
+    // Port of Cast's conservative popup/overlay guard. YouTube is deliberately
+    // excluded because its own player DOM contains similarly named ad controls.
+    private void injectReceiverPopupAndOverlayBlocker(WebView view) {
+        if (view == null) return;
+        String pageUrl = view.getUrl();
+        if (isReceiverYouTubePage(pageUrl)) return;
+        String js = "(function(){try{"
+                + "if(window.__aboReceiverPopupGuardV1)return;window.__aboReceiverPopupGuardV1=true;"
+                + "var adHosts=" + new org.json.JSONArray(receiverBrowserAdDomains).toString() + ";"
+                + "function isAd(u){try{var h=new URL(u,location.href).hostname.toLowerCase().replace(/^www\\./,'');"
+                + "for(var i=0;i<adHosts.length;i++)if(h===adHosts[i]||h.endsWith('.'+adHosts[i]))return true;"
+                + "return /(^|[.-])(popunder|popads|popcash|onclickads|trafficjunky)([.-]|$)/i.test(h);"
+                + "}catch(e){return false;}}"
+                + "var nativeOpen=window.open;window.open=function(u,n,f){if(!u||isAd(String(u)))return null;"
+                + "try{var d=new URL(String(u),location.href);if(d.protocol==='http:'||d.protocol==='https:'){location.href=d.href;return window;}}catch(e){}return null;};"
+                + "document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[target]'):null;if(!a)return;"
+                + "if((a.getAttribute('target')||'').toLowerCase()!=='_blank')return;var h=a.href||a.getAttribute('href')||'';"
+                + "if(isAd(h)){e.preventDefault();e.stopImmediatePropagation();return;}if(/^https?:/i.test(h)){e.preventDefault();e.stopImmediatePropagation();location.href=h;}},true);"
+                + "document.addEventListener('submit',function(e){var f=e.target;if(!f||!f.getAttribute||(f.getAttribute('target')||'').toLowerCase()!=='_blank')return;"
+                + "if((f.method||'get').toLowerCase()!=='get')return;var d;try{d=new URL(f.getAttribute('action')||location.href,location.href);}catch(x){return;}"
+                + "if(d.protocol!=='http:'&&d.protocol!=='https:')return;try{new FormData(f).forEach(function(v,k){if(typeof v==='string')d.searchParams.append(k,v);});}catch(x){}"
+                + "e.preventDefault();e.stopImmediatePropagation();if(!isAd(d.href))location.href=d.href;},true);"
+                + "function clean(){try{var ns=document.querySelectorAll('[class],[id]');for(var i=0;i<ns.length;i++){var n=ns[i];"
+                + "var z=((n.id||'')+' '+(typeof n.className==='string'?n.className:'')).toLowerCase();"
+                + "if(/(^|[-_ ])(ad|ads|advert|advertisement|banner-ad|popup-ad|popunder)([-_ ]|$)/.test(z)"
+                + "&&(n.tagName==='IFRAME'||n.tagName==='INS'||n.tagName==='DIV'||n.tagName==='ASIDE'))n.style.setProperty('display','none','important');}}catch(e){}}"
+                + "clean();if(!window.__aboReceiverAdCleanTimer)window.__aboReceiverAdCleanTimer=setInterval(clean,1800);"
+                + "}catch(e){}})();";
+        view.evaluateJavascript(js, null);
+    }
+
     private void injectReceiverBrowserCapture(WebView view) {
         if (view == null || view != fallbackWebView || !sharedBrowserCaptureMode) return;
         String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
@@ -10813,6 +10874,7 @@ public class MainActivity extends Activity {
                     if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
                     if (view == fallbackWebView && tvBrowserMode && url != null) {
                         injectReceiverYouTubeAdSkip(view);
+                        injectReceiverPopupAndOverlayBlocker(view);
                         if (isTikTokLiveBrowserPage(url)) injectReceiverTikTokLiveAutoplay(view);
                     }
                     if (tvBrowserMode && browserAddress != null && url != null) {
