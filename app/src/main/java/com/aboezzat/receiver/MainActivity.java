@@ -10814,11 +10814,17 @@ public class MainActivity extends Activity {
             String frameHost = frame.getHost();
             if (endpointHost == null || frameHost == null
                     || !endpointHost.equalsIgnoreCase(frameHost)) return false;
+            if (endpoint.getUserInfo() != null || endpoint.getPort() < -1
+                    || (endpoint.getPort() != -1 && endpoint.getPort() != 80
+                        && endpoint.getPort() != 443 && endpoint.getPort() != 8080
+                        && endpoint.getPort() != 8443)) return false;
+            if (endpoint.getFragment() != null && endpoint.getFragment().length() > 512) return false;
             String path = ((endpoint.getPath() == null ? "" : endpoint.getPath())
                     + "?" + (endpoint.getQuery() == null ? "" : endpoint.getQuery()))
                     .toLowerCase(Locale.ROOT);
-            if (path.length() > 2048) return false;
-            return path.matches(".*(?:\\.json(?:[?#].*)?|/api/|/get\\.php(?:[?#].*)?|/player/|/embed/|/stream/|manifest|playlist|source=|file=).*");
+            if (path.length() > 2048 || path.contains("\\u0000")) return false;
+            if (path.matches(".*\\.(?:png|jpe?g|gif|webp|svg|css|js|woff2?|ttf|ico)(?:[?#].*)?$")) return false;
+            return path.matches(".*(?:\\.json(?:[?#].*)?|/api/|/get\\.php(?:[?#].*)?|/player/|/embed/|/stream/|manifest|playlist|source=|file=|channel=|playurl=|config=).*");
         } catch (Exception ignored) {
             return false;
         }
@@ -10833,17 +10839,44 @@ public class MainActivity extends Activity {
             if (!"http".equalsIgnoreCase(protocol) && !"https".equalsIgnoreCase(protocol)) return false;
             if (parsed.getUserInfo() != null || parsed.getHost() == null
                     || parsed.getHost().isEmpty()) return false;
+            if (value.indexOf('\\') >= 0 || value.indexOf('\r') >= 0
+                    || value.indexOf('\n') >= 0 || value.indexOf('\t') >= 0) return false;
             int port = parsed.getPort();
             if (port != -1 && port != 80 && port != 443 && port != 8080 && port != 8443) return false;
+
             String host = parsed.getHost().toLowerCase(Locale.ROOT);
+            while (host.endsWith(".")) host = host.substring(0, host.length() - 1);
+            if (host.isEmpty() || host.length() > 253) return false;
             if (host.equals("localhost") || host.endsWith(".localhost")
-                    || host.endsWith(".local") || host.equals("metadata.google.internal")) return false;
-            java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(host);
-            if (addresses == null || addresses.length == 0) return false;
+                    || host.endsWith(".local") || host.endsWith(".internal")
+                    || host.endsWith(".test") || host.endsWith(".invalid")
+                    || host.endsWith(".example") || host.endsWith(".onion")
+                    || host.equals("metadata.google.internal")
+                    || host.equals("metadata.azure.internal")) return false;
+            if (host.contains("%") || host.contains("/") || host.contains("\\")
+                    || host.contains("@") || host.contains(" ")) return false;
+
+            String asciiHost = java.net.IDN.toASCII(host,
+                    java.net.IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
+            if (!asciiHost.equals(host) && !host.matches("[0-9a-f:.]+")) return false;
+            java.net.InetAddress[] addresses = java.net.InetAddress.getAllByName(asciiHost);
+            if (addresses == null || addresses.length == 0 || addresses.length > 16) return false;
             for (java.net.InetAddress address : addresses) {
                 if (address == null || address.isAnyLocalAddress() || address.isLoopbackAddress()
                         || address.isLinkLocalAddress() || address.isSiteLocalAddress()
                         || address.isMulticastAddress()) return false;
+                byte[] raw = address.getAddress();
+                if (raw == null || raw.length == 0) return false;
+                if (raw.length == 4) {
+                    int a = raw[0] & 255, b = raw[1] & 255;
+                    if (a == 0 || a == 10 || a == 127 || a >= 224
+                            || (a == 100 && b >= 64 && b <= 127)
+                            || (a == 169 && b == 254)
+                            || (a == 172 && b >= 16 && b <= 31)
+                            || (a == 192 && b == 168)
+                            || (a == 192 && b == 0)
+                            || (a == 198 && (b == 18 || b == 19))) return false;
+                }
             }
             return true;
         } catch (Exception ignored) {
@@ -10852,12 +10885,13 @@ public class MainActivity extends Activity {
     }
 
     private boolean addBoundedReceiverDramaProbe(String key) {
-        if (key == null || key.isEmpty()) return false;
+        if (key == null || key.isEmpty() || key.length() > 8192) return false;
         synchronized (receiverDramaLiveProbeRequests) {
             if (receiverDramaLiveProbeRequests.contains(key)) return false;
             if (receiverDramaLiveProbeRequests.size() >= 64) {
                 java.util.Iterator<String> iterator = receiverDramaLiveProbeRequests.iterator();
-                if (iterator.hasNext()) {
+                int removeCount = Math.max(1, receiverDramaLiveProbeRequests.size() / 4);
+                while (iterator.hasNext() && removeCount-- > 0) {
                     iterator.next();
                     iterator.remove();
                 }
@@ -10868,23 +10902,26 @@ public class MainActivity extends Activity {
     }
 
     private boolean isReceiverDramaMediaField(String key) {
-        if (key == null) return false;
-        String lower = key.toLowerCase(Locale.ROOT);
-        return lower.matches(".*(file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media|content|play).*");
+        if (key == null || key.isEmpty() || key.length() > 128) return false;
+        String lower = key.toLowerCase(Locale.ROOT)
+                .replace("-", "").replace("_", "").replace("$", "");
+        return lower.matches(".*(file|url|src|source|hls|m3u8|mp4|stream|manifest|playlist|video|audio|media|content|play|dash|mpd|link|path|quality|format).*");
     }
 
     private void collectReceiverDramaMediaUrls(Object node, String baseUrl,
             java.util.Set<String> output, int depth) {
-        if (node == null || depth > 8 || output.size() >= 48) return;
+        if (node == null || depth > 10 || output == null || output.size() >= 48) return;
         if (node instanceof org.json.JSONObject) {
             org.json.JSONObject object = (org.json.JSONObject) node;
             java.util.Iterator<String> keys = object.keys();
-            while (keys.hasNext() && output.size() < 48) {
+            int visited = 0;
+            while (keys.hasNext() && output.size() < 48 && visited++ < 128) {
                 String key = keys.next();
+                if (key == null || key.length() > 128) continue;
                 Object value = object.opt(key);
-                if (isReceiverDramaMediaField(key)) {
-                    collectReceiverDramaMediaUrls(value, baseUrl, output, depth + 1);
-                } else if (value instanceof org.json.JSONObject || value instanceof org.json.JSONArray) {
+                if (isReceiverDramaMediaField(key)
+                        || value instanceof org.json.JSONObject
+                        || value instanceof org.json.JSONArray) {
                     collectReceiverDramaMediaUrls(value, baseUrl, output, depth + 1);
                 }
             }
@@ -10892,7 +10929,7 @@ public class MainActivity extends Activity {
         }
         if (node instanceof org.json.JSONArray) {
             org.json.JSONArray array = (org.json.JSONArray) node;
-            for (int i = 0; i < array.length() && i < 64 && output.size() < 48; i++) {
+            for (int i = 0; i < array.length() && i < 96 && output.size() < 48; i++) {
                 collectReceiverDramaMediaUrls(array.opt(i), baseUrl, output, depth + 1);
             }
             return;
@@ -10900,23 +10937,31 @@ public class MainActivity extends Activity {
         if (!(node instanceof String)) return;
         String raw = ((String) node).trim();
         if (raw.isEmpty() || raw.length() > 16384) return;
-        String value = raw.replace("\\\\/", "/").replace("\\\\u0026", "&")
-                .replace("\\\\u003a", ":").replace("&amp;", "&")
-                .replace("\\u0026", "&").replace("\\/", "/");
+        String value = raw.replace("\\\\/", "/").replace("\\u0026", "&")
+                .replace("\\u003a", ":").replace("\\u003d", "=")
+                .replace("&amp;", "&").replace("&#38;", "&")
+                .replace("\\/", "/").trim();
+        if (value.startsWith("javascript:") || value.startsWith("data:")
+                || value.startsWith("blob:")) return;
         try {
-            String resolved = new URL(new URL(baseUrl), value).toString();
-            if (isBrowserCaptureVideoCandidate(resolved) || isBrowserCaptureAudioCandidate(resolved)) {
-                output.add(resolved);
+            String resolved;
+            if (value.startsWith("//")) {
+                Uri base = Uri.parse(baseUrl);
+                resolved = (base.getScheme() == null ? "https" : base.getScheme()) + ":" + value;
+            } else {
+                resolved = new URL(new URL(baseUrl), value).toString();
             }
+            if (isBrowserCaptureVideoCandidate(resolved)
+                    || isBrowserCaptureAudioCandidate(resolved)) output.add(resolved);
         } catch (Exception ignored) { }
         java.util.regex.Matcher matcher = java.util.regex.Pattern
-                .compile("https?://[^\\s\\x22\\x27<>\\\\]+",
+                .compile("https?://[^\\\\s\\\\x22\\\\x27<>\\\\\\\\]+",
                         java.util.regex.Pattern.CASE_INSENSITIVE).matcher(value);
         while (matcher.find() && output.size() < 48) {
-            String candidate = matcher.group().replaceAll("[),;]+$", "");
-            if (isBrowserCaptureVideoCandidate(candidate) || isBrowserCaptureAudioCandidate(candidate)) {
-                output.add(candidate);
-            }
+            String candidate = matcher.group().replaceAll("[),;]+$", "")
+                    .replace("\\\\/", "/").replace("&amp;", "&");
+            if (isBrowserCaptureVideoCandidate(candidate)
+                    || isBrowserCaptureAudioCandidate(candidate)) output.add(candidate);
         }
     }
 
@@ -10926,16 +10971,22 @@ public class MainActivity extends Activity {
         if (isHttpUrl(frameUrl)) result.put("Referer", frameUrl);
         if (userAgent != null && !userAgent.trim().isEmpty()) result.put("User-Agent", userAgent);
         try {
+            Uri frame = Uri.parse(frameUrl == null ? "" : frameUrl);
+            if (frame.getScheme() != null && frame.getHost() != null) {
+                result.put("Origin", frame.getScheme() + "://" + frame.getAuthority());
+            }
+        } catch (Exception ignored) { }
+        try {
             String candidateHost = Uri.parse(candidateUrl).getHost();
             String endpointHost = Uri.parse(endpointUrl).getHost();
             String cookieUrl = candidateHost != null && candidateHost.equalsIgnoreCase(endpointHost)
                     ? endpointUrl : candidateUrl;
             String cookie = android.webkit.CookieManager.getInstance().getCookie(cookieUrl);
             if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192
-                    && !cookie.contains("\r") && !cookie.contains("\n")) {
-                result.put("Cookie", cookie);
-            }
+                    && !cookie.contains("\r") && !cookie.contains("\n")) result.put("Cookie", cookie);
         } catch (Exception ignored) { }
+        result.put("Accept", "video/*,application/vnd.apple.mpegurl,application/dash+xml,*/*;q=0.5");
+        result.put("Accept-Language", java.util.Locale.getDefault().toLanguageTag());
         return result;
     }
 
