@@ -6456,16 +6456,15 @@ public class MainActivity extends Activity {
     }
 
     private String getBrowserCapturePageUrl() {
-        String value = lastSharedBrowserPageUrl;
-        if (value == null || !isHttpUrl(value)) {
-            value = fallbackWebView == null ? "" : fallbackWebView.getUrl();
-        }
+        String value = fallbackWebView == null ? "" : fallbackWebView.getUrl();
+        if (value == null || !isHttpUrl(value)) value = lastSharedBrowserPageUrl;
         return value != null && isHttpUrl(value) ? value : "";
     }
 
     private String compactBrowserCaptureUrl(String value) {
         if (value == null || value.trim().isEmpty()) return "لا يوجد رابط صفحة متاح";
         String clean = value.trim();
+        if (!isHttpUrl(clean)) return "رابط الصفحة غير متاح";
         return clean.length() > 180 ? clean.substring(0, 90) + "…" + clean.substring(clean.length() - 70) : clean;
     }
 
@@ -6478,7 +6477,7 @@ public class MainActivity extends Activity {
             android.content.ClipboardManager clipboard =
                     (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
             if (clipboard == null) throw new IllegalStateException("Clipboard unavailable");
-            clipboard.setPrimaryClip(ClipData.newPlainText(label, value));
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, value));
             Toast.makeText(this, "تم نسخ " + label, Toast.LENGTH_SHORT).show();
         } catch (Exception error) {
             Log.w(TAG, "Unable to copy browser capture text", error);
@@ -8685,9 +8684,9 @@ public class MainActivity extends Activity {
                         addBrowserChooserUri(unique, item);
                     } catch (Exception ignored) { }
                 }
-            } else {
-                addBrowserChooserUri(unique, data.getData());
             }
+            // Some document providers populate both ClipData and the primary data URI.
+            addBrowserChooserUri(unique, data.getData());
             if (!unique.isEmpty()) results = unique.values().toArray(new Uri[0]);
         }
 
@@ -8720,6 +8719,10 @@ public class MainActivity extends Activity {
             Intent chooser = params.createIntent();
             if (chooser == null) throw new IllegalStateException("No chooser intent");
             chooser.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            chooser.putExtra(Intent.EXTRA_TITLE, "اختيار ملف");
+            if (params.getMode() == WebChromeClient.FileChooserParams.MODE_OPEN_MULTIPLE) {
+                chooser.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            }
             pendingBrowserFileChooser = callback;
             startActivityForResult(chooser, REQUEST_BROWSER_FILE_CHOOSER);
             return true;
