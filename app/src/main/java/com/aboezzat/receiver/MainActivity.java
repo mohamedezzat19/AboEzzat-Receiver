@@ -6535,6 +6535,22 @@ public class MainActivity extends Activity {
         }
 
         @android.webkit.JavascriptInterface
+        public void onActiveVideoChanged(String key, String title, String posterUrl) {
+            if (owner != fallbackWebView || !sharedBrowserCaptureMode
+                    || key == null || key.isEmpty() || key.length() > 512) return;
+            if (title != null && !title.trim().isEmpty()) {
+                String clean = title.trim();
+                lastSharedBrowserTitle = clean.length() > 160 ? clean.substring(0, 160) : clean;
+            }
+            synchronized (sharedBrowserCaptureLock) {
+                sharedBrowserCaptureCandidates.clear();
+            }
+            lastSharedBrowserAudioUrl = null;
+            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+        }
+
+        @android.webkit.JavascriptInterface
         public void onCapturedVideoTrack(String url, String title, String posterUrl) {
             acceptCapturedBrowserTrack(url, title, false);
         }
@@ -6584,8 +6600,10 @@ public class MainActivity extends Activity {
                 + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v);});"
                 + "a.sort(function(x,y){return area(y)-area(x);});if(a.length){var v=a[0],u=v.currentSrc||v.src||v.getAttribute('src')||'',t=d.title||document.title||'Video';"
                 + "if(window.AboEzzatBridge)window.AboEzzatBridge.onMetaFound(t,v.poster||'');send(u,t);"
-                + "var st=w.__aboReceiverState||(w.__aboReceiverState={since:(w.performance&&performance.now?performance.now():0)-1800,seen:{}});"
-                + "var es=w.performance&&performance.getEntriesByType?performance.getEntriesByType('resource'):[],now=w.performance&&w.performance.now?w.performance.now():0;"
+                + "var key=(w.location.href||'')+'|'+u+'|'+vs.indexOf(v),st=w.__aboReceiverState;"
+                + "if(!st||st.key!==key){st={key:key,since:(w.performance&&w.performance.now?performance.now():0)-1800,seen:{}};w.__aboReceiverState=st;"
+                + "if(window.AboEzzatBridge)window.AboEzzatBridge.onActiveVideoChanged(key,t,v.poster||'');}"
+                + "var es=w.performance&&w.performance.getEntriesByType?w.performance.getEntriesByType('resource'):[],now=w.performance&&w.performance.now?w.performance.now():0;"
                 + "for(var i=0;i<es.length;i++){var e=es[i],n=e.name||'',l=n.toLowerCase();if(st.seen[n]||e.startTime<st.since||now-e.startTime>12000||(!audio(l)&&!video(l)))continue;st.seen[n]=1;send(n,t);}return true;}"
                 + "var fs=d.querySelectorAll('iframe,frame');for(var k=0;k<fs.length;k++){try{if(scan(fs[k].contentWindow,seen))return true;}catch(e){}}return false;}catch(e){return false;}}"
                 + "function tick(){scan(window,[]);}['playing','play','loadedmetadata','canplay'].forEach(function(n){document.addEventListener(n,tick,true);});"
@@ -10560,6 +10578,16 @@ public class MainActivity extends Activity {
                 @Override
                 public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                     super.onPageStarted(view, url, favicon);
+                    if (view == fallbackWebView && sharedBrowserCaptureMode) {
+                        fallbackPageUrl = url == null ? "" : url;
+                        synchronized (sharedBrowserCaptureLock) {
+                            sharedBrowserCaptureCandidates.clear();
+                        }
+                        lastSharedBrowserAudioUrl = null;
+                        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+                        lastSharedBrowserTitle = "";
+                        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                    }
                     if (view == fallbackWebView) {
                         browserTabProgress = 0;
                         updateBrowserNavigationControls();
