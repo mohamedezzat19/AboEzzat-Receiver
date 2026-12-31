@@ -10866,6 +10866,14 @@ public class MainActivity extends Activity {
                         if (receiverTikTokLiveAutoCaptureMode && !tikTokLivePage) {
                             receiverTikTokLiveAutoCaptureMode = false;
                             sharedBrowserCaptureMode = false;
+                            sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+                            synchronized (sharedBrowserCaptureLock) {
+                                sharedBrowserCaptureCandidates.clear();
+                            }
+                            lastSharedBrowserActiveFrameUrl = "";
+                            lastSharedBrowserAudioUrl = null;
+                            lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+                            updateBrowserMediaButton();
                         }
                         if (tikTokLivePage && !sharedBrowserCaptureMode) {
                             sharedBrowserCaptureMode = true;
