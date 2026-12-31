@@ -8959,6 +8959,7 @@ public class MainActivity extends Activity {
                         if (android.os.Build.VERSION.SDK_INT >= 21)
                             manager.setAcceptThirdPartyCookies(fallbackWebView, cookies.isChecked());
                         BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+                        applyBrowserUserAgent(fallbackWebView);
                     }
                     Toast.makeText(this, "تم حفظ الإعدادات؛ أعد تحميل الصفحة لتطبيق كل التغييرات", Toast.LENGTH_LONG).show();
                 }).show();
@@ -9135,7 +9136,8 @@ public class MainActivity extends Activity {
                 "📋 نسخ رابط الصفحة", "🌐 فتح في متصفح خارجي", "⟳ تحديث بدون كاش",
                 "■ إيقاف تحميل الصفحة", "＋ تكبير الصفحة", "－ تصغير الصفحة",
                 "🖥 التبديل بين الهاتف وسطح المكتب", "🧹 مسح كاش المتصفح فقط",
-                "🗑 مسح سجل التصفح", "⚠ مسح كل بيانات المواقع وتسجيلات الدخول"
+                "🗑 مسح سجل التصفح", "⚠ مسح كل بيانات المواقع وتسجيلات الدخول",
+                "🧭 اختيار User-Agent للمتصفح"
         };
         newReceiverDialogBuilder().setTitle("قائمة المتصفح").setItems(options, (d, which) -> {
             switch (which) {
@@ -9170,6 +9172,7 @@ public class MainActivity extends Activity {
                     Toast.makeText(this, "تم مسح سجل التصفح فقط؛ تسجيلات الدخول محفوظة", Toast.LENGTH_SHORT).show();
                     break;
                 case 15: confirmClearAllBrowserData(); break;
+                case 16: showBrowserUserAgentDialog(); break;
             }
         }).show();
     }
@@ -9229,12 +9232,92 @@ public class MainActivity extends Activity {
         fallbackWebView.loadUrl(url, headers);
     }
 
+    private String getConfiguredBrowserUserAgent() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        String custom = prefs.getString("browser_user_agent", "").trim();
+        if (!custom.isEmpty()) return custom;
+        if (prefs.getBoolean("desktop", false)) {
+            return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+        }
+        String system = WebSettings.getDefaultUserAgent(this);
+        return system == null || system.trim().isEmpty()
+                ? "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 Chrome/131.0.0.0 Mobile Safari/537.36"
+                : system;
+    }
+
+    private void applyBrowserUserAgent(WebView target) {
+        if (target == null) return;
+        try {
+            target.getSettings().setUserAgentString(getConfiguredBrowserUserAgent());
+        } catch (Exception e) {
+            Log.w(TAG, "Could not apply browser User-Agent", e);
+        }
+    }
+
+    private void showBrowserUserAgentDialog() {
+        SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
+        final String[] labels = {
+                "تلقائي حسب وضع الهاتف / سطح المكتب",
+                "Chrome Android",
+                "Chrome Windows",
+                "Chrome macOS",
+                "Safari iPhone",
+                "User-Agent مخصص"
+        };
+        final String[] values = {
+                "",
+                "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15",
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                ""
+        };
+        String current = prefs.getString("browser_user_agent", "").trim();
+        int selected = 0;
+        for (int i = 1; i < values.length - 1; i++) {
+            if (values[i].equals(current)) selected = i;
+        }
+        if (!current.isEmpty() && selected == 0) selected = values.length - 1;
+        newReceiverDialogBuilder().setTitle("وكيل المستخدم (User-Agent)")
+                .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                    if (which == labels.length - 1) {
+                        EditText input = new EditText(this);
+                        input.setSingleLine(false);
+                        input.setMinLines(2);
+                        input.setText(current);
+                        input.setHint("الصق User-Agent المخصص هنا");
+                        newReceiverDialogBuilder().setTitle("User-Agent مخصص")
+                                .setMessage("سيتم حفظه لهذا المتصفح فقط، ولن تُحذف ملفات الدخول أو الكوكيز.")
+                                .setView(input).setNegativeButton("إلغاء", null)
+                                .setPositiveButton("حفظ", (d, w) -> {
+                                    String value = input.getText().toString().trim();
+                                    if (value.length() < 20 || value.length() > 1024
+                                            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+                                        Toast.makeText(this, "User-Agent غير صالح؛ يجب أن يكون بين 20 و1024 حرفاً وفي سطر واحد", Toast.LENGTH_LONG).show();
+                                        return;
+                                    }
+                                    prefs.edit().putString("browser_user_agent", value).apply();
+                                    applyBrowserUserAgent(fallbackWebView);
+                                    if (fallbackWebView != null && isHttpUrl(fallbackWebView.getUrl())) fallbackWebView.reload();
+                                    Toast.makeText(this, "تم حفظ User-Agent المخصص", Toast.LENGTH_SHORT).show();
+                                }).show();
+                    } else {
+                        prefs.edit().putString("browser_user_agent", values[which]).apply();
+                        applyBrowserUserAgent(fallbackWebView);
+                        if (fallbackWebView != null && isHttpUrl(fallbackWebView.getUrl())) fallbackWebView.reload();
+                        dialog.dismiss();
+                        Toast.makeText(this, "تم تطبيق: " + labels[which], Toast.LENGTH_SHORT).show();
+                    }
+                }).setNegativeButton("إغلاق", null).show();
+    }
+
     private void toggleBrowserDesktopMode() {
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
         boolean next = !prefs.getBoolean("desktop", false);
         prefs.edit().putBoolean("desktop", next).apply();
         if (fallbackWebView != null) {
             BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+            applyBrowserUserAgent(fallbackWebView);
             String url = currentBrowserPageUrl();
             if (!url.isEmpty()) fallbackWebView.reload();
         }
@@ -9383,6 +9466,7 @@ public class MainActivity extends Activity {
             settings.setSupportMultipleWindows(true);
             // Apply the shared Cast-compatible profile after the legacy defaults.
             BrowserParitySettings.apply(this, fallbackWebView, isTelevisionDevice());
+            applyBrowserUserAgent(fallbackWebView);
             CookieManager.getInstance().setAcceptCookie(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                     .getBoolean("cookies", true));
             if (android.os.Build.VERSION.SDK_INT >= 21) {
