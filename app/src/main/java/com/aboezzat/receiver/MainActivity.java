@@ -6574,7 +6574,8 @@ public class MainActivity extends Activity {
         public void onActivePlayerFrameChanged(String frameUrl, String title, String posterUrl) {
             String ownerPageUrl = owner == null ? "" : owner.getUrl();
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
-                    || !isDramaLiveBrowserPage(ownerPageUrl)
+                    || !(isDramaLiveBrowserPage(ownerPageUrl)
+                        || isDramaLiveBrowserPage(fallbackPageUrl))
                     || !isHttpUrl(frameUrl) || frameUrl.trim().length() > 4096) return;
             String cleanFrame = frameUrl.trim();
             try {
@@ -6624,7 +6625,8 @@ public class MainActivity extends Activity {
                 if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
             } catch (Exception ignored) { }
             String ownerPageUrl = owner == null ? "" : owner.getUrl();
-            String page = isDramaLiveBrowserPage(ownerPageUrl)
+            String page = (isDramaLiveBrowserPage(ownerPageUrl)
+                    || isDramaLiveBrowserPage(fallbackPageUrl))
                     && isHttpUrl(lastSharedBrowserActiveFrameUrl)
                     ? lastSharedBrowserActiveFrameUrl
                     : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl);
@@ -11096,7 +11098,10 @@ public class MainActivity extends Activity {
                                     }
                                 } catch (Exception ignored) { }
                                 if (!headers.containsKey("Referer") && !headers.containsKey("referer")) {
-                                    headers.put("Referer", fallbackPageUrl);
+                                    String referer = (isDramaLiveBrowserPage(fallbackPageUrl)
+                                            && isHttpUrl(lastSharedBrowserActiveFrameUrl))
+                                            ? lastSharedBrowserActiveFrameUrl : fallbackPageUrl;
+                                    if (isHttpUrl(referer)) headers.put("Referer", referer);
                                 }
                                 if (isBrowserCaptureAudioCandidate(resource)
                                         || isAudioOnlyBrowserRequest(resource, req)) {
