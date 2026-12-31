@@ -11075,9 +11075,10 @@ public class MainActivity extends Activity {
                 @Override
                 public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
                         android.os.Message resultMsg) {
-                    // Match Cast on phones and TVs: only user-initiated popups
-                    // are surfaced, and the user must explicitly approve opening them.
-                    if (!isUserGesture || view != fallbackWebView) return false;
+                    // The approved-popup overlay exists only in TV browser mode.
+                    // Phone mode keeps target=_blank links in the current tab via the
+                    // page-level popup guard instead of creating an orphan WebView.
+                    if (!tvBrowserMode || !isUserGesture || view != fallbackWebView) return false;
                     if (pendingPopupWebView != null) {
                         discardRequestedPopup(pendingPopupWebView);
                     }
