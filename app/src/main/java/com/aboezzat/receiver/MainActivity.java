@@ -6797,9 +6797,27 @@ public class MainActivity extends Activity {
         if (!isHttpUrl(pageUrl) || fallbackWebView == null) return;
         final String cleanUrl = pageUrl.trim();
         runOnUiThread(() -> {
-            if (fallbackWebView == null || !tvBrowserMode || !cleanUrl.equals(fallbackWebView.getUrl())) return;
+            // SPA navigation is shared by phone and TV browser modes.
+            if (isFinishing() || isDestroyed() || fallbackWebView == null) return;
+            String actualUrl = fallbackWebView.getUrl();
+            if (actualUrl == null || !cleanUrl.equals(actualUrl)) return;
             if (cleanUrl.equals(fallbackPageUrl)) return;
+
+            boolean wasAutomaticLiveCapture = receiverTikTokLiveAutoCaptureMode;
+            boolean isTikTokLivePage = isTikTokLiveBrowserPage(cleanUrl);
+            // Arm automatic capture when an SPA route enters TikTok LIVE. Do not
+            // override a capture session that the user explicitly started.
+            if (!sharedBrowserCaptureMode && isTikTokLivePage) {
+                receiverTikTokLiveAutoCaptureMode = true;
+                sharedBrowserCaptureMode = true;
+            } else if (wasAutomaticLiveCapture && !isTikTokLivePage) {
+                receiverTikTokLiveAutoCaptureMode = false;
+                sharedBrowserCaptureMode = false;
+            }
+
             fallbackPageUrl = cleanUrl;
+            // Drop every piece of route-scoped media state so an old player
+            // cannot leak its URL, headers, title, or frame into the new page.
             lastSharedBrowserActiveFrameUrl = "";
             synchronized (sharedBrowserCaptureLock) {
                 sharedBrowserCaptureCandidates.clear();
@@ -6807,25 +6825,38 @@ public class MainActivity extends Activity {
             lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
             lastSharedBrowserAudioUrl = null;
             lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+            lastSharedBrowserTitle = "";
             if (title != null && !title.trim().isEmpty()) {
                 String cleanTitle = title.trim();
                 lastSharedBrowserTitle = cleanTitle.length() > 160
                         ? cleanTitle.substring(0, 160) : cleanTitle;
-            } else {
-                lastSharedBrowserTitle = "";
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
             fallbackStreamCaptured = false;
+
+            // Re-apply site-specific identity and synchronize phone/TV chrome.
             applyBrowserUserAgentForUrl(fallbackWebView, cleanUrl);
-            if (browserAddress != null) browserAddress.setText(cleanUrl);
-            if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
-                browserTabUrls.set(browserTabIndex, cleanUrl);
-                persistBrowserTabs();
+            if (browserAddress != null) {
+                browserAddress.setText(cleanUrl);
+                updateBrowserAddressChrome();
             }
-            updateBrowserMediaButton();
-            if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
+            if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+                String previousTabUrl = browserTabUrls.get(browserTabIndex);
+                if (!cleanUrl.equals(previousTabUrl)) {
+                    browserTabUrls.set(browserTabIndex, cleanUrl);
+                    persistBrowserTabs();
+                    refreshBrowserTabStrip();
+                }
+            }
+            updateBrowserNavigationControls();
+
+            // Re-arm page-aware browser protections and media hooks after a
+            // same-document route transition, just as on a full page load.
             injectReceiverYouTubeAdSkip(fallbackWebView);
-            if (isTikTokLiveBrowserPage(cleanUrl)) injectReceiverTikTokLiveAutoplay(fallbackWebView);
+            injectReceiverPopupAndOverlayBlocker(fallbackWebView);
+            if (isTikTokLivePage) injectReceiverTikTokLiveAutoplay(fallbackWebView);
+            if (sharedBrowserCaptureMode) injectReceiverBrowserCapture(fallbackWebView);
+            updateBrowserMediaButton();
         });
     }
 
@@ -6836,6 +6867,8 @@ public class MainActivity extends Activity {
             return;
         }
         sharedBrowserCaptureMode = true;
+        // A user-started session is manual and must survive leaving TikTok LIVE.
+        receiverTikTokLiveAutoCaptureMode = false;
         fallbackStreamCaptured = false;
         lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
         lastSharedBrowserAudioUrl = null;
