@@ -8744,7 +8744,14 @@ public class MainActivity extends Activity {
         browserAddress.setHint(isTelevisionDevice() ? "ابحث أو اكتب عنوان الموقع" : "اكتب الرابط أو ابحث...");
         browserAddress.setContentDescription("اكتب عنوان الموقع أو عبارة البحث ثم اضغط انتقال");
         browserAddress.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+                | android.text.InputType.TYPE_TEXT_VARIATION_URI
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                | android.text.InputType.TYPE_TEXT_FLAG_NO_AUTO_CORRECT);
+        browserAddress.setTextDirection(View.TEXT_DIRECTION_LTR);
+        browserAddress.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            browserAddress.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        }
         browserAddress.setPadding(dp(isTelevisionDevice() ? 14 : 11), dp(8),
                 dp(isTelevisionDevice() ? 14 : 11), dp(8));
         browserAddress.setBackground(roundedBackground(Color.rgb(13, 23, 51),
@@ -8757,16 +8764,23 @@ public class MainActivity extends Activity {
         browserAddress.setOnFocusChangeListener((v, focused) -> {
             updateBrowserAddressChrome();
             if (focused && !isTelevisionDevice()) browserAddress.setSelectAllOnFocus(true);
+            if (focused) browserAddress.setError(null);
         });
         browserAddress.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
-            @Override public void onTextChanged(CharSequence text, int start, int before, int count) { updateBrowserAddressChrome(); }
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                if (browserAddress != null && browserAddress.getError() != null) browserAddress.setError(null);
+                updateBrowserAddressChrome();
+            }
             @Override public void afterTextChanged(android.text.Editable text) { }
         });
         browserAddress.setOnEditorActionListener((v, actionId, event) -> {
-            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO
-                    || (event != null && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER)) {
-                navigateBrowserAddress(); return true;
+            boolean enterPressed = event != null
+                    && event.getKeyCode() == android.view.KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == android.view.KeyEvent.ACTION_DOWN;
+            if (actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO || enterPressed) {
+                navigateBrowserAddress();
+                return true;
             }
             return false;
         });
@@ -8779,7 +8793,11 @@ public class MainActivity extends Activity {
         browserStopButton.setOnClickListener(v -> {
             if (fallbackWebView != null) fallbackWebView.stopLoading();
             browserTabProgress = 100;
-            if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+            if (browserProgress != null) {
+                browserProgress.setProgress(100);
+                browserProgress.setContentDescription("تم إيقاف تحميل الصفحة");
+                browserProgress.setVisibility(View.GONE);
+            }
             updateBrowserNavigationControls();
             refreshBrowserTabStrip();
         });
@@ -8970,7 +8988,17 @@ public class MainActivity extends Activity {
             browserStopButton.setEnabled(loading);
             browserStopButton.setAlpha(loading ? 1f : 0.38f);
         }
-        if (browserReloadButton != null) browserReloadButton.setContentDescription("تحديث الصفحة");
+        if (browserReloadButton != null) {
+            browserReloadButton.setEnabled(hasPage);
+            browserReloadButton.setAlpha(hasPage ? 1f : 0.38f);
+            browserReloadButton.setContentDescription(hasPage ? "تحديث الصفحة الحالية" : "لا توجد صفحة لتحديثها");
+        }
+        if (browserBackButton != null) {
+            browserBackButton.setContentDescription(canBack ? "الرجوع إلى الصفحة السابقة" : "لا توجد صفحة سابقة");
+        }
+        if (browserForwardButton != null) {
+            browserForwardButton.setContentDescription(canForward ? "التقدم إلى الصفحة التالية" : "لا توجد صفحة تالية");
+        }
     }
 
     private void updateBrowserAddressChrome() {
@@ -10613,19 +10641,26 @@ public class MainActivity extends Activity {
 
     private void navigateBrowserAddress() {
         if (browserAddress == null || fallbackWebView == null) return;
-        String target = browserAddress.getText().toString().trim();
+        String target = browserAddress.getText().toString().trim()
+                .replaceAll("[\\r\\n\\t]", "");
         if (target.length() > 4096) {
             browserAddress.setError("الرابط طويل جداً");
             return;
         }
         if (target.isEmpty()) return;
+        if (target.length() > 2048) {
+            browserAddress.setError("عنوان الموقع أطول من المسموح");
+            return;
+        }
         if (!target.matches("(?i)^https?://.*")) {
             target = (target.contains(" ") || !target.contains("."))
                     ? "https://www.google.com/search?q=" + Uri.encode(target)
                     : "https://" + target;
         }
         if (!isHttpUrl(target)) {
-            Toast.makeText(this, "اكتب عنوان موقع صحيح", Toast.LENGTH_SHORT).show(); return;
+            browserAddress.setError("اكتب عنوان موقع يبدأ بـ http أو https");
+            Toast.makeText(this, "اكتب عنوان موقع صحيح", Toast.LENGTH_SHORT).show();
+            return;
         }
         pendingBrowserUrl = target;
         browserAddress.setError(null);
@@ -10642,6 +10677,9 @@ public class MainActivity extends Activity {
         applyBrowserUserAgentForUrl(fallbackWebView, target);
         fallbackWebView.loadUrl(target);
         browserAddress.clearFocus();
+        android.view.inputmethod.InputMethodManager keyboard =
+                (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (keyboard != null) keyboard.hideSoftInputFromWindow(browserAddress.getWindowToken(), 0);
         if (browserHomePanel != null) browserHomePanel.setVisibility(View.GONE);
         fallbackWebView.setVisibility(View.VISIBLE);
         fallbackWebView.requestFocus();
@@ -10770,12 +10808,10 @@ public class MainActivity extends Activity {
                     super.doUpdateVisitedHistory(view, url, isReload);
                     if (view == fallbackWebView && isHttpUrl(url)) {
                         rememberBrowserVisit(url);
-                        if (tvBrowserMode) {
-                            saveCurrentBrowserTabUrl();
-                            updateBrowserAddressChrome();
-                            updateBrowserNavigationControls();
-                            refreshBrowserTabStrip();
-                        }
+                        saveCurrentBrowserTabUrl();
+                        updateBrowserAddressChrome();
+                        updateBrowserNavigationControls();
+                        refreshBrowserTabStrip();
                     }
                 }
 
@@ -10860,7 +10896,13 @@ public class MainActivity extends Activity {
                     if (!failedUrl.isEmpty() && activeUrl != null && !failedUrl.equals(activeUrl)) return;
                     browserTabProgress = 100;
                     updateBrowserNavigationControls();
-                    if (tvBrowserMode && browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    if (browserProgress != null) {
+                        browserProgress.setContentDescription("فشل تحميل الصفحة");
+                        browserProgress.setVisibility(View.GONE);
+                    }
+                    if (browserAddress != null && !browserAddress.hasFocus()) {
+                        browserAddress.setError("تعذر تحميل الصفحة");
+                    }
                     String description = error == null ? "" : String.valueOf(error.getDescription());
                     Log.w(TAG, "Main browser page load failed: " + failedUrl + " (" + description + ")");
                     Toast.makeText(MainActivity.this, "تعذر تحميل الصفحة. تحقق من الاتصال أو أعد المحاولة.",
@@ -10879,7 +10921,10 @@ public class MainActivity extends Activity {
                     Log.w(TAG, "Main browser HTTP error " + response.getStatusCode() + ": " + failedUrl);
                     browserTabProgress = 100;
                     updateBrowserNavigationControls();
-                    if (tvBrowserMode && browserProgress != null) browserProgress.setVisibility(View.GONE);
+                    if (browserProgress != null) {
+                        browserProgress.setContentDescription("استجاب الموقع بخطأ HTTP " + response.getStatusCode());
+                        browserProgress.setVisibility(View.GONE);
+                    }
                 }
 
                 @Override
@@ -10887,8 +10932,16 @@ public class MainActivity extends Activity {
                         android.net.http.SslError error) {
                     // Never let the browser bypass certificate validation, even after a user prompt.
                     handler.cancel();
-                    runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                            "تم إيقاف الاتصال: شهادة أمان الموقع غير موثوقة", Toast.LENGTH_LONG).show());
+                    browserTabProgress = 100;
+                    runOnUiThread(() -> {
+                        if (browserProgress != null) {
+                            browserProgress.setContentDescription("تم رفض شهادة أمان الموقع");
+                            browserProgress.setVisibility(View.GONE);
+                        }
+                        updateBrowserNavigationControls();
+                        Toast.makeText(MainActivity.this,
+                                "تم إيقاف الاتصال: شهادة أمان الموقع غير موثوقة", Toast.LENGTH_LONG).show();
+                    });
                 }
 
                 @Override
@@ -10896,8 +10949,16 @@ public class MainActivity extends Activity {
                         int threatType, android.webkit.SafeBrowsingResponse response) {
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O_MR1) {
                         response.backToSafety(true);
-                        runOnUiThread(() -> Toast.makeText(MainActivity.this,
-                                "تم حظر موقع تحذر منه ميزة التصفح الآمن", Toast.LENGTH_LONG).show());
+                        browserTabProgress = 100;
+                        runOnUiThread(() -> {
+                            if (browserProgress != null) {
+                                browserProgress.setContentDescription("تم حظر الصفحة بواسطة التصفح الآمن");
+                                browserProgress.setVisibility(View.GONE);
+                            }
+                            updateBrowserNavigationControls();
+                            Toast.makeText(MainActivity.this,
+                                    "تم حظر موقع تحذر منه ميزة التصفح الآمن", Toast.LENGTH_LONG).show();
+                        });
                     }
                 }
 
@@ -10960,8 +11021,17 @@ public class MainActivity extends Activity {
                     if (view == fallbackWebView) {
                         if (isHttpUrl(url)) {
                             fallbackPageUrl = url;
+                            if (browserAddress != null && !browserAddress.hasFocus()) {
+                                browserAddress.setText(url);
+                                browserAddress.setError(null);
+                            }
                         }
                         browserTabProgress = 0;
+                        if (browserProgress != null) {
+                            browserProgress.setProgress(0);
+                            browserProgress.setContentDescription("بدء تحميل الصفحة: 0%");
+                            browserProgress.setVisibility(View.VISIBLE);
+                        }
                         updateBrowserNavigationControls();
                         updateBrowserAddressChrome();
                         refreshBrowserTabStrip();
@@ -10998,8 +11068,9 @@ public class MainActivity extends Activity {
                             }
                             persistBrowserTabs();
                             rememberBrowserVisit(currentUrl);
-                            if (browserAddress != null) {
+                            if (browserAddress != null && !browserAddress.hasFocus()) {
                                 browserAddress.setText(currentUrl);
+                                browserAddress.setError(null);
                                 updateBrowserAddressChrome();
                                 browserAddress.setSelection(browserAddress.getText().length());
                             }
@@ -11009,7 +11080,9 @@ public class MainActivity extends Activity {
                         refreshBrowserTabStrip();
                         // The progress bar belongs to the TV toolbar; phone mode
                         // uses the compact tab progress state above.
-                        if (tvBrowserMode && browserProgress != null) {
+                        if (browserProgress != null) {
+                            browserProgress.setProgress(100);
+                            browserProgress.setContentDescription("اكتمل تحميل الصفحة");
                             browserProgress.setVisibility(View.GONE);
                         }
                     }
@@ -11358,16 +11431,22 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onReceivedTitle(WebView view, String title) {
-                    if (view == fallbackWebView && browserTabIndex >= 0
-                            && browserTabIndex < browserTabUrls.size()) {
+                    if (view != fallbackWebView) return;
+                    if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
                         refreshBrowserTabStrip();
+                    }
+                    if (browserAddress != null && !browserAddress.hasFocus() && isHttpUrl(view.getUrl())) {
+                        browserAddress.setContentDescription("عنوان الصفحة الحالية: "
+                                + (title == null || title.trim().isEmpty() ? view.getUrl() : title.trim()));
                     }
                 }
 
                 @Override
                 public void onProgressChanged(WebView view, int progress) {
-                    if (tvBrowserMode && browserProgress != null) {
+                    if (view == fallbackWebView && browserProgress != null) {
                         browserProgress.setProgress(progress);
+                        browserProgress.setContentDescription(progress >= 100
+                                ? "اكتمل تحميل الصفحة" : "تحميل الصفحة: " + progress + "%");
                         browserProgress.setVisibility(progress >= 100 ? View.GONE : View.VISIBLE);
                     }
                     if (view == fallbackWebView && browserTabProgress != progress) {
