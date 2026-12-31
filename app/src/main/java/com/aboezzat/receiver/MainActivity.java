@@ -8654,13 +8654,13 @@ public class MainActivity extends Activity {
     }
 
     private void persistBrowserTabs() {
-        org.json.JSONArray saved = new org.json.JSONArray();
-        for (String url : browserTabUrls) if (isHttpUrl(url)) saved.put(url);
         if (fallbackWebView != null && browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
             String liveUrl = fallbackWebView.getUrl();
             if (isHttpUrl(liveUrl)) browserTabUrls.set(browserTabIndex, liveUrl);
         }
         browserTabIndex = Math.max(0, Math.min(browserTabIndex, Math.max(0, browserTabUrls.size() - 1)));
+        org.json.JSONArray saved = new org.json.JSONArray();
+        for (String url : browserTabUrls) if (isHttpUrl(url)) saved.put(url);
         getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                 .putString("browser_tabs", saved.toString())
                 .putInt("browser_tab_index", Math.max(0, browserTabIndex)).apply();
