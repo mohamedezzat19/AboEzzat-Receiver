@@ -6258,7 +6258,8 @@ public class MainActivity extends Activity {
                 String lower = key.toLowerCase(Locale.ROOT);
                 if ("user-agent".equals(lower) || "referer".equals(lower) || "origin".equals(lower)
                         || "cookie".equals(lower) || "accept".equals(lower)
-                        || "accept-language".equals(lower) || "range".equals(lower)) {
+                        || "accept-language".equals(lower) || "range".equals(lower)
+                        || "content-type".equals(lower)) {
                     safeHeaders.put(key, value);
                 }
             }
@@ -6782,15 +6783,16 @@ public class MainActivity extends Activity {
             if (mime.startsWith("audio/")) {
                 acceptCapturedBrowserTrack(url, title, true);
             } else if (mime.startsWith("video/") || mime.contains("mpegurl") || mime.contains("dash+xml")) {
-                acceptCapturedBrowserTrack(url, title, false, mime);
+                acceptCapturedBrowserTrack(url, title, false, mime, pageUrl);
             }
         }
 
         private void acceptCapturedBrowserTrack(String url, String title, boolean audio) {
-            acceptCapturedBrowserTrack(url, title, audio, "");
+            acceptCapturedBrowserTrack(url, title, audio, "", "");
         }
 
-        private void acceptCapturedBrowserTrack(String url, String title, boolean audio, String responseMime) {
+        private void acceptCapturedBrowserTrack(String url, String title, boolean audio,
+                String responseMime, String sourcePageUrl) {
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
                     || !isHttpUrl(url) || url.trim().length() > 4096) return;
             String cleanUrl = url.trim();
@@ -6812,11 +6814,11 @@ public class MainActivity extends Activity {
                 if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
             } catch (Exception ignored) { }
             String ownerPageUrl = owner == null ? "" : owner.getUrl();
-            String page = (isDramaLiveBrowserPage(ownerPageUrl)
-                    || isDramaLiveBrowserPage(fallbackPageUrl))
-                    && isHttpUrl(lastSharedBrowserActiveFrameUrl)
-                    ? lastSharedBrowserActiveFrameUrl
-                    : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl);
+            String page = isHttpUrl(sourcePageUrl) ? sourcePageUrl
+                    : ((isDramaLiveBrowserPage(ownerPageUrl) || isDramaLiveBrowserPage(fallbackPageUrl))
+                        && isHttpUrl(lastSharedBrowserActiveFrameUrl)
+                        ? lastSharedBrowserActiveFrameUrl
+                        : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl));
             if (page != null && isHttpUrl(page)) {
                 headers.put("Referer", page);
                 try {
@@ -6973,9 +6975,9 @@ public class MainActivity extends Activity {
         String js = "(function(){try{if(window.__aboReceiverCaptureV1)return;"
                 + "window.__aboReceiverCaptureV1=true;"
                 + "function area(v){try{var r=v.getBoundingClientRect();return Math.max(0,Math.min(innerWidth,r.right)-Math.max(0,r.left))*Math.max(0,Math.min(innerHeight,r.bottom)-Math.max(0,r.top));}catch(e){return 0;}}"
-                + "function visible(v){return area(v)>Math.max(12000,innerWidth*innerHeight*.025);}"
-                + "function audio(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=audio|audio\\//i.test(u)||/\\/audio\\/|\\.(aac|m4a|mp3|opus|ogg|oga|wav|flac|amr|weba|aiff?)(?:[?#]|$)/i.test(u);}"
-                + "function video(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=video|video\\//i.test(u)||/application\\/(?:vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml)/i.test(u)||/format=(?:m3u8|mpd)/i.test(u)||\\.(m3u8|mpd|mp4|m4v|webm|flv|mov|mpeg|mpg|avi|ogv|3gp|mkv)(?:[?#]|$)/i.test(u);}"
+                + "function visible(v){return area(v)>Math.max(6000,innerWidth*innerHeight*.015);}"
+                + "function audio(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=audio|audio\\//i.test(u)||/mime(?:_|%5f)?type%3daudio|response-content-type=audio|\\/audio\\/|\\.(aac|m4a|m4b|mp3|opus|ogg|oga|wav|flac|amr|weba|aiff?)(?:[?#]|$)/i.test(u);}"
+                + "function video(u){return /(?:^|[?&])(?:mime(?:_|-)?type|type)=video|video\\//i.test(u)||/mime(?:_|%5f)?type%3dvideo|response-content-type=video/i.test(u)||/application\\/(?:vnd\\.apple\\.mpegurl|x-mpegurl|dash\\+xml)/i.test(u)||/format=(?:m3u8|mpd|mp4)/i.test(u)||\\.(m3u8|mpd|mp4|m4v|webm|flv|mov|mpeg|mpg|avi|ogv|3gp|mkv|ism|ismc)(?:[?#]|$)/i.test(u);}"
                 + "var sent={},sentCount=0;function send(u,t,b,k,m){try{if(!u||!window.AboEzzatBridge)return;u=new URL(String(u).trim(),b||location.href).href;if(!/^https?:/i.test(u)||u.length>8192||sent[u])return;"
                 + "if(/\\.(jpg|jpeg|png|webp|gif|bmp|svg|ts|m4s|cmfv|cmfa|js|css|woff2?)(?:[?#]|$)/i.test(u))return;"
                 + "m=String(m||'').toLowerCase().split(';')[0].trim();if(m&&(/^(audio|video)\\//.test(m)||/mpegurl|dash\\+xml/.test(m))){sent[u]=1;sentCount++;window.AboEzzatBridge.onCapturedMediaResponse(u,t||'',m,b||location.href);return;}"
@@ -7029,12 +7031,12 @@ public class MainActivity extends Activity {
                 + "if((location.hostname||'').toLowerCase()==='dramalive.cc'||(location.hostname||'').toLowerCase().endsWith('.dramalive.cc')){"
                 + "document.addEventListener('focusin',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
                 + "document.addEventListener('pointerdown',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
-                + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);document.addEventListener('focusout',function(){setTimeout(reportDramaLiveFrame,150);},true);document.addEventListener('visibilitychange',reportDramaLiveFrame,true);setInterval(reportDramaLiveFrame,500);}"
-                + "function tick(){scan(window,[]);}['playing','play','loadedmetadata','canplay','durationchange','emptied','stalled','suspend'].forEach(function(n){document.addEventListener(n,tick,true);});"
+                + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);document.addEventListener('focusout',function(){setTimeout(reportDramaLiveFrame,150);},true);document.addEventListener('visibilitychange',reportDramaLiveFrame,true);setInterval(reportDramaLiveFrame,1000);}"
+                + "var tickTimer=0;function tick(){if(tickTimer)return;tickTimer=setTimeout(function(){tickTimer=0;scan(window,[]);},180);}['playing','play','loadedmetadata','loadeddata','progress','canplay','durationchange','emptied','stalled','suspend'].forEach(function(n){document.addEventListener(n,tick,true);});"
                 + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);setTimeout(tick,1800);},true);window.addEventListener('load',tick,true);window.addEventListener('pageshow',tick,true);window.addEventListener('focus',tick,true);"
                 + "try{new MutationObserver(function(){tick();reportDramaLiveFrame();}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
-                + "tick();setInterval(tick,900);"
-                + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;"
+                + "tick();setInterval(tick,1200);"
+                + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;sent={};sentCount=0;"
                 + "if(!window.AboEzzatBridge)return;var h=(location.hostname||'').toLowerCase();"
                 + "if(h==='tiktok.com'||h.endsWith('.tiktok.com'))window.AboEzzatBridge.onTikTokPageChanged(u,document.title||'','');"
                 + "else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')window.AboEzzatBridge.onYouTubePageChanged(u);"
@@ -7043,7 +7045,7 @@ public class MainActivity extends Activity {
                 + "window.addEventListener('popstate',routeChanged,true);window.addEventListener('hashchange',routeChanged,true);"
                 + "window.addEventListener('pageshow',routeChanged,true);window.addEventListener('focus',routeChanged,true);"
                 + "document.addEventListener('visibilitychange',function(){if(!document.hidden)routeChanged();},true);"
-                + "document.addEventListener('DOMContentLoaded',routeChanged,true);setTimeout(routeChanged,120);setInterval(routeChanged,700);"
+                + "document.addEventListener('DOMContentLoaded',routeChanged,true);setTimeout(routeChanged,120);setInterval(routeChanged,1200);"
                 + "}catch(e){}})();";
         view.evaluateJavascript(js, null);
     }
