@@ -11067,6 +11067,8 @@ public class MainActivity extends Activity {
                             super.onPageFinished(w, url);
                             if ((w == pendingPopupWebView || w == activePopupWebView)
                                     && isHttpUrl(url)) {
+                                applyBrowserUserAgentForUrl(w, url);
+                                injectReceiverPopupAndOverlayBlocker(w);
                                 Log.d(TAG, "Popup page loaded: " + Uri.parse(url).getHost());
                             }
                         }
