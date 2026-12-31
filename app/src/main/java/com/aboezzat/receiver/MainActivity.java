@@ -11494,6 +11494,22 @@ public class MainActivity extends Activity {
 
     @Override
     public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (event.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK
+                && event.getAction() == android.view.KeyEvent.ACTION_UP) {
+            if (activePopupWebView != null) {
+                WebView popup = activePopupWebView;
+                if (popup.canGoBack()) popup.goBack();
+                else discardRequestedPopup(popup);
+                return true;
+            }
+            if (pendingPopupWebView != null) {
+                discardRequestedPopup(pendingPopupWebView);
+                if (popupRequestDialog != null && popupRequestDialog.isShowing()) {
+                    popupRequestDialog.dismiss();
+                }
+                return true;
+            }
+        }
         if (event.getAction() == android.view.KeyEvent.ACTION_DOWN
                 && handleImageRemoteKey(event.getKeyCode())) {
             return true;
