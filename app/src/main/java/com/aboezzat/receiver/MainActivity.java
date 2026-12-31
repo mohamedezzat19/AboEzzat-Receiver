@@ -9729,7 +9729,8 @@ public class MainActivity extends Activity {
                 public boolean shouldOverrideUrlLoading(WebView view, android.webkit.WebResourceRequest request) {
                     Uri uri = request == null ? null : request.getUrl();
                     if (uri == null) return true;
-                    boolean gesture = request.hasGesture();
+                    boolean gesture = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+                            && request.hasGesture();
                     return handleBrowserNavigationRequest(view, uri.toString(), gesture);
                 }
 
@@ -10003,7 +10004,10 @@ public class MainActivity extends Activity {
                         @Override public boolean shouldOverrideUrlLoading(WebView w, android.webkit.WebResourceRequest req) {
                             Uri u = req == null ? null : req.getUrl();
                             if (u == null) return true;
-                            return handleBrowserNavigationRequest(w, u.toString(), req.hasGesture());
+                            boolean gesture = req != null
+                                    && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N
+                                    && req.hasGesture();
+                            return handleBrowserNavigationRequest(w, u.toString(), gesture);
                         }
                         @Override @SuppressWarnings("deprecation")
                         public boolean shouldOverrideUrlLoading(WebView w, String url) {
