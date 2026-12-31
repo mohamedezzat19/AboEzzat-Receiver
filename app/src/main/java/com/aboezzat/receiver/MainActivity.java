@@ -9402,12 +9402,12 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
         String saved = prefs.getString("tiktok_live_user_agent", "").trim();
         if (saved.length() >= 20 && saved.length() <= 1024
-                && saved.indexOf('\\r') < 0 && saved.indexOf('\\n') < 0) return saved;
+                && saved.indexOf('\r') < 0 && saved.indexOf('\n') < 0) return saved;
         String system = WebSettings.getDefaultUserAgent(this);
         if (system == null || system.trim().isEmpty()) {
             return "Mozilla/5.0 (Linux; Android 14; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
         }
-        return system.replaceAll(";\\\\s*wv", "").replace("Version/4.0 ", "").trim();
+        return system.replaceAll(";\\s*wv", "").replace("Version/4.0 ", "").trim();
     }
 
     private void applyBrowserUserAgentForUrl(WebView target, String url) {
@@ -9425,7 +9425,7 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
         String system = WebSettings.getDefaultUserAgent(this);
         if (system == null || system.trim().isEmpty()) system = getConfiguredBrowserUserAgent();
-        system = system.replaceAll(";\\\\s*wv", "").replace("Version/4.0 ", "").trim();
+        system = system.replaceAll(";\\s*wv", "").replace("Version/4.0 ", "").trim();
         final String[] labels = {
                 "تلقائي (WebView بدون علامة التطبيق)",
                 "Chrome Android",
@@ -9464,7 +9464,7 @@ public class MainActivity extends Activity {
                                 .setPositiveButton("حفظ", (d, w) -> {
                                     String value = input.getText().toString().trim();
                                     if (value.length() < 20 || value.length() > 1024
-                                            || value.indexOf('\\r') >= 0 || value.indexOf('\\n') >= 0) {
+                                            || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
                                         Toast.makeText(this, "User-Agent غير صالح؛ استخدم 20 إلى 1024 حرفاً في سطر واحد", Toast.LENGTH_LONG).show();
                                         return;
                                     }
