@@ -9955,24 +9955,15 @@ public class MainActivity extends Activity {
                     }
                     WebView popup = new WebView(MainActivity.this);
                     WebSettings popupSettings = popup.getSettings();
-                    popupSettings.setJavaScriptEnabled(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
-                            .getBoolean("javascript", true));
-                    popupSettings.setDomStorageEnabled(true);
-                    popupSettings.setJavaScriptCanOpenWindowsAutomatically(false);
-                    popupSettings.setSupportMultipleWindows(false);
-                    popupSettings.setAllowFileAccess(false);
-                    popupSettings.setAllowContentAccess(false);
+                    BrowserParitySettings.apply(MainActivity.this, popup, isTelevisionDevice());
                     popupSettings.setLoadsImagesAutomatically(getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                             .getBoolean("images", true));
                     popupSettings.setMediaPlaybackRequiresUserGesture(
                             getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                                     .getBoolean("media_gesture", false));
-                    popupSettings.setSupportZoom(true);
-                    popupSettings.setBuiltInZoomControls(true);
-                    popupSettings.setDisplayZoomControls(false);
+                    popupSettings.setJavaScriptCanOpenWindowsAutomatically(false);
+                    popupSettings.setSupportMultipleWindows(false);
                     popupSettings.setTextZoom(isTelevisionDevice() ? 85 : 100);
-                    popupSettings.setDefaultTextEncodingName("UTF-8");
-                    BrowserParitySettings.apply(MainActivity.this, popup, isTelevisionDevice());
                     applyBrowserUserAgent(popup);
                     // Keep file-origin pages from reaching local files or cross-origin network resources.
                     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.JELLY_BEAN) {
