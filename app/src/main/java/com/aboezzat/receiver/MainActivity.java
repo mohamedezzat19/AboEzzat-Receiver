@@ -11069,6 +11069,42 @@ public class MainActivity extends Activity {
                                 return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
                                         new java.io.ByteArrayInputStream(new byte[0]));
                             }
+                            // Popup players frequently load the actual HLS/MP4/FLV URL
+                            // from a cross-origin iframe. Mirror the main browser's
+                            // request-level capture so those streams are not missed.
+                            if (sharedBrowserCaptureMode && !resource.isEmpty()
+                                    && !isImageUrl(resource)
+                                    && (isBrowserCaptureVideoCandidate(resource)
+                                        || isBrowserCaptureAudioCandidate(resource)
+                                        || isAudioOnlyBrowserRequest(resource, req))) {
+                                java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
+                                try {
+                                    java.util.Map<String, String> source = req == null
+                                            ? null : req.getRequestHeaders();
+                                    if (source != null) {
+                                        for (java.util.Map.Entry<String, String> entry : source.entrySet()) {
+                                            String key = entry.getKey(), value = entry.getValue();
+                                            if (key == null || value == null || value.length() > 8192
+                                                    || value.contains("\\r") || value.contains("\\n")) continue;
+                                            String lower = key.toLowerCase(Locale.ROOT);
+                                            if ("user-agent".equals(lower) || "referer".equals(lower)
+                                                    || "origin".equals(lower) || "accept".equals(lower)
+                                                    || "accept-language".equals(lower) || "cookie".equals(lower)) {
+                                                headers.put(key, value);
+                                            }
+                                        }
+                                    }
+                                } catch (Exception ignored) { }
+                                if (!headers.containsKey("Referer") && !headers.containsKey("referer")) {
+                                    headers.put("Referer", fallbackPageUrl);
+                                }
+                                if (isBrowserCaptureAudioCandidate(resource)
+                                        || isAudioOnlyBrowserRequest(resource, req)) {
+                                    lastSharedBrowserAudioUrl = resource;
+                                } else {
+                                    queueSharedBrowserMediaCandidate(resource, headers);
+                                }
+                            }
                             return super.shouldInterceptRequest(w, req);
                         }
                         @Override public void onPageStarted(WebView w, String url, android.graphics.Bitmap icon) {
