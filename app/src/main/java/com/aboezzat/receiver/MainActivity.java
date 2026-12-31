@@ -221,6 +221,9 @@ public class MainActivity extends Activity {
     private FrameLayout browserBody;
     private LinearLayout browserToolbar;
     private LinearLayout browserTabStrip;
+    private android.widget.HorizontalScrollView browserTabScroll;
+    private int browserTabProgress = 100;
+    private static final int MAX_BROWSER_TABS = 20;
     private ViewGroup browserToolbarOriginalParent;
     private boolean browserToolbarInFullscreen = false;
     private final Handler browserChromeHandler = new Handler(Looper.getMainLooper());
@@ -8073,19 +8076,23 @@ public class MainActivity extends Activity {
 
             // Cast-style tab strip is phone-only. TV keeps its existing toolbar
             // order and remote-control layout unchanged.
-            android.widget.HorizontalScrollView tabScroll = new android.widget.HorizontalScrollView(this);
-            tabScroll.setHorizontalScrollBarEnabled(false);
-            tabScroll.setFillViewport(false);
+            browserTabScroll = new android.widget.HorizontalScrollView(this);
+            browserTabScroll.setHorizontalScrollBarEnabled(false);
+            browserTabScroll.setHorizontalFadingEdgeEnabled(true);
+            browserTabScroll.setFadingEdgeLength(dp(18));
+            browserTabScroll.setFillViewport(false);
+            browserTabScroll.setClipToPadding(false);
+            browserTabScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             browserTabStrip = new LinearLayout(this);
             browserTabStrip.setOrientation(LinearLayout.HORIZONTAL);
             browserTabStrip.setGravity(Gravity.CENTER_VERTICAL);
             browserTabStrip.setPadding(dp(2), dp(3), dp(2), dp(3));
-            tabScroll.addView(browserTabStrip, new android.widget.HorizontalScrollView.LayoutParams(
+            browserTabScroll.addView(browserTabStrip, new android.widget.HorizontalScrollView.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             LinearLayout.LayoutParams tabScrollParams = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, dp(48));
             tabScrollParams.topMargin = dp(2);
-            page.addView(tabScroll, tabScrollParams);
+            page.addView(browserTabScroll, tabScrollParams);
             browserToolbarOriginalParent = page;
         }
 
@@ -8150,8 +8157,16 @@ public class MainActivity extends Activity {
             chip.setBackground(roundedBackground(
                     i == browserTabIndex ? Color.rgb(35, 76, 132) : Color.rgb(13, 23, 51),
                     i == browserTabIndex ? Color.rgb(111, 166, 255) : Color.rgb(48, 68, 105), 18));
-            chip.setContentDescription("التبويب " + (i + 1) + (i == browserTabIndex ? " الحالي" : ""));
-            TextView title = makeText(getBrowserTabChipLabel(i), 12, Color.WHITE, i == browserTabIndex);
+            chip.setContentDescription("التبويب " + (i + 1) + (i == browserTabIndex ? " الحالي" : "")
+                    + (browserTabUrls.get(i).startsWith("https://") ? " اتصال آمن" : ""));
+            chip.setFocusable(true);
+            chip.setClickable(true);
+            chip.setActivated(i == browserTabIndex);
+            chip.setSelected(i == browserTabIndex);
+            chip.setElevation(i == browserTabIndex ? dp(3) : 0);
+            TextView title = makeText((i == browserTabIndex && browserTabProgress < 100 ? "◌ " :
+                    (browserTabUrls.get(i).startsWith("https://") ? "🔒 " : "🌐 "))
+                    + getBrowserTabChipLabel(i), 12, Color.WHITE, i == browserTabIndex);
             title.setSingleLine(true);
             title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             title.setMaxWidth(dp(142));
@@ -8161,10 +8176,18 @@ public class MainActivity extends Activity {
                 TextView close = makeText("×", 17, Color.rgb(205, 218, 242), true);
                 close.setGravity(Gravity.CENTER);
                 close.setContentDescription("إغلاق التبويب " + (i + 1));
+                close.setFocusable(true);
+                close.setMinWidth(dp(32));
+                close.setBackground(roundedBackground(Color.rgb(22, 39, 67),
+                        Color.rgb(65, 88, 128), 16));
                 chip.addView(close, new LinearLayout.LayoutParams(dp(28), dp(36)));
                 close.setOnClickListener(v -> closeBrowserTabAt(tabIndex));
             }
             chip.setOnClickListener(v -> openBrowserTab(tabIndex));
+            chip.setOnFocusChangeListener((v, focused) -> {
+                if (focused) v.setElevation(dp(7));
+                else v.setElevation(v.isSelected() ? dp(3) : 0);
+            });
             chip.setOnLongClickListener(v -> {
                 if (browserTabUrls.size() > 1) closeBrowserTabAt(tabIndex);
                 else Toast.makeText(this, "لا يمكن إغلاق آخر تبويب", Toast.LENGTH_SHORT).show();
@@ -8179,32 +8202,40 @@ public class MainActivity extends Activity {
         TextView add = makeBrowserButton("＋", "فتح تبويب جديد");
         add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 19);
         add.setBackground(roundedBackground(Color.rgb(18, 37, 72), Color.rgb(75, 119, 190), 18));
+        add.setEnabled(browserTabUrls.size() < MAX_BROWSER_TABS);
+        add.setAlpha(add.isEnabled() ? 1f : 0.42f);
         add.setOnClickListener(v -> createBrowserTabFromStrip());
         LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(dp(42), dp(38));
         addParams.setMargins(dp(4), 0, dp(4), 0);
         browserTabStrip.addView(add, addParams);
 
-        TextView count = makeText(browserTabUrls.size() + "/20", 10, Color.rgb(169, 184, 213), true);
+        TextView count = makeText(browserTabUrls.size() + "/" + MAX_BROWSER_TABS, 10,
+                Color.rgb(190, 207, 235), true);
+        count.setBackground(roundedBackground(Color.rgb(12, 25, 48),
+                Color.rgb(47, 68, 105), 16));
         count.setGravity(Gravity.CENTER);
         count.setContentDescription("عدد علامات التبويب " + browserTabUrls.size() + " من 20");
         browserTabStrip.addView(count, new LinearLayout.LayoutParams(dp(42), dp(38)));
-        if (browserTabIndex >= 0 && browserTabIndex < browserTabStrip.getChildCount() - 2) {
+        if (browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
             browserTabStrip.post(() -> {
                 View selected = browserTabStrip.getChildAt(browserTabIndex);
                 if (selected != null) {
-                    int left = selected.getLeft();
-                    int right = selected.getRight();
-                    browserTabStrip.getParent();
-                    ((android.widget.HorizontalScrollView) browserTabStrip.getParent())
-                            .smoothScrollTo(Math.max(0, right - dp(220)), 0);
+                    if (browserTabScroll != null) {
+                        int viewportWidth = browserTabScroll.getWidth();
+                        int left = selected.getLeft();
+                        int right = selected.getRight();
+                        int target = left < browserTabScroll.getScrollX()
+                                ? left : Math.max(0, right - viewportWidth + dp(24));
+                        browserTabScroll.smoothScrollTo(Math.max(0, target), 0);
+                    }
                 }
             });
         }
     }
 
     private void createBrowserTabFromStrip() {
-        if (browserTabUrls.size() >= 20) {
-            Toast.makeText(this, "وصلت للحد الأقصى: 20 تبويب", Toast.LENGTH_SHORT).show();
+        if (browserTabUrls.size() >= MAX_BROWSER_TABS) {
+            Toast.makeText(this, "وصلت للحد الأقصى: " + MAX_BROWSER_TABS + " تبويب", Toast.LENGTH_SHORT).show();
             return;
         }
         String home = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
@@ -8224,13 +8255,15 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "لا يمكن إغلاق آخر تبويب", Toast.LENGTH_SHORT).show();
             return;
         }
+        boolean closingCurrentTab = index == browserTabIndex;
         browserTabUrls.remove(index);
         if (index < browserTabIndex) browserTabIndex--;
-        else if (index == browserTabIndex) browserTabIndex = Math.min(index, browserTabUrls.size() - 1);
+        else if (closingCurrentTab) browserTabIndex = Math.min(index, browserTabUrls.size() - 1);
         browserTabIndex = Math.max(0, browserTabIndex);
+        browserTabProgress = 100;
         persistBrowserTabs();
         refreshBrowserTabStrip();
-        openBrowserTab(browserTabIndex);
+        if (closingCurrentTab) openBrowserTab(browserTabIndex);
     }
 
     private void revealBrowserToolbar() {
@@ -8604,7 +8637,7 @@ public class MainActivity extends Activity {
         SharedPreferences prefs = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE);
         try {
             org.json.JSONArray saved = new org.json.JSONArray(prefs.getString("browser_tabs", "[]"));
-            for (int i = 0; i < saved.length() && browserTabUrls.size() < 20; i++) {
+            for (int i = 0; i < saved.length() && browserTabUrls.size() < MAX_BROWSER_TABS; i++) {
                 String url = saved.optString(i, "");
                 if (isHttpUrl(url) && !browserTabUrls.contains(url)) browserTabUrls.add(url);
             }
@@ -8623,6 +8656,11 @@ public class MainActivity extends Activity {
     private void persistBrowserTabs() {
         org.json.JSONArray saved = new org.json.JSONArray();
         for (String url : browserTabUrls) if (isHttpUrl(url)) saved.put(url);
+        if (fallbackWebView != null && browserTabIndex >= 0 && browserTabIndex < browserTabUrls.size()) {
+            String liveUrl = fallbackWebView.getUrl();
+            if (isHttpUrl(liveUrl)) browserTabUrls.set(browserTabIndex, liveUrl);
+        }
+        browserTabIndex = Math.max(0, Math.min(browserTabIndex, Math.max(0, browserTabUrls.size() - 1)));
         getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE).edit()
                 .putString("browser_tabs", saved.toString())
                 .putInt("browser_tab_index", Math.max(0, browserTabIndex)).apply();
@@ -8646,7 +8684,7 @@ public class MainActivity extends Activity {
                     if (which == browserTabUrls.size()) {
                         String home = getSharedPreferences("AboEzzatBrowser", MODE_PRIVATE)
                                 .getString("homepage", "https://www.google.com");
-                        if (browserTabUrls.size() >= 20) {
+                        if (browserTabUrls.size() >= MAX_BROWSER_TABS) {
                             Toast.makeText(this, "وصلت للحد الأقصى: 20 تبويب", Toast.LENGTH_SHORT).show();
                             return;
                         }
@@ -8675,12 +8713,14 @@ public class MainActivity extends Activity {
 
     private void openBrowserTab(int index) {
         if (index < 0 || index >= browserTabUrls.size()) return;
+        boolean switchingTab = index != browserTabIndex;
         browserTabIndex = index;
         persistBrowserTabs();
         String url = browserTabUrls.get(index);
+        browserTabProgress = switchingTab ? 0 : browserTabProgress;
         if (browserAddress != null) browserAddress.setText(url);
         refreshBrowserTabStrip();
-        if (fallbackWebView != null && isHttpUrl(url)) fallbackWebView.loadUrl(url);
+        if (switchingTab && fallbackWebView != null && isHttpUrl(url)) fallbackWebView.loadUrl(url);
     }
 
     private void rememberBrowserVisit(String url) {
@@ -9365,6 +9405,15 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+                    super.onPageStarted(view, url, favicon);
+                    if (view == fallbackWebView) {
+                        browserTabProgress = 0;
+                        refreshBrowserTabStrip();
+                    }
+                }
+
+                @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
                     if (tvBrowserMode && browserAddress != null && url != null) {
@@ -9380,6 +9429,8 @@ public class MainActivity extends Activity {
                         browserAddress.setText(url);
                         browserAddress.setSelection(browserAddress.getText().length());
                         if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                        browserTabProgress = 100;
+                        refreshBrowserTabStrip();
                     }
                     // Some sites ship desktop-only layouts without a viewport meta tag.
                     // Apply a conservative TV fit without changing the page's login/session.
@@ -9529,10 +9580,22 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onReceivedTitle(WebView view, String title) {
+                    if (view == fallbackWebView && browserTabIndex >= 0
+                            && browserTabIndex < browserTabUrls.size()) {
+                        refreshBrowserTabStrip();
+                    }
+                }
+
+                @Override
                 public void onProgressChanged(WebView view, int progress) {
                     if (tvBrowserMode && browserProgress != null) {
                         browserProgress.setProgress(progress);
                         browserProgress.setVisibility(progress >= 100 ? View.GONE : View.VISIBLE);
+                    }
+                    if (view == fallbackWebView && browserTabProgress != progress) {
+                        browserTabProgress = progress;
+                        if (progress == 100 || progress % 20 == 0) refreshBrowserTabStrip();
                     }
                 }
 
