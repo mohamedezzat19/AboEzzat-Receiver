@@ -6847,10 +6847,12 @@ public class MainActivity extends Activity {
         public void onCapturedMediaResponse(String url, String title, String mimeType, String pageUrl) {
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
                     || !isHttpUrl(url) || url.trim().length() > 8192) return;
-            String mime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT).trim();
+            String mime = mimeType == null ? "" : mimeType.toLowerCase(Locale.ROOT).split(";", 2)[0].trim();
+            if (mime.length() > 256 || mime.contains("\r") || mime.contains("\n")) return;
             if (mime.startsWith("audio/")) {
                 acceptCapturedBrowserTrack(url, title, true, mime, pageUrl);
-            } else if (mime.startsWith("video/") || mime.contains("mpegurl") || mime.contains("dash+xml")) {
+            } else if (mime.startsWith("video/") || mime.contains("mpegurl") || mime.contains("dash+xml")
+                    || mime.equals("application/mp4")) {
                 acceptCapturedBrowserTrack(url, title, false, mime, pageUrl);
             }
         }
@@ -6864,6 +6866,12 @@ public class MainActivity extends Activity {
             if (!isReceiverBrowserCaptureOwner(owner) || !sharedBrowserCaptureMode
                     || !isHttpUrl(url) || url.trim().length() > 8192) return;
             String cleanUrl = url.trim();
+            try {
+                Uri mediaUri = Uri.parse(cleanUrl);
+                String scheme = mediaUri.getScheme(), host = mediaUri.getHost();
+                if (scheme == null || host == null || host.trim().isEmpty()
+                        || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) return;
+            } catch (Exception ignored) { return; }
             boolean classifiedAudio = isCapturedBrowserAudioCandidate(cleanUrl,
                     responseMime == null || responseMime.isEmpty()
                             ? java.util.Collections.emptyMap()
@@ -6885,17 +6893,18 @@ public class MainActivity extends Activity {
                 if (ua != null && !ua.trim().isEmpty()) headers.put("User-Agent", ua);
             } catch (Exception ignored) { }
             String ownerPageUrl = owner == null ? "" : owner.getUrl();
-            String page = isHttpUrl(sourcePageUrl) ? sourcePageUrl
+            String page = isHttpUrl(sourcePageUrl) && sourcePageUrl.length() <= 4096 ? sourcePageUrl
                     : ((isDramaLiveBrowserPage(ownerPageUrl) || isDramaLiveBrowserPage(fallbackPageUrl))
                         && isHttpUrl(lastSharedBrowserActiveFrameUrl)
                         ? lastSharedBrowserActiveFrameUrl
                         : (isHttpUrl(ownerPageUrl) ? ownerPageUrl : fallbackPageUrl));
-            if (page != null && isHttpUrl(page)) {
+            if (page != null && isHttpUrl(page) && page.length() <= 4096) {
                 headers.put("Referer", page);
                 try {
                     Uri pageUri = Uri.parse(page);
                     String scheme = pageUri.getScheme(), host = pageUri.getHost();
-                    if (scheme != null && host != null) headers.put("Origin", scheme + "://" + host
+                    if (scheme != null && host != null && ("http".equalsIgnoreCase(scheme)
+                            || "https".equalsIgnoreCase(scheme))) headers.put("Origin", scheme.toLowerCase(Locale.ROOT) + "://" + host.toLowerCase(Locale.ROOT)
                             + (pageUri.getPort() < 0 ? "" : ":" + pageUri.getPort()));
                 } catch (Exception ignored) { }
             }
@@ -6904,7 +6913,8 @@ public class MainActivity extends Activity {
                 if ((cookie == null || cookie.isEmpty()) && page != null) {
                     cookie = android.webkit.CookieManager.getInstance().getCookie(page);
                 }
-                if (cookie != null && !cookie.isEmpty() && cookie.length() <= 8192) {
+                if (cookie != null && !cookie.trim().isEmpty() && cookie.length() <= 8192
+                        && !cookie.contains("\r") && !cookie.contains("\n")) {
                     headers.put("Cookie", cookie);
                 }
             } catch (Exception ignored) { }
@@ -7060,9 +7070,9 @@ public class MainActivity extends Activity {
                 + "else if(k==='video'||video(u)){remember(u);if(/\\.mp4(?:[?#]|$)/i.test(u))window.AboEzzatBridge.onCapturedCandidateTrack(u,t||'','');else window.AboEzzatBridge.onCapturedVideoTrack(u,t||'','');}"
                 + "if(sentCount>700){sentCount=sentOrder.length;}}catch(e){}}"
                 + "function hookNetwork(){try{if(window.__aboReceiverNetworkHookV1)return;window.__aboReceiverNetworkHookV1=true;"
-                + "var oldFetch=window.fetch;if(oldFetch)window.fetch=function(){return oldFetch.apply(this,arguments).then(function(r){try{var ct=r.headers&&r.headers.get?r.headers.get('content-type')||'':'';ct=String(ct).toLowerCase().split(';')[0].trim();if(r.status>=200&&r.status<400&&r.url&&r.url.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(r.url,document.title||'Media',location.href,'',ct);}catch(e){}return r;});};"
-                + "var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__aboMediaUrl=String(u||'');return xo.apply(this,arguments);};"
-                + "XMLHttpRequest.prototype.send=function(){try{this.addEventListener('loadend',function(){try{var ct=this.getResponseHeader('content-type')||'',u=this.responseURL||this.__aboMediaUrl||'';if(this.status>=200&&this.status<400&&u&&u.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(u,document.title||'Media',location.href,'',ct);}catch(e){}},{once:true});}catch(e){}return xs.apply(this,arguments);};"
+                + "var oldFetch=window.fetch;if(oldFetch)window.fetch=function(){return oldFetch.apply(this,arguments).then(function(r){try{var ct=r.headers&&r.headers.get?r.headers.get('content-type')||'':'';ct=String(ct).toLowerCase().split(';')[0].trim();if(r.ok&&r.url&&r.url.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(r.url,document.title||'Media',location.href,'',ct);}catch(e){}return r;});};"
+                + "var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__aboMediaMethod=String(m||'GET').toUpperCase();this.__aboMediaUrl=String(u||'');return xo.apply(this,arguments);};"
+                + "XMLHttpRequest.prototype.send=function(){try{if(this.__aboMediaMethod&&this.__aboMediaMethod!=='GET')return xs.apply(this,arguments);this.addEventListener('loadend',function(){try{var ct=this.getResponseHeader('content-type')||'',u=this.responseURL||this.__aboMediaUrl||'';ct=String(ct).toLowerCase().split(';')[0].trim();if(this.status>=200&&this.status<300&&u&&u.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(u,document.title||'Media',location.href,'',ct);}catch(e){}},{once:true});}catch(e){}return xs.apply(this,arguments);};"
                 + "}catch(e){}}hookNetwork();"
                 + "function scan(w,seen){try{if(!w||seen.indexOf(w)!==-1)return false;seen.push(w);var d=w.document;if(!d)return false;"
                 + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v)&&!!(v.currentSrc||v.src||v.getAttribute('src'));}).slice(0,80);"
@@ -7108,10 +7118,10 @@ public class MainActivity extends Activity {
                 + "document.addEventListener('pointerdown',function(e){if(e.target&&String(e.target.tagName||'').toLowerCase()==='iframe')setTimeout(reportDramaLiveFrame,120);},true);"
                 + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);document.addEventListener('focusout',function(){setTimeout(reportDramaLiveFrame,150);},true);document.addEventListener('visibilitychange',reportDramaLiveFrame,true);setInterval(reportDramaLiveFrame,1000);}"
                 + "var tickTimer=0;function tick(){if(tickTimer)return;tickTimer=setTimeout(function(){tickTimer=0;scan(window,[]);},180);}['playing','play','loadedmetadata','loadeddata','progress','canplay','durationchange','emptied','stalled','suspend'].forEach(function(n){document.addEventListener(n,tick,true);});"
-                + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);setTimeout(tick,1800);},true);window.addEventListener('load',tick,true);window.addEventListener('pageshow',tick,true);window.addEventListener('focus',tick,true);"
+                + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);setTimeout(tick,1800);},true);window.addEventListener('load',tick,true);window.addEventListener('pageshow',tick,true);window.addEventListener('focus',tick,true);window.addEventListener('online',tick,true);"
                 + "try{new MutationObserver(function(){tick();reportDramaLiveFrame();}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
                 + "tick();setInterval(tick,1200);"
-                + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;sent=Object.create(null);sentOrder=[];sentCount=0;"
+                + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;sent=Object.create(null);sentOrder=[];sentCount=0;dramaFrameKey='';"
                 + "if(!window.AboEzzatBridge)return;var h=(location.hostname||'').toLowerCase();"
                 + "if(h==='tiktok.com'||h.endsWith('.tiktok.com'))window.AboEzzatBridge.onTikTokPageChanged(u,document.title||'','');"
                 + "else if(h==='youtube.com'||h.endsWith('.youtube.com')||h==='youtu.be')window.AboEzzatBridge.onYouTubePageChanged(u);else if(h==='x.com'||h.endsWith('.x.com')||h==='twitter.com'||h.endsWith('.twitter.com'))window.AboEzzatBridge.onXPageChanged(u,document.title||'');"
@@ -7119,7 +7129,7 @@ public class MainActivity extends Activity {
                 + "['pushState','replaceState'].forEach(function(k){try{var original=history[k];history[k]=function(){var result=original.apply(this,arguments);setTimeout(routeChanged,0);return result;};}catch(e){}});"
                 + "window.addEventListener('popstate',routeChanged,true);window.addEventListener('hashchange',routeChanged,true);"
                 + "window.addEventListener('pageshow',routeChanged,true);window.addEventListener('focus',routeChanged,true);"
-                + "document.addEventListener('visibilitychange',function(){if(!document.hidden)routeChanged();},true);"
+                + "document.addEventListener('visibilitychange',function(){if(!document.hidden){routeChanged();tick();}},true);"
                 + "document.addEventListener('DOMContentLoaded',routeChanged,true);setTimeout(routeChanged,120);setInterval(routeChanged,1200);try{if(window.PerformanceObserver&&!window.__aboReceiverPerfObserver){window.__aboReceiverPerfObserver=new PerformanceObserver(function(list){try{var entries=list.getEntries()||[];for(var pi=0;pi<Math.min(entries.length,100);pi++){var pn=entries[pi].name||'';if(audio(pn)||video(pn))send(pn,document.title||'Media',location.href);}}catch(e){}});window.__aboReceiverPerfObserver.observe({type:'resource',buffered:true});}}catch(e){}"
                 + "}catch(e){}})();";
         view.evaluateJavascript(js, null);
@@ -11786,11 +11796,13 @@ public class MainActivity extends Activity {
                         return new android.webkit.WebResourceResponse("text/plain", "UTF-8",
                                 new java.io.ByteArrayInputStream(new byte[0]));
                     }
-                    boolean sharedMediaCandidate = sharedBrowserCaptureMode
+                    boolean sharedMediaCandidate = sharedBrowserCaptureMode && request != null
+                            && "GET".equalsIgnoreCase(request.getMethod())
                             && (isBrowserCaptureVideoCandidate(candidate)
                                 || isBrowserCaptureAudioCandidate(candidate)
                                 || isAudioOnlyBrowserRequest(candidate, request));
-                    boolean playbackVideoCandidate = !sharedBrowserCaptureMode
+                    boolean playbackVideoCandidate = !sharedBrowserCaptureMode && request != null
+                            && "GET".equalsIgnoreCase(request.getMethod())
                             && isBrowserCaptureVideoCandidate(candidate)
                             && !isAudioOnlyBrowserRequest(candidate, request);
                     if (!candidate.isEmpty() && (sharedMediaCandidate || playbackVideoCandidate)
@@ -11806,7 +11818,7 @@ public class MainActivity extends Activity {
                                 for (java.util.Map.Entry<String, String> entry : requestHeaders.entrySet()) {
                                     String key = entry.getKey();
                                     String value = entry.getValue();
-                                    if (key != null && value != null && value.length() <= 8192
+                                    if (key != null && !key.trim().isEmpty() && value != null && value.length() <= 8192
                                             && !value.contains("\r") && !value.contains("\n")) {
                                         String lower = key.toLowerCase(Locale.ROOT);
                                         if ("user-agent".equals(lower) || "referer".equals(lower)
@@ -12227,7 +12239,9 @@ public class MainActivity extends Activity {
                             // Popup players frequently load the actual HLS/MP4/FLV URL
                             // from a cross-origin iframe. Mirror the main browser's
                             // request-level capture so those streams are not missed.
-                            if (sharedBrowserCaptureMode && !resource.isEmpty()
+                            if (sharedBrowserCaptureMode && req != null
+                                    && "GET".equalsIgnoreCase(req.getMethod())
+                                    && !resource.isEmpty() && resource.length() <= 8192
                                     && !isImageUrl(resource)
                                     && (isBrowserCaptureVideoCandidate(resource)
                                         || isBrowserCaptureAudioCandidate(resource)
@@ -12239,7 +12253,7 @@ public class MainActivity extends Activity {
                                     if (source != null) {
                                         for (java.util.Map.Entry<String, String> entry : source.entrySet()) {
                                             String key = entry.getKey(), value = entry.getValue();
-                                            if (key == null || value == null || value.length() > 8192
+                                            if (key == null || key.trim().isEmpty() || value == null || value.length() > 8192
                                                     || value.contains("\r") || value.contains("\n")) continue;
                                             String lower = key.toLowerCase(Locale.ROOT);
                                             if ("user-agent".equals(lower) || "referer".equals(lower)
@@ -12349,14 +12363,17 @@ public class MainActivity extends Activity {
                         try {
                             android.app.DownloadManager.Request download =
                                     new android.app.DownloadManager.Request(Uri.parse(url));
-                            if (mimeType != null && !mimeType.trim().isEmpty()) download.setMimeType(mimeType);
+                            if (mimeType != null && !mimeType.trim().isEmpty() && mimeType.length() <= 256
+                                    && !mimeType.contains("\r") && !mimeType.contains("\n")) download.setMimeType(mimeType.trim());
                             if (userAgent != null && !userAgent.trim().isEmpty()) {
                                 download.addRequestHeader("User-Agent", userAgent);
                             }
                             String referrer = popup.getUrl();
+                            if (referrer != null && referrer.length() > 4096) referrer = "";
                             if (isHttpUrl(referrer)) download.addRequestHeader("Referer", referrer);
                             String cookie = CookieManager.getInstance().getCookie(url);
-                            if (cookie != null && !cookie.trim().isEmpty()) {
+                            if (cookie != null && !cookie.trim().isEmpty() && cookie.length() <= 8192
+                                    && !cookie.contains("\r") && !cookie.contains("\n")) {
                                 download.addRequestHeader("Cookie", cookie);
                             }
                             String filename = android.webkit.URLUtil.guessFileName(url, contentDisposition, mimeType);
