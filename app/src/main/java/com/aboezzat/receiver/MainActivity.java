@@ -13306,6 +13306,11 @@ public class MainActivity extends Activity {
 
     private void revealSharedCaptureBrowser(String message) {
         if (isFinishing() || isDestroyed()) return;
+        // Recover the browser shell if an OEM recreated or detached its WebView.
+        if (browserOverlay == null || fallbackWebView == null) {
+            pendingBrowserUrl = isHttpUrl(fallbackPageUrl) ? fallbackPageUrl : pendingBrowserUrl;
+            openTvBrowser();
+        }
         if (browserOverlay != null) {
             browserOverlay.setAlpha(1f);
             browserOverlay.setVisibility(View.VISIBLE);
@@ -13315,8 +13320,17 @@ public class MainActivity extends Activity {
             fallbackWebView.setAlpha(1f);
             fallbackWebView.setVisibility(View.VISIBLE);
             fallbackWebView.requestFocus(View.FOCUS_DOWN);
+            String liveUrl = fallbackWebView.getUrl();
+            if (isHttpUrl(liveUrl)) fallbackPageUrl = liveUrl;
         }
         if (browserHomePanel != null) browserHomePanel.setVisibility(View.GONE);
+        if (browserAddress != null && isHttpUrl(fallbackPageUrl)) {
+            browserAddress.setText(fallbackPageUrl);
+            browserAddress.setError(null);
+            browserAddress.setContentDescription("صفحة المشاركة الحالية: " + fallbackPageUrl);
+            updateBrowserAddressChrome();
+        }
+        CookieManager.getInstance().flush();
         updateBrowserMediaButton();
         updateBrowserNavigationControls();
         if (message != null && !message.trim().isEmpty()) {
