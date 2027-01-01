@@ -6469,6 +6469,7 @@ public class MainActivity extends Activity {
         if (strictInstagramTarget && selectedInstagramUrl.isEmpty()) {
             if (browserMediaButton != null) browserMediaButton.setContentDescription(
                     "إنستجرام: شغّل الفيديو المطلوب أولاً ثم أعد الالتقاط");
+            revealSharedCaptureBrowser("افتح الفيديو المطلوب واضغط تشغيل؛ الالتقاط سيبدأ عند طلب الفيديو.");
             Log.d(TAG, "Instagram capture deferred until selected video is active");
             return;
         }
@@ -6477,7 +6478,14 @@ public class MainActivity extends Activity {
             captured = new java.util.LinkedHashMap<>(sharedBrowserCaptureCandidates);
             sharedBrowserCaptureCandidates.clear();
         }
-        if (captured.isEmpty()) return;
+        if (captured.isEmpty()) {
+            fallbackStreamCaptured = false;
+            sharedBrowserCaptureMode = true;
+            updateBrowserMediaButton();
+            revealSharedCaptureBrowser("الصفحة مفتوحة. اضغط تشغيل على الفيديو ثم انتظر التقاط المسار.");
+            Log.i(TAG, "No media requests captured yet; visible page retained for user playback");
+            return;
+        }
         Log.d(TAG, "Validating " + captured.size() + " browser media candidate(s)");
         new Thread(() -> {
             java.util.List<YoutubeDirectExtractor.QualityOption> videos = new java.util.ArrayList<>();
@@ -6521,8 +6529,10 @@ public class MainActivity extends Activity {
                     sharedBrowserCaptureMode = true;
                     updateBrowserMediaButton();
                     if (browserMediaButton != null) browserMediaButton.setContentDescription(
-                            "لم يتم العثور على فيديو صالح؛ شغّل الفيديو ثم أعد الالتقاط");
-                    Log.w(TAG, "Browser capture found no verified video candidate");
+                            "لم يتم العثور على فيديو صالح؛ شغّل الفيديو ثم اضغط التقاط الوسائط");
+                    revealSharedCaptureBrowser(
+                            "لم يظهر طلب فيديو صالح بعد. الصفحة لم تُغلق؛ شغّل الفيديو أو اضغط إعادة تحميل ثم أعد الالتقاط.");
+                    Log.w(TAG, "Browser capture found no verified video candidate; kept shared page visible");
                     return;
                 }
                 java.util.List<YoutubeDirectExtractor.QualityOption> ready = verified;
@@ -6534,13 +6544,14 @@ public class MainActivity extends Activity {
                     }
                 }
                 fallbackStreamCaptured = true;
+                sharedBrowserCaptureMode = false;
                 lastSharedBrowserVideoOptions = new java.util.ArrayList<>(ready);
                 lastSharedBrowserAudioUrl = verifiedAudio;
                 lastSharedBrowserTitle = historyTitleForUrl(pageUrl);
                 lastSharedBrowserPageUrl = pageUrl;
                 lastSharedBrowserHeaders = new java.util.LinkedHashMap<>(verifiedHeaders);
                 sharedBrowserCaptureMode = false;
-        lastSharedBrowserActiveFrameUrl = "";
+                lastSharedBrowserActiveFrameUrl = "";
                 updateBrowserMediaButton();
                 Log.i(TAG, "Verified " + ready.size() + " browser video rendition(s)");
                 showSharedBrowserCaptureOptionsDialog(ready, verifiedAudio,
@@ -13228,24 +13239,48 @@ public class MainActivity extends Activity {
     // WebView remains attached and configured for autoplay so its public media
     // requests can be observed; the browser chrome and page are kept off-screen.
     private void openHiddenSharedBrowserCapture(String pageUrl) {
+        if (!isHttpUrl(pageUrl) || isFinishing() || isDestroyed()) return;
         sharedBrowserCaptureMode = true;
         fallbackStreamCaptured = false;
-        fallbackPageUrl = pageUrl;
+        fallbackPageUrl = pageUrl.trim();
+        // A new share must never inherit the previous page's verified renditions.
+        lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
+        lastSharedBrowserAudioUrl = null;
+        lastSharedBrowserTitle = historyTitleForUrl(fallbackPageUrl);
+        lastSharedBrowserPageUrl = fallbackPageUrl;
+        lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
+        lastSharedBrowserActiveFrameUrl = "";
         synchronized (sharedBrowserCaptureLock) {
             sharedBrowserCaptureCandidates.clear();
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-        pendingBrowserUrl = pageUrl;
+        pendingBrowserUrl = fallbackPageUrl;
         openTvBrowser();
+        // Keep the actual page visible. Hiding both the browser chrome and WebView
+        // made a failed/late capture look like a permanently black receiver screen.
+        revealSharedCaptureBrowser("شغّل الفيديو داخل الصفحة، وسيتم التقاط مساراته تلقائيًا.");
+        Log.i(TAG, "Started visible shared-page media capture: "
+                + summarizeSafeIncomingUrl(fallbackPageUrl));
+    }
+
+    private void revealSharedCaptureBrowser(String message) {
+        if (isFinishing() || isDestroyed()) return;
         if (browserOverlay != null) {
-            browserOverlay.setAlpha(0f);
-            browserOverlay.setVisibility(View.INVISIBLE);
+            browserOverlay.setAlpha(1f);
+            browserOverlay.setVisibility(View.VISIBLE);
+            browserOverlay.bringToFront();
         }
         if (fallbackWebView != null) {
-            fallbackWebView.setAlpha(0f);
-            fallbackWebView.setVisibility(View.INVISIBLE);
+            fallbackWebView.setAlpha(1f);
+            fallbackWebView.setVisibility(View.VISIBLE);
+            fallbackWebView.requestFocus(View.FOCUS_DOWN);
         }
-        Log.i(TAG, "Started hidden shared-page media capture");
+        if (browserHomePanel != null) browserHomePanel.setVisibility(View.GONE);
+        updateBrowserMediaButton();
+        updateBrowserNavigationControls();
+        if (message != null && !message.trim().isEmpty()) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showSharedLinkExtractionFallback(String pageUrl, String reason) {
@@ -13386,6 +13421,17 @@ public class MainActivity extends Activity {
                     "جاري التقاط مسارات الفيديو والصوت من X في الخلفية...",
                     Toast.LENGTH_LONG).show();
 
+            return;
+        }
+        // Any other ordinary shared web page gets the same visible WebView
+        // fallback. It may need a user tap, JavaScript, a redirect or a login
+        // before the real media request exists; do not strand the user on black.
+        if (isHttpUrl(pageUrl)) {
+            sharedBrowserCaptureMode = true;
+            fallbackStreamCaptured = false;
+            openHiddenSharedBrowserCapture(pageUrl);
+            Log.i(TAG, "Generic shared page routed to visible browser capture fallback: "
+                    + summarizeSafeIncomingUrl(pageUrl));
             return;
         }
         showFailureReportActions(pageUrl, reason, false);
