@@ -11885,6 +11885,9 @@ public class MainActivity extends Activity {
                     }
                     String description = error == null ? "" : String.valueOf(error.getDescription());
                     Log.w(TAG, "Main browser page load failed: " + failedUrl + " (" + description + ")");
+                    if (sharedBrowserCaptureMode) {
+                        revealSharedCaptureBrowser("تعذر تحميل الصفحة بالكامل. يمكنك إعادة تحميلها أو تجربة الرابط مرة أخرى.");
+                    }
                     Toast.makeText(MainActivity.this, "تعذر تحميل الصفحة. تحقق من الاتصال أو أعد المحاولة.",
                             Toast.LENGTH_LONG).show();
                 }
@@ -12020,32 +12023,6 @@ public class MainActivity extends Activity {
                         updateBrowserAddressChrome();
                         refreshBrowserTabStrip();
                     }
-                }
-
-                @Override
-                public void onReceivedTitle(WebView view, String title) {
-                    super.onReceivedTitle(view, title);
-                    if (view == fallbackWebView && sharedBrowserCaptureMode
-                            && title != null && !title.trim().isEmpty()) {
-                        lastSharedBrowserTitle = title.trim().substring(0,
-                                Math.min(180, title.trim().length()));
-                    }
-                }
-
-                @Override
-                public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
-                        android.webkit.WebResourceError error) {
-                    super.onReceivedError(view, request, error);
-                    if (view != fallbackWebView || request == null || !request.isForMainFrame()) return;
-                    browserTabProgress = 100;
-                    String description = error == null ? "تعذر تحميل الصفحة"
-                            : String.valueOf(error.getDescription());
-                    Log.w(TAG, "Shared browser main-frame load failed: " + description);
-                    if (sharedBrowserCaptureMode) {
-                        revealSharedCaptureBrowser("تعذر تحميل الصفحة بالكامل. يمكنك إعادة تحميلها من زر التحديث أو تجربة الرابط مرة أخرى.");
-                    }
-                    updateBrowserNavigationControls();
-                    if (browserProgress != null) browserProgress.setVisibility(View.GONE);
                 }
 
                 @Override
