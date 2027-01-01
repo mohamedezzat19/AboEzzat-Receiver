@@ -12023,12 +12023,49 @@ public class MainActivity extends Activity {
                 }
 
                 @Override
+                public void onReceivedTitle(WebView view, String title) {
+                    super.onReceivedTitle(view, title);
+                    if (view == fallbackWebView && sharedBrowserCaptureMode
+                            && title != null && !title.trim().isEmpty()) {
+                        lastSharedBrowserTitle = title.trim().substring(0,
+                                Math.min(180, title.trim().length()));
+                    }
+                }
+
+                @Override
+                public void onReceivedError(WebView view, android.webkit.WebResourceRequest request,
+                        android.webkit.WebResourceError error) {
+                    super.onReceivedError(view, request, error);
+                    if (view != fallbackWebView || request == null || !request.isForMainFrame()) return;
+                    browserTabProgress = 100;
+                    String description = error == null ? "تعذر تحميل الصفحة"
+                            : String.valueOf(error.getDescription());
+                    Log.w(TAG, "Shared browser main-frame load failed: " + description);
+                    if (sharedBrowserCaptureMode) {
+                        revealSharedCaptureBrowser("تعذر تحميل الصفحة بالكامل. يمكنك إعادة تحميلها من زر التحديث أو تجربة الرابط مرة أخرى.");
+                    }
+                    updateBrowserNavigationControls();
+                    if (browserProgress != null) browserProgress.setVisibility(View.GONE);
+                }
+
+                @Override
                 public void onPageFinished(WebView view, String url) {
                     super.onPageFinished(view, url);
                     // Use the live URL rather than the callback URL: WebView can deliver
                     // a late finish callback after a fast redirect or SPA transition.
                     String finishedUrl = view == null ? null : view.getUrl();
-                    if (view == fallbackWebView && sharedBrowserCaptureMode) injectReceiverBrowserCapture(view);
+                    if (view == fallbackWebView && sharedBrowserCaptureMode) {
+                        // A share fallback must remain interactive after redirects and
+                        // page completion, even if the page has not requested media yet.
+                        revealSharedCaptureBrowser(null);
+                        if (isHttpUrl(finishedUrl)) fallbackPageUrl = finishedUrl;
+                        injectReceiverBrowserCapture(view);
+                    }
+                    if (view == fallbackWebView && sharedBrowserCaptureMode
+                            && browserMediaButton != null) {
+                        browserMediaButton.setContentDescription(
+                                "التقاط الوسائط نشط؛ شغّل الفيديو داخل الصفحة ثم افتح لوحة المسارات");
+                    }
                     if (view == fallbackWebView && isTikTokLiveBrowserPage(finishedUrl)) {
                         injectReceiverTikTokLiveAutoplay(view);
                     }
@@ -12064,6 +12101,10 @@ public class MainActivity extends Activity {
                             }
                         }
                         browserTabProgress = 100;
+                        if (sharedBrowserCaptureMode && isHttpUrl(currentUrl)) {
+                            fallbackPageUrl = currentUrl;
+                            updateBrowserMediaButton();
+                        }
                         updateBrowserNavigationControls();
                         refreshBrowserTabStrip();
                         // The progress bar belongs to the TV toolbar; phone mode
