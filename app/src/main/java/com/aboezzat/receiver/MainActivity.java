@@ -355,6 +355,8 @@ public class MainActivity extends Activity {
     private TextView browserMediaButton;
     private TextView browserMenuButton;
     private final Handler sharedBrowserCaptureHandler = new Handler(Looper.getMainLooper());
+    // A first-candidate deadline prevents continuous media segment requests from postponing capture forever.
+    private volatile boolean sharedBrowserCaptureFlushScheduled = false;
     private final Runnable flushSharedBrowserCapture = this::finishSharedBrowserCapture;
     private final Handler backPressHandler = new Handler(Looper.getMainLooper());
     private boolean backPressedOnceInBrowser = false;
@@ -728,6 +730,7 @@ public class MainActivity extends Activity {
                     sharedBrowserCaptureCandidates.clear();
                 }
                 sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
                 pendingBrowserUrl = pageUrl;
                 openTvBrowser();
                 Toast.makeText(this,
@@ -6290,8 +6293,10 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.put(cleanUrl, safeHeaders);
             }
         }
-        sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
-        sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1800L);
+        if (!sharedBrowserCaptureFlushScheduled) {
+            sharedBrowserCaptureFlushScheduled = true;
+            sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 700L);
+        }
     }
 
     private boolean isVerifiedBrowserAudioResponse(String mediaUrl,
@@ -6400,6 +6405,7 @@ public class MainActivity extends Activity {
     }
 
     private void finishSharedBrowserCapture() {
+        sharedBrowserCaptureFlushScheduled = false;
         if (isFinishing() || isDestroyed() || !sharedBrowserCaptureMode) return;
         final String requestedPageUrl = fallbackPageUrl;
         boolean instagramPage = false;
@@ -6440,6 +6446,7 @@ public class MainActivity extends Activity {
                     if (hasCandidates && instagramCaptureWaitAttempts < 18) {
                         instagramCaptureWaitAttempts++;
                         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
                         sharedBrowserCaptureHandler.postDelayed(flushSharedBrowserCapture, 1000L);
                         return;
                     }
@@ -6792,6 +6799,7 @@ public class MainActivity extends Activity {
             lastSharedBrowserAudioUrl = null;
             lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         }
 
         @android.webkit.JavascriptInterface
@@ -6837,6 +6845,7 @@ public class MainActivity extends Activity {
             lastSharedBrowserAudioUrl = null;
             lastSharedBrowserVideoOptions = new java.util.ArrayList<>();
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         }
 
         @android.webkit.JavascriptInterface
@@ -6949,16 +6958,14 @@ public class MainActivity extends Activity {
                 + "if(window.__aboReceiverYtSkipV1)return;window.__aboReceiverYtSkipV1=true;"
                 + "function visible(e){try{var s=getComputedStyle(e);return !!e.getClientRects().length&&s.display!=='none'&&s.visibility!=='hidden'&&Number(s.opacity||1)>.05;}catch(x){return false;}}"
                 + "function scan(){try{var q='.ytp-ad-skip-button,.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-skip-button-container button,.videoAdUiSkipButton,.ytm-skip-ad-button,.ytm-ad-skip-button';"
-                + "var a=document.querySelectorAll(q+',button[aria-label],[role=button][aria-label]');"
+                + "var a=document.querySelectorAll(q);"
                 + "for(var i=0;i<a.length;i++){var b=a[i];if(!b||b.disabled||b.getAttribute('aria-disabled')==='true'||!visible(b))continue;"
                 + "var c=String(b.className||''),t=(b.getAttribute('aria-label')||'')+' '+(b.innerText||b.textContent||'');"
                 + "if(!/ytp-ad-skip-button|ytp-skip-ad-button|videoAdUiSkipButton|ytm-skip-ad-button|ytm-ad-skip-button/i.test(c)"
                 + "&&!/skip\\s*(?:ad|ads)|تخطي\\s*(?:الإعلان|الإعلانات)/i.test(t))continue;"
                 + "var target=b.matches('button')?b:(b.querySelector('button')||b);if(target&&!target.disabled)target.click();break;}"
                 + "}catch(x){}}"
-                + "scan();window.__aboReceiverYtSkipTimer=setInterval(scan,450);"
-                + "if(document.documentElement&&window.MutationObserver){window.__aboReceiverYtSkipObserver=new MutationObserver(scan);"
-                + "window.__aboReceiverYtSkipObserver.observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-label','disabled']});}"
+                + "scan();window.__aboReceiverYtSkipTimer=setInterval(scan,900);"
                 + "}catch(e){}})();";
         view.evaluateJavascript(js, null);
     }
@@ -7085,7 +7092,11 @@ public class MainActivity extends Activity {
                 + "var xo=XMLHttpRequest.prototype.open,xs=XMLHttpRequest.prototype.send;XMLHttpRequest.prototype.open=function(m,u){this.__aboMediaMethod=String(m||'GET').toUpperCase();this.__aboMediaUrl=String(u||'');return xo.apply(this,arguments);};"
                 + "XMLHttpRequest.prototype.send=function(){try{if(this.__aboMediaMethod&&this.__aboMediaMethod!=='GET')return xs.apply(this,arguments);this.addEventListener('loadend',function(){try{var ct=this.getResponseHeader('content-type')||'',u=this.responseURL||this.__aboMediaUrl||'';ct=String(ct).toLowerCase().split(';')[0].trim();if(this.status>=200&&this.status<300&&u&&u.length<=8192&&(/^(audio|video)\\//i.test(ct)||/mpegurl|dash\\+xml/i.test(ct)))send(u,document.title||'Media',location.href,'',ct);}catch(e){}},{once:true});}catch(e){}return xs.apply(this,arguments);};"
                 + "}catch(e){}}hookNetwork();"
+                + "var ytPage=/(^|\\.)youtube\\.com$/.test((location.hostname||'').toLowerCase())||(location.hostname||'').toLowerCase()==='youtu.be';"
                 + "function scan(w,seen){try{if(!w||seen.indexOf(w)!==-1)return false;seen.push(w);var d=w.document;if(!d)return false;"
+                + "if(ytPage&&w===window){var yv=d.querySelector('video');if(yv&&!yv.paused&&!yv.ended&&yv.readyState>=2){var yu=yv.currentSrc||yv.src||'';if(yu)send(yu,d.title||'YouTube',location.href);}"
+                + "var yp=w.performance&&w.performance.getEntriesByType?w.performance.getEntriesByType('resource'):[],ynow=w.performance&&w.performance.now?w.performance.now():0;"
+                + "for(var yi=Math.max(0,yp.length-180);yi<yp.length;yi++){var ye=yp[yi],yu2=ye.name||'';if(yu2&&ynow-ye.startTime<30000&&(audio(yu2)||video(yu2)))send(yu2,d.title||'YouTube',location.href);}return true;}"
                 + "var vs=[].slice.call(d.querySelectorAll('video'));var a=vs.filter(function(v){return !v.paused&&!v.ended&&v.readyState>=2&&visible(v)&&!!(v.currentSrc||v.src||v.getAttribute('src'));}).slice(0,80);"
                 + "a.sort(function(x,y){return area(y)-area(x);});var found=false;if(a.length){var v=a[0],u=v.currentSrc||v.src||v.getAttribute('src')||'',t=d.title||document.title||'Video';"
                 + "if(window.AboEzzatBridge)window.AboEzzatBridge.onMetaFound(t,v.poster||'');"
@@ -7130,8 +7141,8 @@ public class MainActivity extends Activity {
                 + "window.addEventListener('blur',function(){setTimeout(reportDramaLiveFrame,80);},true);document.addEventListener('focusout',function(){setTimeout(reportDramaLiveFrame,150);},true);document.addEventListener('visibilitychange',reportDramaLiveFrame,true);setInterval(reportDramaLiveFrame,1000);}"
                 + "var tickTimer=0;function tick(){if(tickTimer)return;tickTimer=setTimeout(function(){tickTimer=0;scan(window,[]);},180);}['playing','play','loadedmetadata','loadeddata','progress','canplay','durationchange','emptied','stalled','suspend'].forEach(function(n){document.addEventListener(n,tick,true);});"
                 + "document.addEventListener('click',function(){setTimeout(tick,350);setTimeout(tick,900);setTimeout(tick,1800);},true);window.addEventListener('load',tick,true);window.addEventListener('pageshow',tick,true);window.addEventListener('focus',tick,true);window.addEventListener('online',tick,true);"
-                + "try{new MutationObserver(function(){tick();reportDramaLiveFrame();}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}"
-                + "tick();setInterval(tick,1200);"
+                + "if(!ytPage){try{new MutationObserver(function(){tick();reportDramaLiveFrame();}).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['src']});}catch(e){}}"
+                + "tick();setInterval(tick,ytPage?2500:1200);"
                 + "var lastRoute=location.href;function routeChanged(){try{var u=location.href;if(!u||u===lastRoute)return;lastRoute=u;sent=Object.create(null);sentOrder=[];sentCount=0;dramaFrameKey='';"
                 + "if(!window.AboEzzatBridge)return;var h=(location.hostname||'').toLowerCase();"
                 + "if(h==='tiktok.com'||h.endsWith('.tiktok.com'))window.AboEzzatBridge.onTikTokPageChanged(u,document.title||'','');"
@@ -7324,6 +7335,7 @@ public class MainActivity extends Activity {
                         ? cleanTitle.substring(0, 160) : cleanTitle;
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             fallbackStreamCaptured = false;
 
             // Re-apply site-specific identity and synchronize phone/TV chrome.
@@ -7465,6 +7477,7 @@ public class MainActivity extends Activity {
             sharedBrowserCaptureCandidates.clear();
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         instagramCaptureWaitAttempts = 0;
         updateBrowserMediaButton();
         if (fallbackWebView != null) {
@@ -7482,6 +7495,7 @@ public class MainActivity extends Activity {
         receiverTikTokLiveAutoCaptureMode = false;
         lastSharedBrowserActiveFrameUrl = "";
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         synchronized (sharedBrowserCaptureLock) {
             sharedBrowserCaptureCandidates.clear();
         }
@@ -7501,6 +7515,7 @@ public class MainActivity extends Activity {
             sharedBrowserCaptureCandidates.clear();
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         updateBrowserMediaButton();
         Toast.makeText(this, "تم مسح نتائج الالتقاط فقط", Toast.LENGTH_SHORT).show();
     }
@@ -8933,6 +8948,7 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             pendingBrowserUrl = pageUrl;
             playbackStatusMessage = "تعذر استخراج رابط مباشر؛ جاري فتح مشغل المصدر داخل الريسيفر والتقاط رابط الفيديو تلقائيًا.";
             extractionStatus = "webview_media_capture_fallback";
@@ -11977,6 +11993,7 @@ public class MainActivity extends Activity {
                             receiverTikTokLiveAutoCaptureMode = false;
                             sharedBrowserCaptureMode = false;
                             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
                             synchronized (sharedBrowserCaptureLock) {
                                 sharedBrowserCaptureCandidates.clear();
                             }
@@ -12002,6 +12019,7 @@ public class MainActivity extends Activity {
                         lastSharedBrowserHeaders = new java.util.LinkedHashMap<>();
                         instagramCaptureWaitAttempts = 0;
                         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
                     }
                     if (view == fallbackWebView) {
                         if (isHttpUrl(url)) {
@@ -13272,6 +13290,7 @@ public class MainActivity extends Activity {
             sharedBrowserCaptureCandidates.clear();
         }
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         pendingBrowserUrl = fallbackPageUrl;
         openTvBrowser();
         // Keep the actual page visible. Hiding both the browser chrome and WebView
@@ -13327,6 +13346,7 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
                     "جاري تشغيل محرك الالتقاط المخفي واستخراج مسارات الفيديو والصوت...",
@@ -13363,6 +13383,7 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
                     "جاري التقاط مسارات الفيديو والصوت من Facebook في الخلفية...",
@@ -13395,6 +13416,7 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
                     "جاري التقاط مسارات الفيديو والصوت من Instagram في الخلفية...",
@@ -13422,6 +13444,7 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
                     "جاري التقاط مسارات الفيديو والصوت من Threads في الخلفية...",
@@ -13448,6 +13471,7 @@ public class MainActivity extends Activity {
                 sharedBrowserCaptureCandidates.clear();
             }
             sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
             openHiddenSharedBrowserCapture(pageUrl);
             Toast.makeText(this,
                     "جاري التقاط مسارات الفيديو والصوت من X في الخلفية...",
@@ -18347,6 +18371,7 @@ public class MainActivity extends Activity {
         // Otherwise an active slideshow can keep reposting itself against a dead Activity.
         imageLoadGeneration++;
         sharedBrowserCaptureHandler.removeCallbacks(flushSharedBrowserCapture);
+            sharedBrowserCaptureFlushScheduled = false;
         sharedBrowserCaptureMode = false;
         synchronized (sharedBrowserCaptureLock) {
             sharedBrowserCaptureCandidates.clear();
