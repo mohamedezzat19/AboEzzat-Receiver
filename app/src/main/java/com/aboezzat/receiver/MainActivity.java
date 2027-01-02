@@ -6561,8 +6561,9 @@ public class MainActivity extends Activity {
                 lastSharedBrowserActiveFrameUrl = "";
                 updateBrowserMediaButton();
                 Log.i(TAG, "Verified " + ready.size() + " browser video rendition(s)");
-                showSharedBrowserCaptureOptionsDialog(ready, verifiedAudio,
-                        lastSharedBrowserTitle, verifiedHeaders, pageUrl);
+                // Keep capture silent while the user watches; open the updated links only
+                // when the user taps the browser media button.
+                Log.i(TAG, "Verified media links are ready in the browser capture panel");
             });
         }, "Receiver-Media-Validation").start();
     }
